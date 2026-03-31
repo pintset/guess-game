@@ -1,0 +1,34 @@
+val Http4sVersion = "0.23.27"
+val CirceVersion  = "0.14.9"
+val CirceExtrasVersion = "0.14.3"
+val LogbackVersion = "1.5.6"
+
+ThisBuild / version := "0.1.0-SNAPSHOT"
+ThisBuild / scalaVersion := "2.13.15"
+
+lazy val root = (project in file("."))
+  .settings(
+    name := "guess-number-game-new",
+    libraryDependencies ++= Seq(
+      //      "org.typelevel" %% "cats-core"   % "2.9.0",
+      //      "org.typelevel" %% "cats-effect" % "3.4.1",
+
+      "org.http4s"      %% "http4s-ember-server"    % Http4sVersion,
+      "org.http4s"      %% "http4s-ember-client"    % Http4sVersion,
+      "org.http4s"      %% "http4s-circe"           % Http4sVersion,
+      "org.http4s"      %% "http4s-dsl"             % Http4sVersion,
+      "org.http4s"      %% "http4s-jdk-http-client" % "0.8.0",
+      "io.circe"        %% "circe-generic"          % CirceVersion,
+      "io.circe"        %% "circe-generic-extras"   % CirceExtrasVersion,
+      "io.circe"        %% "circe-parser"           % CirceVersion,
+      "ch.qos.logback"  %  "logback-classic"        % LogbackVersion % Runtime
+    ),
+
+    //    // И добавьте это ПРИНУДИТЕЛЬНОЕ выравнивание
+    //    dependencyOverrides ++= Seq(
+    //      "org.typelevel" %% "cats-core" % "2.9.0",
+    //      "org.typelevel" %% "cats-kernel" % "2.9.0"
+    //    ),
+
+    addCompilerPlugin("org.typelevel" % "kind-projector" % "0.13.3" cross CrossVersion.full)
+  )
