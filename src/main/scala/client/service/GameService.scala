@@ -1,35 +1,91 @@
 package client.service
 
+import cats._
+import cats.implicits._
+import cats.syntax._
 import cats.data._
+
+import cats.effect._
+import cats.effect.syntax._
+import cats.effect.implicits._
+
+import client.model.domain
 import client.model.domain.GameId
-import client.service.GamePlayService.GamePlayState
-import client.service.GameService.GameServiceOp
+import client.service.GamePlayService.{GamePlayOp, GamePlayState}
+import client.service.GameService.{GameServiceOp, GamesState}
+
+import java.util.UUID
+import scala.util.Random
 
 trait GameService {
   val gameService: Service
 
   trait Service {
-    def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService]
+    def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService[GameServiceOp]]
   }
 }
 
 object GameService {
   case class GamesState(games: Map[GameId, GamePlayState]) {
-    def getGame(gameId: GameId): Option[GamePlayState] =
-      games.get(gameId)
+    // TODO Denis. У меня по идее гарантрованно должен быть Game
+    // Без option. Т.е. по логике он был создан!!!
+    def getGame(gameId: GameId): GamePlayState =
+      games(gameId)
+
+//    def getGame(gameId: GameId): Option[GamePlayState] =
+//      games.get(gameId)
 
     def updateGame(gameId: GameId, game: GamePlayState): GamesState =
       GamesState(games.updated(gameId, game))
   }
 
-  type GameServiceOp[A] = State[GamePlayState, A]
+  // type GameServiceOp[A] = State[GamesState, A]
+  type GameServiceOp[A] = StateT[IO, GamesState, A]
 }
 
 trait LiveGameService extends GameService {
-  val gameService = new Service {
-    override def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService] =
-      State { gamesState =>
-        // Тут будет ещё и IO. Потому что RND.
+  override val gameService: Service = new Service {
+//    def zoom[A](id: GameId): State[GamePlayState, A] => State[GamesState, A] =
+//      localStateOp => State { global =>
+//        val local = global.getGame(id)
+//        val (nextLocal, result) = localStateOp.run(local).value
+//        (global.updateGame(id, nextLocal), result)
+//      }
+
+//    def lift[A](id: GameId): GamePlayOp[A] => GameServiceOp[A] = {
+//      gamePlayOp => State { gamesState =>
+//        val local = gamesState.getGame(id)
+//        val (nextLocalState, result) = gamePlayOp.run(local).value
+//        (gamesState.updateGame(id, nextLocalState), result)
+//      }
+//    }
+
+    def lift[A](id: GameId): GamePlayOp[A] => GameServiceOp[A] =
+      gamePlayOp => StateT { (gamesState: GamesState) =>
+        val local = gamesState.getGame(id)
+        val (nextLocalState, result) = gamePlayOp.run(local).value
+        IO.pure((gamesState.updateGame(id, nextLocalState), result))
       }
+
+    // TODO Denis. Добавить IO
+    // Твоя первая реализация тут была без трансформера. Это тоже норм, это не страшно.
+    // Но привыкай использовать трансформеры.
+    override def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService[GameServiceOp]] = {
+      for {
+        gameId <- StateT.liftF(IO(GameId(UUID.randomUUID())))
+        answer <- StateT.liftF(IO(Random.between(minNumber, maxNumber + 1)))
+
+        _ <- StateT.modify[IO, GamesState] { gamesState =>
+          val initialState = GamePlayState(5, List.empty, answer)
+          gamesState.updateGame(gameId, initialState)
+        }
+      } yield new GamePlayService[GameServiceOp] {
+        private val service = new LiveGamePlayService {}
+        override def guess(number: Int): GameServiceOp[domain.GuessResult] = {
+          // Можно наверное просто тут потом в IO завернуть
+          lift(gameId)(service.guess(number))
+        }
+      }
+    }
   }
 }

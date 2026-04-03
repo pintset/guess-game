@@ -12,4 +12,6 @@ object domain {
 
   final case class GameId(uuid: UUID) extends AnyVal
   final case class Guess(number: Int) extends AnyVal
+
+  // final case class Game(attemptsLeft: Int, guesses: List[Guess], answer: Int)
 }

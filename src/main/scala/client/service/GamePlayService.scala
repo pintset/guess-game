@@ -4,12 +4,8 @@ import cats.data._
 import client.model.domain.{Guess, GuessResult}
 import client.service.GamePlayService.{GamePlayOp, GamePlayState}
 
-trait GamePlayService {
-  val gamePlayService: Service
-
-  trait Service {
-    def guess(number: Int): GamePlayOp[GuessResult]
-  }
+trait GamePlayService[F[_]] {
+  def guess(number: Int): F[GuessResult]
 }
 
 object GamePlayService {
@@ -22,8 +18,8 @@ object GamePlayService {
   }
 }
 
-trait LiveGamePlayService extends GamePlayService {
-  override val gamePlayService: Service = number =>
+trait LiveGamePlayService extends GamePlayService[GamePlayOp] {
+  override def guess(number: Int): GamePlayOp[GuessResult] =
     State { gamePlay =>
       val guessResult =
         gamePlay.answer match {
