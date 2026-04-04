@@ -18,6 +18,7 @@ object GamePlayService {
   }
 }
 
+// TODO. Вынести логику отдельно. AI подсказал интересный подход
 trait LiveGamePlayService extends GamePlayService[GamePlayOp] {
   override def guess(number: Int): GamePlayOp[GuessResult] =
     State { gamePlay =>
