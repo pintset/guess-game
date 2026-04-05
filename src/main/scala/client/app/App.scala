@@ -101,10 +101,10 @@ object App {
       .flatMap { gameResult =>
         StateT.liftF(IO.println(S.show(gameResult)))
           .flatMap { _ =>
-            if (gameResult == GameResult.YouWon)
-              StateT.pure(gameResult)
-            else
-              gameLoop(gamePlayService)
+            gameResult match {
+              case GameResult.YouWon | GameResult.GameOver(_) => StateT.pure(gameResult)
+              case _ => gameLoop(gamePlayService)
+            }
           }
       }
 

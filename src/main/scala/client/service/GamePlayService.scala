@@ -28,7 +28,7 @@ trait LiveGamePlayService extends GamePlayService[GamePlayOp] {
           GameResult.YouWon
         else if (gamePlay.attemptsLeft == 0)
           GameResult.GameOver(gamePlay.answer)
-        else if (number < gamePlay.answer)
+        else if (gamePlay.answer < number)
           GameResult.YouHaveMoreAttempts(GuessResult.Lower)
         else
           GameResult.YouHaveMoreAttempts(GuessResult.Greater)

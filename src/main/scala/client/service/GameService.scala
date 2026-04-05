@@ -80,7 +80,9 @@ trait LiveGameService extends GameService {
         answer <- StateT.liftF(IO(Random.between(minNumber, maxNumber + 1)))
 
         _ <- StateT.modify[IO, GamesState] { gamesState =>
-          val initialState = GamePlayState(5, List.empty, answer)
+          // Number of attempts 5 - 1. Так проверка идет после первого хода
+          // Т.е. получается что как минимум одна попытка сделать один ход всегда существует
+          val initialState = GamePlayState(4, List.empty, answer)
           gamesState.updateGame(gameId, initialState)
         }
       } yield new GamePlayService[GameServiceOp] {
