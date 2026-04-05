@@ -7,12 +7,12 @@ import cats.effect._
 import cats.effect.syntax._
 import cats.implicits.catsSyntaxFlatMapIdOps
 import client.app.Configuration.{AppOp, readEnv}
-import client.app.Syntax.IOOps
+import client.app.Syntax._
 import client.model.domain
-import client.model.domain.GuessResult
+import client.model.domain.{GameResult, GuessResult}
 import client.model.domain.GuessResult.Greater
 import client.service.GamePlayService
-import client.service.GameService.GameServiceOp
+import client.service.GameService.{GameServiceOp, GamesState}
 
 object App {
 
@@ -72,39 +72,47 @@ object App {
   // А возможно и нет. Можно сделать UI renderer сервис со своим стейтом. Который будет оттуда брать то
   // что ему нужно отрендерить. Именно из своего стейта, а не из другого. Нужно просто попробовать так и посмотреть что
   // выйдет
-  def gameStep(gamePlayService: GamePlayService[GameServiceOp]): GameServiceOp[Either[GuessResult, Int]] =
-    for {
-      nextGuessData <- StateT.liftF(readGuess)
-      guessResult <- gamePlayService.guess(nextGuessData.nextGuess)
-    } yield guessResult match {
-      case GuessResult.Equal => Right(nextGuessData.nextGuess)
-      case guessResult => Left(guessResult)
-    }
+//  def gameStep(gamePlayService: GamePlayService[GameServiceOp]): GameServiceOp[Either[GuessResult, Int]] =
+//    for {
+//      nextGuessData <- StateT.liftF(readGuess)
+//      guessResult <- gamePlayService.guess(nextGuessData.nextGuess)
+//    } yield guessResult match {
+//      case GuessResult.Equal => Right(nextGuessData.nextGuess)
+//      case guessResult => Left(guessResult)
+//    }
 
   // Можно сделать show на GuessResult, рендерить его и таким образом показывать как String
-  def gameLoop(gamePlayService: GamePlayService[GameServiceOp]): GameServiceOp[Unit] =
-    gameStep(gamePlayService).flatMap {
-      case Right(guessedNumber) => StateT.liftF(IO.println(s"You won! The answer is $guessedNumber"))
-      case Left(guessResult) =>
-        for {
-          _ <- if (guessResult == GuessResult.Greater)
+//  def gameLoop(gamePlayService: GamePlayService[GameServiceOp])(implicit S: Show[GameResult]): GameServiceOp[GameResult] = {
+//    for {
+//      nextGuessData <- StateT.liftF(readGuess)
+//      gameResult <- gamePlayService.guess(nextGuessData.nextGuess)
+//      _ <- IO.println(S.show(gameResult))
+//      x <- if (gameResult == GameResult.YouWon)
+//          StateT.pure(gameResult)
+//      else
+//          gameLoop(gamePlayService)
+//
+//    } yield x
+//  }
 
-
-
-        }
-
-
-
-    }
-
+  def gameLoop(gamePlayService: GamePlayService[GameServiceOp])(implicit S: Show[GameResult]): GameServiceOp[GameResult] =
+    StateT.liftF(readGuess)
+      .flatMap { nextGuessData => gamePlayService.guess(nextGuessData.nextGuess) }
+      .flatMap { gameResult =>
+        StateT.liftF(IO.println(S.show(gameResult)))
+          .flatMap { _ =>
+            if (gameResult == GameResult.YouWon)
+              StateT.pure(gameResult)
+            else
+              gameLoop(gamePlayService)
+          }
+      }
 
   def run(): AppOp[Unit] =
     for {
       inputSettings <- readInputData.toAppOp
       env <- readEnv
-      gamePlayService <- env.gameService.createGame(inputSettings.minNumber, inputSettings.maxNumber)
-
-
-
+      gamePlayService <- env.gameService.createGame(inputSettings.minNumber, inputSettings.maxNumber).toAppOp
+      _ <- gameLoop(gamePlayService).toAppOp
     } yield ()
 }

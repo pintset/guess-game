@@ -39,6 +39,10 @@ object GameService {
       GamesState(games.updated(gameId, game))
   }
 
+  object GamesState {
+    def empty = GamesState(Map.empty)
+  }
+
   // type GameServiceOp[A] = State[GamesState, A]
   type GameServiceOp[A] = StateT[IO, GamesState, A]
 }
@@ -81,7 +85,7 @@ trait LiveGameService extends GameService {
         }
       } yield new GamePlayService[GameServiceOp] {
         private val service = new LiveGamePlayService {}
-        override def guess(number: Int): GameServiceOp[domain.GuessResult] = {
+        override def guess(number: Int): GameServiceOp[domain.GameResult] = {
           // Можно наверное просто тут потом в IO завернуть
           lift(gameId)(service.guess(number))
         }

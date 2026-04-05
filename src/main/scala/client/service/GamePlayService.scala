@@ -1,11 +1,11 @@
 package client.service
 
 import cats.data._
-import client.model.domain.{Guess, GuessResult}
+import client.model.domain.{GameResult, Guess, GuessResult}
 import client.service.GamePlayService.{GamePlayOp, GamePlayState}
 
 trait GamePlayService[F[_]] {
-  def guess(number: Int): F[GuessResult]
+  def guess(number: Int): F[GameResult]
 }
 
 object GamePlayService {
@@ -19,16 +19,20 @@ object GamePlayService {
 }
 
 // TODO. Вынести логику отдельно. AI подсказал интересный подход
+// TODO Rename: StepResult
 trait LiveGamePlayService extends GamePlayService[GamePlayOp] {
-  override def guess(number: Int): GamePlayOp[GuessResult] =
+  override def guess(number: Int): GamePlayOp[GameResult] =
     State { gamePlay =>
-      val guessResult =
-        gamePlay.answer match {
-          case `number` => GuessResult.Equal
-          case number if number < gamePlay.answer => GuessResult.Lower
-          case _ => GuessResult.Greater
-        }
+      val gameResult =
+        if (gamePlay.answer == number)
+          GameResult.YouWon
+        else if (gamePlay.attemptsLeft == 0)
+          GameResult.GameOver(gamePlay.answer)
+        else if (number < gamePlay.answer)
+          GameResult.YouHaveMoreAttempts(GuessResult.Lower)
+        else
+          GameResult.YouHaveMoreAttempts(GuessResult.Greater)
 
-      (gamePlay.addGuess(number), guessResult)
+      (gamePlay.addGuess(number), gameResult)
     }
 }

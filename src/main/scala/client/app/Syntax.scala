@@ -13,9 +13,10 @@ object Syntax {
       val appOpLevel = ReaderT.liftF(gameServiceOpLevel)
       appOpLevel
     }
+  }
 
-    def toGameServiceOp: GameServiceOp[A] = {
-
-    }
+  implicit class GameServiceOps[A](gsOp: GameServiceOp[A]) {
+    def toAppOp: AppOp[A] =
+      ReaderT.liftF(gsOp)
   }
 }
