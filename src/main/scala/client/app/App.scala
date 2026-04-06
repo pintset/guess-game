@@ -5,12 +5,12 @@ import cats.data.StateT
 import cats.syntax._
 import cats.effect._
 import cats.effect.syntax._
-import cats.implicits.catsSyntaxFlatMapIdOps
+import cats.implicits.{catsSyntaxFlatMapIdOps, toShow}
 import client.app.Configuration.{AppOp, readEnv}
 import client.app.Syntax._
 import client.model.domain
-import client.model.domain.{GameResult, GuessResult}
-import client.model.domain.GuessResult.Greater
+import client.model.domain.{GuessFeedback, GuessResult}
+import client.model.domain.GuessFeedback.Greater
 import client.service.GamePlayService
 import client.service.GameService.{GameServiceOp, GamesState}
 
@@ -95,14 +95,14 @@ object App {
 //    } yield x
 //  }
 
-  def gameLoop(gamePlayService: GamePlayService[GameServiceOp])(implicit S: Show[GameResult]): GameServiceOp[GameResult] =
+  def gameLoop(gamePlayService: GamePlayService[GameServiceOp])(implicit guessResultShow: Show[GuessResult]): GameServiceOp[GuessResult] =
     StateT.liftF(readGuess)
       .flatMap { nextGuessData => gamePlayService.guess(nextGuessData.nextGuess) }
-      .flatMap { gameResult =>
-        StateT.liftF(IO.println(S.show(gameResult)))
+      .flatMap { guessResult =>
+        StateT.liftF(IO.println(guessResult.show))
           .flatMap { _ =>
-            gameResult match {
-              case GameResult.YouWon | GameResult.GameOver(_) => StateT.pure(gameResult)
+            guessResult match {
+              case GuessResult.GameFinished(_) => StateT.pure(guessResult)
               case _ => gameLoop(gamePlayService)
             }
           }
@@ -110,9 +110,14 @@ object App {
 
   def run(): AppOp[Unit] =
     for {
-      inputSettings <- readInputData.toAppOp
       env <- readEnv
+
+      inputSettings <- readInputData.toAppOp
       gamePlayService <- env.gameService.createGame(inputSettings.minNumber, inputSettings.maxNumber).toAppOp
-      _ <- gameLoop(gamePlayService).toAppOp
+      _ <- {
+        import env._
+        gameLoop(gamePlayService).toAppOp
+      }
+
     } yield ()
 }

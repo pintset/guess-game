@@ -87,7 +87,7 @@ trait LiveGameService extends GameService {
         }
       } yield new GamePlayService[GameServiceOp] {
         private val service = new LiveGamePlayService {}
-        override def guess(number: Int): GameServiceOp[domain.GameResult] = {
+        override def guess(number: Int): GameServiceOp[domain.GuessResult] = {
           // Можно наверное просто тут потом в IO завернуть
           lift(gameId)(service.guess(number))
         }
