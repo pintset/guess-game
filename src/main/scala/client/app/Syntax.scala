@@ -6,17 +6,15 @@ import client.app.Configuration.AppOp
 import client.service.GameService.GameServiceOp
 
 object Syntax {
+  implicit class GameServiceOps[A](gsOp: GameServiceOp[A]) {
+    def toAppOp: AppOp[A] =
+      ReaderT.liftF(gsOp)
+  }
 
   implicit class IOOps[A](io: IO[A]) {
     def toAppOp: AppOp[A] = {
       val gameServiceOpLevel: GameServiceOp[A] = StateT.liftF(io)
-      val appOpLevel = ReaderT.liftF(gameServiceOpLevel)
-      appOpLevel
+      gameServiceOpLevel.toAppOp
     }
-  }
-
-  implicit class GameServiceOps[A](gsOp: GameServiceOp[A]) {
-    def toAppOp: AppOp[A] =
-      ReaderT.liftF(gsOp)
   }
 }
