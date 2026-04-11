@@ -21,21 +21,21 @@ trait GameService {
   val gameService: Service
 
   trait Service {
-    def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService[GameServiceOp]]
+    def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService[GameServiceOp, Int]]
   }
 }
 
 object GameService {
-  case class GamesState(games: Map[GameId, GamePlayState]) {
+  case class GamesState(games: Map[GameId, GamePlayState[Int]]) {
     // TODO Denis. У меня по идее гарантрованно должен быть Game
     // Без option. Т.е. по логике он был создан!!!
-    def getGame(gameId: GameId): GamePlayState =
+    def getGame(gameId: GameId): GamePlayState[Int] =
       games(gameId)
 
 //    def getGame(gameId: GameId): Option[GamePlayState] =
 //      games.get(gameId)
 
-    def updateGame(gameId: GameId, game: GamePlayState): GamesState =
+    def updateGame(gameId: GameId, game: GamePlayState[Int]): GamesState =
       GamesState(games.updated(gameId, game))
   }
 
@@ -64,7 +64,7 @@ trait LiveGameService extends GameService {
 //      }
 //    }
 
-    def lift[A](id: GameId): GamePlayOp[A] => GameServiceOp[A] =
+    def lift[A](id: GameId): GamePlayOp[Int, A] => GameServiceOp[A] =
       gamePlayOp => StateT { (gamesState: GamesState) =>
         val local = gamesState.getGame(id)
         val (nextLocalState, result) = gamePlayOp.run(local).value
@@ -74,7 +74,7 @@ trait LiveGameService extends GameService {
     // TODO Denis. Добавить IO
     // Твоя первая реализация тут была без трансформера. Это тоже норм, это не страшно.
     // Но привыкай использовать трансформеры.
-    override def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService[GameServiceOp]] = {
+    override def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService[GameServiceOp, Int]] = {
       for {
         gameId <- StateT.liftF(IO(GameId(UUID.randomUUID())))
         answer <- StateT.liftF(IO(Random.between(minNumber, maxNumber + 1)))
@@ -85,8 +85,8 @@ trait LiveGameService extends GameService {
           val initialState = GamePlayState(4, List.empty, answer)
           gamesState.updateGame(gameId, initialState)
         }
-      } yield new GamePlayService[GameServiceOp] {
-        private val service = new LiveGamePlayService {}
+      } yield new GamePlayService[GameServiceOp, Int] {
+        private val service = new LiveGamePlayService[Int]
         override def guess(number: Int): GameServiceOp[domain.GuessResult] = {
           // Можно наверное просто тут потом в IO завернуть
           lift(gameId)(service.guess(number))

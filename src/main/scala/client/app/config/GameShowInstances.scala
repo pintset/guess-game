@@ -22,7 +22,7 @@ trait LiveGameShowInstances extends GameShowInstances {
   }
 
   implicit val guessResultShow: Show[GuessResult] = Show.show {
-    case AttemptsAvailable(guessFeedback) =>
+    case AttemptsAvailable(guessFeedback: GuessFeedback) =>
       s"Your number is ${guessFeedback.show} than the guessed number. Try again!"
     case GameFinished(gameStatus) => gameStatus.show
   }

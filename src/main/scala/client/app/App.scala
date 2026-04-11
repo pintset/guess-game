@@ -84,7 +84,7 @@ object App {
 //    } yield x
 //  }
 
-  def gameLoop(gamePlayService: GamePlayService[GameServiceOp])(implicit guessResultShow: Show[GuessResult]): GameServiceOp[GuessResult] =
+  def gameLoop(gamePlayService: GamePlayService[GameServiceOp, Int])(implicit guessResultShow: Show[GuessResult]): GameServiceOp[GuessResult] =
     StateT.liftF(readGuess)
       .flatMap { nextGuessData => gamePlayService.guess(nextGuessData.nextGuess) }
       .flatMap { guessResult =>
