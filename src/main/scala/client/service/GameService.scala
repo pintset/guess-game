@@ -17,7 +17,9 @@ import java.util.UUID
 import scala.util.Random
 
 // A – GameSettings
-trait GameService[A] {
+trait GameService[F[_], A] {
+  // TODO Разобраться почему не работает подстановка. Работала
+  // В книге про это было
   // private type GameSettings = A
 
   val gameService: Service
@@ -30,7 +32,7 @@ trait GameService[A] {
     // Другое дело что не все игры могут иметь какие-то сеттинги
     // Нужно подумать.
     // И ещё посмотри у Volpe, что лучше делать имплиситами, а что нет.
-    def createGame(gameSettings: A): GameServiceOp[GamePlayService[GameServiceOp, Int]]
+    def createGame(gameSettings: A): F[GamePlayService[F, Int]]
   }
 }
 
@@ -64,7 +66,7 @@ object GameService {
   type GameServiceOp[A] = StateT[IO, GamesState, A]
 }
 
-trait LiveGameService extends GameService[domain.GameSettings] {
+trait LiveGameService extends GameService[GameServiceOp, domain.GameSettings] {
   implicit val secretGenerator: GameSecretGenerator[GameSecretGeneratorOp, Int]
 
   override val gameService: Service = new Service {

@@ -9,7 +9,7 @@ import client.service.{GameSecretGenerator, GameService, GameSettingsProvider, L
 import client.service.GameService.{GameServiceOp, GamesState}
 
 object Configuration {
-  type Environment = GameService[GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
+  type Environment = GameService[GameServiceOp, GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
 
   // type MyComposedF[A] = StateT[IO, AppState, A]
 
