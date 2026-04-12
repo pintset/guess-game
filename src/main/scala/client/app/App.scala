@@ -28,21 +28,6 @@ object App {
 //      gameService <- readEnv
 //    } yield ()
 
-  ///
-
-  case class InputSettings(minNumber: Int, maxNumber: Int)
-
-  def readInputData: IO[InputSettings] =
-    for {
-      _ <- IO.print("Enter min number: ")
-      minNumber <- IO.readLine.map(_.toInt)
-
-      _ <- IO.print("Enter max number: ")
-      maxNumber <- IO.readLine.map(_.toInt)
-    } yield InputSettings(minNumber, maxNumber)
-
-  ///
-
   // Int, это то во что ты парсишь строку. Потом там будет A
   // Строка — это raw data которая должна быть сконвертирована в домен
   case class NextGuessData(nextGuess: Int)
@@ -101,7 +86,7 @@ object App {
     for {
       env <- readEnv
 
-      inputSettings <- readInputData.toAppOp
+      inputSettings <- env.gameSettingsProvider.getSettings().toAppOp
       gamePlayService <- env.gameService.createGame(inputSettings.minNumber, inputSettings.maxNumber).toAppOp
       _ <- {
         import env._

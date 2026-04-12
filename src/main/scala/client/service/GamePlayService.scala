@@ -80,6 +80,8 @@ object Test {
 //      (gamePlay.addGuess(guessVal), gameResult)
 //    }
 
+  // TODO Нужно судя по всему записывать сеттинги в стейт
+
   def guessGeneric[A](guessVal: A)(implicit guessEq: Eq[A], analyzer: GuessAnalyzer[A]): GamePlayOp[A, GuessResult] =
     State { gamePlay =>
       val gameResult =

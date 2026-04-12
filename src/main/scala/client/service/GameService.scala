@@ -4,14 +4,13 @@ import cats._
 import cats.implicits._
 import cats.syntax._
 import cats.data._
-
 import cats.effect._
 import cats.effect.syntax._
 import cats.effect.implicits._
-
 import client.model.domain
 import client.model.domain.GameId
 import client.service.GamePlayService.{GamePlayOp, GamePlayState}
+import client.service.GameSecretGenerator.GameSecretGeneratorOp
 import client.service.GameService.{GameServiceOp, GamesState}
 
 import java.util.UUID
@@ -21,9 +20,24 @@ trait GameService {
   val gameService: Service
 
   trait Service {
+    // TODO
+    // Тут нужно через ридер я думаю
+    // Т.е. сеттингс провайдер может не в стейт писать, в возаращать некоторый тип A
+    // И этот тип A с сеттингами нужно будет передавать сюда
+    // Другое дело что не все игры могут иметь какие-то сеттинги
+    // Нужно подумать.
+    // И ещё посмотри у Volpe, что лучше делать имплиситами, а что нет.
     def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService[GameServiceOp, Int]]
   }
 }
+
+//trait GameService[G] {
+//  val gameService: Service
+//
+//  trait Service {
+//    def createGame(minNumber: G, maxNumber: G): GameServiceOp[GamePlayService[GameServiceOp, G]]
+//  }
+//}
 
 object GameService {
   case class GamesState(games: Map[GameId, GamePlayState[Int]]) {
@@ -48,6 +62,8 @@ object GameService {
 }
 
 trait LiveGameService extends GameService {
+  implicit val secretGenerator: GameSecretGenerator[GameSecretGeneratorOp, Int]
+
   override val gameService: Service = new Service {
 //    def zoom[A](id: GameId): State[GamePlayState, A] => State[GamesState, A] =
 //      localStateOp => State { global =>
@@ -77,7 +93,8 @@ trait LiveGameService extends GameService {
     override def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService[GameServiceOp, Int]] = {
       for {
         gameId <- StateT.liftF(IO(GameId(UUID.randomUUID())))
-        answer <- StateT.liftF(IO(Random.between(minNumber, maxNumber + 1)))
+        // answer <- StateT.liftF(IO(Random.between(minNumber, maxNumber + 1)))
+        answer <- StateT.liftF(secretGenerator.generateSecret().run((minNumber, maxNumber)))
 
         _ <- StateT.modify[IO, GamesState] { gamesState =>
           // Number of attempts 5 - 1. Так проверка идет после первого хода

@@ -1,18 +1,20 @@
 package client.app
 
-import cats.data.ReaderT
-import client.app.config.{GameShowInstances, LiveGameShowInstances}
-import client.service.{GameService, LiveGameService}
+import cats.effect._
+import cats.data.{ReaderT, StateT}
+import client.app.config.{GameSettingsInstances, GameShowInstances, LiveGameSettingsInstances, LiveGameShowInstances}
+import client.service.GameSecretGenerator.GameSecretGeneratorOp
+import client.service.{GameSecretGenerator, GameService, GameSettingsProvider, LiveGameService, LiveGameSettingsProvider}
 import client.service.GameService.GameServiceOp
 
 object Configuration {
-  type Environment = GameService with GameShowInstances
+  type Environment = GameService with GameSettingsProvider with GameShowInstances with GameSettingsInstances
 
-  type MyComposedF[A] = GameServiceOp[A]
+  type MyComposedF[A] = StateT[IO, AppState, A]
 
   type AppOp[A] = ReaderT[MyComposedF, Environment, A]
 
-  val liveEnv = new LiveGameService with LiveGameShowInstances
+  val liveEnv = new LiveGameService with LiveGameSettingsProvider with LiveGameShowInstances with LiveGameSettingsInstances
 
   def readEnv: AppOp[Environment] = ReaderT.ask
 }
