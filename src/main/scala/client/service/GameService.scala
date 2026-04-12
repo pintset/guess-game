@@ -20,7 +20,7 @@ import scala.util.Random
 trait GameService[F[_], A] {
   // TODO Разобраться почему не работает подстановка. Работала
   // В книге про это было
-  // private type GameSettings = A
+  private type GameSettings = A
 
   val gameService: Service
 
@@ -32,7 +32,7 @@ trait GameService[F[_], A] {
     // Другое дело что не все игры могут иметь какие-то сеттинги
     // Нужно подумать.
     // И ещё посмотри у Volpe, что лучше делать имплиситами, а что нет.
-    def createGame(gameSettings: A): F[GamePlayService[F, Int]]
+    def createGame(gameSettings: GameSettings): F[GamePlayService[F, Int]]
   }
 }
 
