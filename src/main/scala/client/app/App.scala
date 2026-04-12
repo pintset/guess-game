@@ -9,7 +9,7 @@ import cats.implicits.{catsSyntaxFlatMapIdOps, toShow}
 import client.app.Configuration.{AppOp, readEnv}
 import client.app.Syntax._
 import client.model.domain
-import client.model.domain.{GuessFeedback, GuessResult}
+import client.model.domain.{GameSettings, GuessFeedback, GuessResult}
 import client.model.domain.GuessFeedback.Greater
 import client.service.GamePlayService
 import client.service.GameService.{GameServiceOp, GamesState}
@@ -86,8 +86,8 @@ object App {
     for {
       env <- readEnv
 
-      inputSettings <- env.gameSettingsProvider.getSettings().toAppOp
-      gamePlayService <- env.gameService.createGame(inputSettings.minNumber, inputSettings.maxNumber).toAppOp
+      gameSettingsState <- env.gameSettingsProvider.getSettings().toAppOp
+      gamePlayService <- env.gameService.createGame(GameSettings(gameSettingsState.minNumber, gameSettingsState.maxNumber)).toAppOp
       _ <- {
         import env._
         gameLoop(gamePlayService).toAppOp

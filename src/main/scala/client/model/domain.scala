@@ -6,6 +6,8 @@ import cats.syntax.show._
 import java.util.UUID
 
 object domain {
+  case class GameSettings(minNumber: Int, maxNumber: Int)
+
   // Guess result feedback, report
   sealed abstract class GuessFeedback
   object GuessFeedback {

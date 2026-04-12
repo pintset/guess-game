@@ -3,12 +3,13 @@ package client.app
 import cats.effect._
 import cats.data.{ReaderT, StateT}
 import client.app.config.{GameSettingsInstances, GameShowInstances, LiveGameSettingsInstances, LiveGameShowInstances}
+import client.model.domain.GameSettings
 import client.service.GameSecretGenerator.GameSecretGeneratorOp
 import client.service.{GameSecretGenerator, GameService, GameSettingsProvider, LiveGameService, LiveGameSettingsProvider}
 import client.service.GameService.GameServiceOp
 
 object Configuration {
-  type Environment = GameService with GameSettingsProvider with GameShowInstances with GameSettingsInstances
+  type Environment = GameService[GameSettings] with GameSettingsProvider with GameShowInstances with GameSettingsInstances
 
   type MyComposedF[A] = StateT[IO, AppState, A]
 

@@ -16,7 +16,10 @@ import client.service.GameService.{GameServiceOp, GamesState}
 import java.util.UUID
 import scala.util.Random
 
-trait GameService {
+// A – GameSettings
+trait GameService[A] {
+  private type GameSettings = A
+
   val gameService: Service
 
   trait Service {
@@ -27,7 +30,7 @@ trait GameService {
     // Другое дело что не все игры могут иметь какие-то сеттинги
     // Нужно подумать.
     // И ещё посмотри у Volpe, что лучше делать имплиситами, а что нет.
-    def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService[GameServiceOp, Int]]
+    def createGame(gameSettings: GameSettings): GameServiceOp[GamePlayService[GameServiceOp, Int]]
   }
 }
 
@@ -61,7 +64,7 @@ object GameService {
   type GameServiceOp[A] = StateT[IO, GamesState, A]
 }
 
-trait LiveGameService extends GameService {
+trait LiveGameService extends GameService[domain.GameSettings] {
   implicit val secretGenerator: GameSecretGenerator[GameSecretGeneratorOp, Int]
 
   override val gameService: Service = new Service {
@@ -90,11 +93,10 @@ trait LiveGameService extends GameService {
     // TODO Denis. Добавить IO
     // Твоя первая реализация тут была без трансформера. Это тоже норм, это не страшно.
     // Но привыкай использовать трансформеры.
-    override def createGame(minNumber: Int, maxNumber: Int): GameServiceOp[GamePlayService[GameServiceOp, Int]] = {
+    override def createGame(gameSettings: domain.GameSettings): GameServiceOp[GamePlayService[GameServiceOp, Int]] = {
       for {
         gameId <- StateT.liftF(IO(GameId(UUID.randomUUID())))
-        // answer <- StateT.liftF(IO(Random.between(minNumber, maxNumber + 1)))
-        answer <- StateT.liftF(secretGenerator.generateSecret().run((minNumber, maxNumber)))
+        answer <- StateT.liftF(secretGenerator.generateSecret().run(gameSettings))
 
         _ <- StateT.modify[IO, GamesState] { gamesState =>
           // Number of attempts 5 - 1. Так проверка идет после первого хода
