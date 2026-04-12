@@ -7,6 +7,9 @@ import java.util.UUID
 
 object domain {
   case class GameSettings(minNumber: Int, maxNumber: Int)
+  object GameSettings {
+    val default = GameSettings(0, 50)
+  }
 
   // Guess result feedback, report
   sealed abstract class GuessFeedback

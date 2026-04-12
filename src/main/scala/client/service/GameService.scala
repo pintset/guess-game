@@ -18,7 +18,7 @@ import scala.util.Random
 
 // A – GameSettings
 trait GameService[A] {
-  private type GameSettings = A
+  // private type GameSettings = A
 
   val gameService: Service
 
@@ -30,7 +30,7 @@ trait GameService[A] {
     // Другое дело что не все игры могут иметь какие-то сеттинги
     // Нужно подумать.
     // И ещё посмотри у Volpe, что лучше делать имплиситами, а что нет.
-    def createGame(gameSettings: GameSettings): GameServiceOp[GamePlayService[GameServiceOp, Int]]
+    def createGame(gameSettings: A): GameServiceOp[GamePlayService[GameServiceOp, Int]]
   }
 }
 

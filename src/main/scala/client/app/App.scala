@@ -86,8 +86,8 @@ object App {
     for {
       env <- readEnv
 
-      gameSettingsState <- env.gameSettingsProvider.getSettings().toAppOp
-      gamePlayService <- env.gameService.createGame(GameSettings(gameSettingsState.minNumber, gameSettingsState.maxNumber)).toAppOp
+      gameSettings <- env.gameSettingsProvider.getSettings().toAppOp
+      gamePlayService <- env.gameService.createGame(gameSettings).toAppOp
       _ <- {
         import env._
         gameLoop(gamePlayService).toAppOp

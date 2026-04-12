@@ -6,12 +6,14 @@ import client.app.config.{GameSettingsInstances, GameShowInstances, LiveGameSett
 import client.model.domain.GameSettings
 import client.service.GameSecretGenerator.GameSecretGeneratorOp
 import client.service.{GameSecretGenerator, GameService, GameSettingsProvider, LiveGameService, LiveGameSettingsProvider}
-import client.service.GameService.GameServiceOp
+import client.service.GameService.{GameServiceOp, GamesState}
 
 object Configuration {
-  type Environment = GameService[GameSettings] with GameSettingsProvider with GameShowInstances with GameSettingsInstances
+  type Environment = GameService[GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
 
-  type MyComposedF[A] = StateT[IO, AppState, A]
+  // type MyComposedF[A] = StateT[IO, AppState, A]
+
+  type MyComposedF[A] = StateT[IO, GamesState, A]
 
   type AppOp[A] = ReaderT[MyComposedF, Environment, A]
 
@@ -19,3 +21,5 @@ object Configuration {
 
   def readEnv: AppOp[Environment] = ReaderT.ask
 }
+
+// Env Reader => GamesState StateT
