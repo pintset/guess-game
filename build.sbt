@@ -21,7 +21,9 @@ lazy val root = (project in file("."))
       "io.circe"        %% "circe-generic"          % CirceVersion,
       "io.circe"        %% "circe-generic-extras"   % CirceExtrasVersion,
       "io.circe"        %% "circe-parser"           % CirceVersion,
-      "ch.qos.logback"  %  "logback-classic"        % LogbackVersion % Runtime
+      "ch.qos.logback"  %  "logback-classic"        % LogbackVersion % Runtime,
+
+      "org.typelevel" %% "cats-mtl" % "1.5.0"
     ),
 
     //    // И добавьте это ПРИНУДИТЕЛЬНОЕ выравнивание
