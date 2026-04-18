@@ -37,7 +37,13 @@ object GameStatus {
 // Ведь данные под этот тип тебе будут доступны. Ты можешь сереализовать тип враппер, который внутри себя будет содержать код
 // attempts available. По крайней мере гипотетически это должно сработать.
 // Сеттинги, кстати говоря, тоже можно подать каким-то таким образом. Они могут быть, а могут и не быть. Тут подумаем.
-sealed abstract class GuessResult[A]
+sealed abstract class GuessResult[A] {
+  def gameFinished: Boolean = this match {
+    case AttemptsAvailable => false
+    case _ => true
+  }
+}
+
 object GuessResult {
   // Количество жизней ещё не окончилось
   case object AttemptsAvailable extends GuessResult[Nothing]
@@ -160,19 +166,17 @@ trait Services[F[_], A, B] {
 }
 
 
+
 object Main extends App {
   // GameTerminal как capability трейт
   def gameLoop[F[_]: Monad, Guess](gameTerminal: GameTerminal[F, Guess, GuessResult[Guess]], gamePlayService: GamePlayService[F, Guess]): F[Guess] = {
     def loop: F[Guess] = {
-      for {
-        guess <- gameTerminal.getNextGuess
-        guessResult <- gamePlayService.guess(guess)
-        _ <- gameTerminal.showGuessResult(guessResult)
-      } yield guessResult match {
-        case GuessResult.AttemptsAvailable => loop
-        case GuessResult.GameFinished(answer) => answer.pure[F]
+      gameTerminal.getNextGuess >>= gamePlayService.guess >>= { guessResult =>
+        gameTerminal.showGuessResult(guessResult) *> { guessResult match {
+          case GuessResult.AttemptsAvailable => loop
+          case GuessResult.GameFinished(answer) => answer.pure[F]
+        }}
       }
-    }
 
     loop
   }
