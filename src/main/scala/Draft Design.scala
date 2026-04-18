@@ -37,8 +37,9 @@ object GameStatus {
 // Ведь данные под этот тип тебе будут доступны. Ты можешь сереализовать тип враппер, который внутри себя будет содержать код
 // attempts available. По крайней мере гипотетически это должно сработать.
 // Сеттинги, кстати говоря, тоже можно подать каким-то таким образом. Они могут быть, а могут и не быть. Тут подумаем.
+// TODO Use covariance (+A). Check the whole code
 sealed abstract class GuessResult[A] {
-  def gameFinished: Boolean = this match {
+  def gameIsFinished: Boolean = this match {
     case AttemptsAvailable => false
     case _ => true
   }
@@ -169,11 +170,11 @@ trait Services[F[_], A, B] {
 
 object Main extends App {
   // GameTerminal как capability трейт
-  def gameLoop[F[_]: Monad, Guess](gameTerminal: GameTerminal[F, Guess, GuessResult[Guess]], gamePlayService: GamePlayService[F, Guess]): F[GuessResult[Guess]] =
-      gameTerminal.getNextGuess
-        .flatMap(gamePlayService.guess)
-        .flatTap(gameTerminal.showGuessResult)
-        .iterateUntil(_.gameFinished)
+  def gameLoop[F[_]: Monad, Guess](terminal: GameTerminal[F, Guess, GuessResult[Guess]], gamePlay: GamePlayService[F, Guess]): F[GuessResult[Guess]] =
+    terminal.getNextGuess
+      .flatMap(gamePlay.guess)
+      .flatTap(terminal.showGuessResult)
+      .iterateUntil(_.gameIsFinished)
 
   // This is how I want it to train myself
   def program[F[_]: Monad, GuessSettings, Guess](implicit services: Ask[F, Services[F, GuessSettings, Guess]]) =
