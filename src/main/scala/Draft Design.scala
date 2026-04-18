@@ -169,17 +169,11 @@ trait Services[F[_], A, B] {
 
 object Main extends App {
   // GameTerminal как capability трейт
-  def gameLoop[F[_]: Monad, Guess](gameTerminal: GameTerminal[F, Guess, GuessResult[Guess]], gamePlayService: GamePlayService[F, Guess]): F[Guess] = {
-    def loop: F[Guess] = {
-      gameTerminal.getNextGuess >>= gamePlayService.guess >>= { guessResult =>
-        gameTerminal.showGuessResult(guessResult) *> { guessResult match {
-          case GuessResult.AttemptsAvailable => loop
-          case GuessResult.GameFinished(answer) => answer.pure[F]
-        }}
-      }
-
-    loop
-  }
+  def gameLoop[F[_]: Monad, Guess](gameTerminal: GameTerminal[F, Guess, GuessResult[Guess]], gamePlayService: GamePlayService[F, Guess]): F[GuessResult[Guess]] =
+      gameTerminal.getNextGuess
+        .flatMap(gamePlayService.guess)
+        .flatTap(gameTerminal.showGuessResult)
+        .iterateUntil(_.gameFinished)
 
   // This is how I want it to train myself
   def program[F[_]: Monad, GuessSettings, Guess](implicit services: Ask[F, Services[F, GuessSettings, Guess]]) =
