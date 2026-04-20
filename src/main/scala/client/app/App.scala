@@ -1,17 +1,17 @@
 package client.app
 
 import cats._
-import cats.data.StateT
-import cats.syntax._
+import cats.implicits._
 import cats.effect._
-import cats.effect.syntax._
-import cats.implicits.{catsSyntaxFlatMapIdOps, toShow}
+import cats.effect.implicits._
+import cats.data.StateT
+import cats.mtl.Ask
 import client.app.Configuration.{AppOp, readEnv}
 import client.app.Syntax._
 import client.model.domain
 import client.model.domain.{GameSettings, GuessFeedback, GuessResult}
 import client.model.domain.GuessFeedback.Greater
-import client.service.GamePlayService
+import client.service.{GamePlayService, GameTerminal}
 import client.service.GameService.{GameServiceOp, GamesState}
 
 object App {
@@ -62,29 +62,46 @@ object App {
 //    } yield x
 //  }
 
-  def gameLoop(gamePlayService: GamePlayService[GameServiceOp, Int])(implicit guessResultShow: Show[GuessResult]): GameServiceOp[GuessResult] =
-    StateT.liftF(readGuess)
-      .flatMap { nextGuessData => gamePlayService.guess(nextGuessData.nextGuess) }
-      .flatMap { guessResult =>
-        StateT.liftF(IO.println(guessResult.show))
-          .flatMap { _ =>
-            guessResult match {
-              case GuessResult.GameFinished(_) => StateT.pure(guessResult)
-              case _ => gameLoop(gamePlayService)
-            }
-          }
-      }
+//  def gameLoop(gamePlayService: GamePlayService[GameServiceOp, Int])(implicit guessResultShow: Show[GuessResult]): GameServiceOp[GuessResult] =
+//    StateT.liftF(readGuess)
+//      .flatMap { nextGuessData => gamePlayService.guess(nextGuessData.nextGuess) }
+//      .flatMap { guessResult =>
+//        StateT.liftF(IO.println(guessResult.show))
+//          .flatMap { _ =>
+//            guessResult match {
+//              case GuessResult.GameFinished(_) => StateT.pure(guessResult)
+//              case _ => gameLoop(gamePlayService)
+//            }
+//          }
+//      }
+//
+//  def run(): AppOp[Unit] =
+//    for {
+//      env <- readEnv
+//
+//      gameSettings <- env.gameSettingsProvider.getSettings().toAppOp
+//      gamePlayService <- env.gameService.createGame(gameSettings).toAppOp
+//      _ <- {
+//        import env._
+//        gameLoop(gamePlayService).toAppOp
+//      }
+//
+//    } yield ()
 
-  def run(): AppOp[Unit] =
+  def gameLoop[F[_]: Monad, Guess](terminal: GameTerminal[F, Guess, GuessResult[Guess]], gamePlay: GamePlayService[F, Guess]): F[GuessResult[Guess]] =
+    terminal.getNextGuess
+      .flatMap(gamePlay.guess)
+      .flatTap(terminal.showGuessResult)
+      .iterateUntil(_.gameIsFinished)
+
+  def program[F[_]: Monad, GuessSettings, Guess](implicit services: Ask[F, Services[F, GuessSettings, Guess]]): F[GuessResult[Guess]] =
     for {
-      env <- readEnv
+      env <- services.ask
+      settings <- env.gameSettingsProvider.getSettings
+      gamePlayService <- env.gameService.createGame(settings)
 
-      gameSettings <- env.gameSettingsProvider.getSettings().toAppOp
-      gamePlayService <- env.gameService.createGame(gameSettings).toAppOp
-      _ <- {
-        import env._
-        gameLoop(gamePlayService).toAppOp
-      }
+      guessResult <- gameLoop[F, Guess](env.gameTerminal, gamePlayService)
+    } yield guessResult
 
-    } yield ()
+  def run() = ???
 }

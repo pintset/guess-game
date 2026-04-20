@@ -9,11 +9,7 @@ import client.model.domain.GameSettings
 
 trait GameSettingsProvider[F[_], A] {
   private type GameSettings = A
-  val gameSettingsProvider: Service
-
-  trait Service {
-    def getSettings(): F[A]
-  }
+  def getSettings: F[A]
 }
 
 // 1. Мне тут просто нужно возвращать сеттинги Безо всяких монад. Обычный сервис
@@ -27,7 +23,7 @@ trait GameSettingsProvider[F[_], A] {
 //}
 
 trait LiveGameSettingsProvider extends GameSettingsProvider[IO, GameSettings] {
-  def readInputData: IO[GameSettings] =
+  override def getSettings: IO[GameSettings] =
     for {
       _ <- IO.print("Enter min number: ")
       minNumber <- IO.readLine.map(_.toInt)
@@ -35,10 +31,4 @@ trait LiveGameSettingsProvider extends GameSettingsProvider[IO, GameSettings] {
       _ <- IO.print("Enter max number: ")
       maxNumber <- IO.readLine.map(_.toInt)
     } yield GameSettings(minNumber, maxNumber)
-
-  val gameSettingsProvider: Service = new Service {
-    override def getSettings(): IO[GameSettings] =
-      readInputData
-  }
 }
-
