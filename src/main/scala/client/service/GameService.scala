@@ -70,18 +70,41 @@ trait GameService[F[_], A, B] {
 //  type GameServiceOp[A] = StateT[IO, GamesState, A]
 //}
 
+//object GameService {
+//  case class GamesState(games: Map[GameId, GamePlayState[Int]]) {
+//    // TODO Denis. У меня по идее гарантрованно должен быть Game
+//    // Без option. Т.е. по логике он был создан!!!
+//    def getGame(gameId: GameId): GamePlayState[Int] =
+//      games(gameId)
+//
+//    //    def getGame(gameId: GameId): Option[GamePlayState] =
+//    //      games.get(gameId)
+//
+//    // type Guess = A
+//    def updateGame[A](gameId: GameId, game: GamePlayState[A]): GamesState =
+//      GamesState(games.updated(gameId, game))
+//  }
+//
+//  object GamesState {
+//    def empty = GamesState(Map.empty)
+//  }
+//
+//  // type GameServiceOp[A] = State[GamesState, A]
+//  type GameServiceOp[A] = StateT[IO, GamesState, A]
+//}
+
 object GameService {
-  case class GamesState(games: Map[GameId, GamePlayState[Int]]) {
+  case class GamesState[A](games: Map[GameId, GamePlayState[A]]) {
     // TODO Denis. У меня по идее гарантрованно должен быть Game
     // Без option. Т.е. по логике он был создан!!!
-    def getGame(gameId: GameId): GamePlayState[Int] =
+    def getGame(gameId: GameId): GamePlayState[A] =
       games(gameId)
 
     //    def getGame(gameId: GameId): Option[GamePlayState] =
     //      games.get(gameId)
 
     // type Guess = A
-    def updateGame[A](gameId: GameId, game: GamePlayState[A]): GamesState =
+    def updateGame(gameId: GameId, game: GamePlayState[A]): GamesState[A] =
       GamesState(games.updated(gameId, game))
   }
 
@@ -90,7 +113,7 @@ object GameService {
   }
 
   // type GameServiceOp[A] = State[GamesState, A]
-  type GameServiceOp[A] = StateT[IO, GamesState, A]
+  type GameServiceOp[Guess, A] = StateT[IO, GamesState[Guess], A]
 }
 
 //trait LiveGameService extends GameService[GameServiceOp, domain.GameSettings] {
@@ -144,7 +167,9 @@ object GameService {
 //  }
 //}
 
-class LiveGameService[F[_]: Sync, GameSettings, Guess: Eq](implicit val secretGenerator: GameSecretGenerator[F, Guess], val F: Stateful[F, GamesState]) extends GameService[F, GameSettings, Guess] {
+// TODO. Тут тоже самое. Торчит тип (Feedback) которого тут быть не должно
+// По идее это можно решить через трейты как-то
+case class LiveGameService[F[_]: Sync, GameSettings, Guess: Eq, Feedback](implicit secretGenerator: GameSecretGenerator[F, Guess], F: Stateful[F, GamesState[Guess]], feedbackProvider: GuessFeedbackProvider[F, Guess, Feedback]) extends GameService[F, GameSettings, Guess] {
 
   override def createGame(gameSettings: GameSettings): F[GamePlayService[F, Guess]] =
     for {
@@ -154,10 +179,20 @@ class LiveGameService[F[_]: Sync, GameSettings, Guess: Eq](implicit val secretGe
       _ <- F.modify { gamesState =>
         // Number of attempts 5 - 1. Так проверка идет после первого хода
         // Т.е. получается что как минимум одна попытка сделать один ход всегда существует
-        val initialState = GamePlayState(4, List.empty, answer)
+        val initialState: GamePlayState[Guess] = GamePlayState(4, List.empty, answer)
         gamesState.updateGame(gameId, initialState)
       }
-    } yield new LiveGamePlayService[F, Guess] {
+    } yield {
+      implicit val playServiceStateful = new Stateful[F, GamePlayState[Guess]] {
+        override def monad: Monad[F] = Monad[F]
 
+        override def get: F[GamePlayState[Guess]] =
+          F.get.map { gamesState => gamesState.getGame(gameId) }
+
+        override def set(s: GamePlayState[Guess]): F[Unit] =
+          F.modify { gamesState => gamesState.updateGame(gameId, s) }
+      }
+
+      new LiveGamePlayService[F, Guess, Feedback]
     }
 }

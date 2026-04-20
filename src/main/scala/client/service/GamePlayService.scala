@@ -61,7 +61,10 @@ object GamePlayService {
 // TODO Тут доступны всякие inspect и прочее. Подумай чтобы использовать
 // Скорее всего нужно мержить вместе Stateful-ы. Вряд-ли они так просто заработают
 // Т.е. это должен быть такой интересный F, который смоежт отработать и внутри GuessFeedbackProvider[F
-class LiveGamePlayService[F[_]: Monad, A: Eq](implicit F: Stateful[F, GamePlayState[A]], analyzer: GuessAnalyzer[A, GuessFeedback], feedbackProvider: GuessFeedbackProvider[F]) extends GamePlayService[F, A] {
+
+// Плохо, если честно, что тут торчит Feedback, который, по сути, должен быть внутренним типом
+// Он устанавливается стейтом, нигде не читается, и всё ещё торчит тут. Хотя данный сервис от него не зависим
+class LiveGamePlayService[F[_]: Monad, A: Eq, Feedback](implicit F: Stateful[F, GamePlayState[A]], feedbackProvider: GuessFeedbackProvider[F, A, Feedback]) extends GamePlayService[F, A] {
   // override def guess(guessVal: Guess): GamePlayOp[A, GuessResult[Guess]] = {
   override def guess(guessVal: Guess): F[GuessResult[Guess]] = {
     def evalGuessResult(gamePlay: GamePlayState[A]): GuessResult[A] =
@@ -81,9 +84,11 @@ class LiveGamePlayService[F[_]: Monad, A: Eq](implicit F: Stateful[F, GamePlaySt
       // Т.е. вместо FeedbakProvider, или в дополнение к нему, можно написать декоратор
       // этой реализации. И аналайзер тоже тогда отсюда уйдет. Он нужен
       // только для feedback
-      _ <- if (guessResult == GuessResult.AttemptsAvailable)
-             feedbackProvider.setFeedback(analyzer.analyze(guessVal, gamePlay.answer))
-           else
+      _ <- if (guessResult == GuessResult.AttemptsAvailable) {
+             // TODO Эта штука чем-то напоминает Order, или Eq кстати говоря. Тоже выдаёт больше меньше, но для
+             // внутреннего использования. И равно тоже выдаёт.
+             feedbackProvider.setFeedback(guessVal, gamePlay.answer)
+      } else
              Monad[F].unit
     } yield guessResult
   }
