@@ -38,7 +38,7 @@ object GameStatus {
 // attempts available. По крайней мере гипотетически это должно сработать.
 // Сеттинги, кстати говоря, тоже можно подать каким-то таким образом. Они могут быть, а могут и не быть. Тут подумаем.
 // TODO Use covariance (+A). Check the whole code
-sealed abstract class GuessResult[A] {
+sealed abstract class GuessResult[+A] {
   def gameIsFinished: Boolean = this match {
     case AttemptsAvailable => false
     case _ => true
@@ -165,8 +165,6 @@ trait Services[F[_], A, B] {
   def gameService: GameService[F, GameSettings, Guess]
   def gameTerminal: GameTerminal[F, Guess, GuessResult[Guess]]
 }
-
-
 
 object Main extends App {
   // GameTerminal как capability трейт

@@ -30,13 +30,6 @@ object App {
 
   // Int, это то во что ты парсишь строку. Потом там будет A
   // Строка — это raw data которая должна быть сконвертирована в домен
-  case class NextGuessData(nextGuess: Int)
-
-  def readGuess: IO[NextGuessData] =
-    for {
-      _ <- IO.print("Enter your next guess: ")
-      guess <- IO.readLine.map(_.toInt)
-    } yield NextGuessData(guess)
 
   // : GameServiceOp[Unit]
 //  def gameStep(gamePlayService: GamePlayService[GameServiceOp], nextGuess: NextGuessData): GameServiceOp[Either[GuessResult, Int]] =
