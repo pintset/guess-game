@@ -96,7 +96,7 @@ object App {
 
   // def program[F[_]: Ask[*[_], Services[F, GuessSettings, Guess]]: Monad, GuessSettings, Guess]: F[GuessResult[Guess]] =
 
-  def program[F[_]: Monad, GuessSettings, Guess](implicit ask: Ask[F, Services[F, GuessSettings, Guess]]): F[GuessResult[Guess]] = {
+  def program[F[_]: Monad, Guess](implicit ask: Ask[F, Services[F, Guess]]): F[GuessResult[Guess]] = {
     ask.ask >>= { env =>
       for {
         settings <- env.gameSettingsProvider.getSettings
@@ -108,6 +108,6 @@ object App {
   }
 
   def run(): MyComposedF[GuessResult[Guess]] = {
-    program[MyComposedF, Configuration.Settings, Configuration.Guess]
+    program[MyComposedF, Configuration.Guess]
   }
 }

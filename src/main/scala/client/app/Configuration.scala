@@ -84,14 +84,40 @@ object Configuration {
 
   implicit val guessFeedbackProvider: GuessFeedbackProvider[MyComposedF, Guess, Feedback] = GuessFeedbackProvider.apply[MyComposedF, Guess, Feedback]
 
-  val liveEnv: Environment = new Services[MyComposedF, GameSettings, Guess] {
-    override def gameSettingsProvider: GameSettingsProvider[MyComposedF, GameSettings] =
+//  val liveEnv: Environment = new Services[MyComposedF, Guess] {
+//    type Settings = GameSettings
+//
+//    override def gameSettingsProvider: GameSettingsProvider[MyComposedF, Settings] =
+//      new LiveGameSettingsProvider
+//
+//    override def gameService: GameService[MyComposedF, Settings, Guess] =
+//      new LiveGameService[MyComposedF, Settings, Guess, Feedback]
+//
+//    override def gameTerminal: service.GameTerminal[MyComposedF, Guess, domain.GuessResult[Guess]] = new GameTerminal[MyComposedF, Guess, domain.GuessResult[Guess]] {
+//      override def getNextGuess: MyComposedF[Guess] =
+//        StateT.liftF {
+//          IO.print("Enter your next guess: ") >>
+//            IO.readLine.map(_.toInt)
+//        }
+//
+//      override def showGuessResult(guessResult: domain.GuessResult[Guess]): MyComposedF[Unit] =
+//        StateT.inspectF { appState =>
+//          implicit val s: Show[domain.GuessResult[Configuration.Guess]] = GameShowInstances.guessResultShow(appState.guessFeedback)
+//          IO.println(guessResult.show)
+//        }
+//    }
+//  }
+
+  val liveEnv: Environment = new Services[MyComposedF, Guess] {
+    override type Settings = GameSettings
+
+    override def gameSettingsProvider: GameSettingsProvider[MyComposedF, Settings] =
       new LiveGameSettingsProvider
 
     override def gameService: GameService[MyComposedF, GameSettings, Guess] =
       new LiveGameService[MyComposedF, Settings, Guess, Feedback]
 
-    override def gameTerminal: service.GameTerminal[MyComposedF, Guess, domain.GuessResult[Guess]] = new GameTerminal[MyComposedF, Guess, domain.GuessResult[Guess]] {
+    override def gameTerminal: GameTerminal[MyComposedF, Guess, domain.GuessResult[Guess]] = new GameTerminal[MyComposedF, Guess, domain.GuessResult[Guess]] {
       override def getNextGuess: MyComposedF[Guess] =
         StateT.liftF {
           IO.print("Enter your next guess: ") >>
@@ -112,7 +138,7 @@ object Configuration {
     override def ask[E2 >: Environment]: MyComposedF[E2] = StateT.pure(liveEnv)
   }
 
-  type Environment = Services[MyComposedF, GameSettings, Guess]
+  type Environment = Services[MyComposedF, Guess]
 
   // type Environment = GameService[GameServiceOp, GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
 
