@@ -82,7 +82,7 @@ object Configuration {
   // Фиксированные типы тут в apply
   implicit val guessAnalyzer: GuessAnalyzer[Guess, Feedback] = GuessAnalyzer.apply
 
-  implicit val guessFeedbackProvider: GuessFeedbackProvider[MyComposedF, Guess, Feedback] = GuessFeedbackProvider.apply[MyComposedF, Guess, Feedback]
+  implicit val guessFeedbackProvider: GuessFeedbackProvider[MyComposedF, Guess] = GuessFeedbackProvider.apply[MyComposedF, Guess, Feedback]
 
 //  val liveEnv: Environment = new Services[MyComposedF, Guess] {
 //    type Settings = GameSettings
@@ -115,7 +115,7 @@ object Configuration {
       new LiveGameSettingsProvider
 
     override def gameService: GameService[MyComposedF, GameSettings, Guess] =
-      new LiveGameService[MyComposedF, Settings, Guess, Feedback]
+      new LiveGameService[MyComposedF, Settings, Guess]
 
     override def gameTerminal: GameTerminal[MyComposedF, Guess, domain.GuessResult[Guess]] = new GameTerminal[MyComposedF, Guess, domain.GuessResult[Guess]] {
       override def getNextGuess: MyComposedF[Guess] =

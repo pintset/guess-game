@@ -64,7 +64,7 @@ object GamePlayService {
 
 // Плохо, если честно, что тут торчит Feedback, который, по сути, должен быть внутренним типом
 // Он устанавливается стейтом, нигде не читается, и всё ещё торчит тут. Хотя данный сервис от него не зависим
-class LiveGamePlayService[F[_]: Monad, A: Eq, Feedback](implicit F: Stateful[F, GamePlayState[A]], feedbackProvider: GuessFeedbackProvider[F, A, Feedback]) extends GamePlayService[F, A] {
+class LiveGamePlayService[F[_]: Monad, A: Eq](implicit F: Stateful[F, GamePlayState[A]], feedbackProvider: GuessFeedbackProvider[F, A]) extends GamePlayService[F, A] {
   // override def guess(guessVal: Guess): GamePlayOp[A, GuessResult[Guess]] = {
   override def guess(guessVal: Guess): F[GuessResult[Guess]] = {
     def evalGuessResult(gamePlay: GamePlayState[A]): GuessResult[A] =

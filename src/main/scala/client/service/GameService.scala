@@ -171,7 +171,7 @@ object GameService {
 // По идее это можно решить через трейты как-то
 // Сеттинги тут подаются параметром (в createGame), но они у нас есть в стейте
 // Это нужно переделать
-class LiveGameService[F[_]: Sync, GameSettings, Guess: Eq, Feedback](implicit val secretGenerator: GameSecretGenerator[F, Guess], val  F: Stateful[F, GamesState[Guess]], val feedbackProvider: GuessFeedbackProvider[F, Guess, Feedback]) extends GameService[F, GameSettings, Guess] {
+class LiveGameService[F[_]: Sync, GameSettings, Guess: Eq](implicit val secretGenerator: GameSecretGenerator[F, Guess], val  F: Stateful[F, GamesState[Guess]], val feedbackProvider: GuessFeedbackProvider[F, Guess]) extends GameService[F, GameSettings, Guess] {
 
   override def createGame(gameSettings: GameSettings): F[GamePlayService[F, Guess]] =
     for {
@@ -195,6 +195,6 @@ class LiveGameService[F[_]: Sync, GameSettings, Guess: Eq, Feedback](implicit va
           F.modify { gamesState => gamesState.updateGame(gameId, s) }
       }
 
-      new LiveGamePlayService[F, Guess, Feedback]
+      new LiveGamePlayService[F, Guess]
     }
 }

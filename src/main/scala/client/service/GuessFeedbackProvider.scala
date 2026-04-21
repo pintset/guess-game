@@ -30,16 +30,18 @@ import client.model.domain
 
 // FeedbackProvider должен быть конкретным, с конкретным Guess
 // Но попробуем это сделать потом
-trait GuessFeedbackProvider[F[_], A, B] {
+trait GuessFeedbackProvider[F[_], A] {
   type Guess = A
-  type Feedback = B
+  type Feedback
 
   def getLatestFeedback: F[Feedback]
   def setFeedback(guess: Guess, answer: Guess): F[Unit]
 }
 
 object GuessFeedbackProvider {
-  def apply[F[_], Guess, GuessFeedback](implicit F: Stateful[F, GuessFeedback], analyzer: GuessAnalyzer[Guess, GuessFeedback]): GuessFeedbackProvider[F, Guess, GuessFeedback] = new GuessFeedbackProvider[F, Guess, GuessFeedback] {
+  def apply[F[_], Guess, GuessFeedback](implicit F: Stateful[F, GuessFeedback], analyzer: GuessAnalyzer[Guess, GuessFeedback]): GuessFeedbackProvider[F, Guess] { type Feedback = GuessFeedback } = new GuessFeedbackProvider[F, Guess] {
+    override type Feedback = GuessFeedback
+
     override def getLatestFeedback: F[Feedback] =
       F.get
 
