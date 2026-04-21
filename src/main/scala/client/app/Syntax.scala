@@ -40,15 +40,15 @@ object Syntax {
 //    }
 //  }
 
-  implicit class GameServiceOps[A](gsOp: GameServiceOp[A]) {
-    def toAppOp: AppOp[A] =
-      ReaderT.liftF(gsOp)
-  }
-
-  implicit class IOOps[A](io: IO[A]) {
-    def toAppOp: AppOp[A] = {
-      val gameServiceOpLevel: GameServiceOp[A] = StateT.liftF(io)
-      gameServiceOpLevel.toAppOp
-    }
-  }
+//  implicit class GameServiceOps[A](gsOp: GameServiceOp[A]) {
+//    def toAppOp: AppOp[A] =
+//      ReaderT.liftF(gsOp)
+//  }
+//
+//  implicit class IOOps[A](io: IO[A]) {
+//    def toAppOp: AppOp[A] = {
+//      val gameServiceOpLevel: GameServiceOp[A] = StateT.liftF(io)
+//      gameServiceOpLevel.toAppOp
+//    }
+//  }
 }

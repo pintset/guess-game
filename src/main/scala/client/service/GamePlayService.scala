@@ -8,7 +8,7 @@ import cats.data._
 import cats.implicits.catsSyntaxEq
 import cats.mtl.Stateful
 import client.model.domain.GuessResult.GameFinished
-import client.model.domain.{GameStatus, GuessAnalyzer, GuessFeedback, GuessResult}
+import client.model.domain.{GameStatus, GuessFeedback, GuessResult}
 import client.service.GamePlayService.{GamePlayOp, GamePlayState}
 
 // TODO данному сервису, через имплиститы, можено присоединить gameLoop

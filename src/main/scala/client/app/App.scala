@@ -6,7 +6,7 @@ import cats.effect._
 import cats.effect.implicits._
 import cats.data.StateT
 import cats.mtl.Ask
-import client.app.Configuration.{AppOp, readEnv}
+import client.app.Configuration.{AppOp, Guess, MyComposedF, readEnv}
 import client.app.Syntax._
 import client.model.domain
 import client.model.domain.{GameSettings, GuessFeedback, GuessResult}
@@ -94,14 +94,20 @@ object App {
       .flatTap(terminal.showGuessResult)
       .iterateUntil(_.gameIsFinished)
 
-  def program[F[_]: Monad, GuessSettings, Guess](implicit services: Ask[F, Services[F, GuessSettings, Guess]]): F[GuessResult[Guess]] =
-    for {
-      env <- services.ask
-      settings <- env.gameSettingsProvider.getSettings
-      gamePlayService <- env.gameService.createGame(settings)
+  // def program[F[_]: Ask[*[_], Services[F, GuessSettings, Guess]]: Monad, GuessSettings, Guess]: F[GuessResult[Guess]] =
 
-      guessResult <- gameLoop[F, Guess](env.gameTerminal, gamePlayService)
-    } yield guessResult
+  def program[F[_]: Monad, GuessSettings, Guess](implicit ask: Ask[F, Services[F, GuessSettings, Guess]]): F[GuessResult[Guess]] = {
+    ask.ask >>= { env =>
+      for {
+        settings <- env.gameSettingsProvider.getSettings
+        gamePlayService <- env.gameService.createGame(settings)
 
-  def run() = ???
+        guessResult <- gameLoop[F, Guess](env.gameTerminal, gamePlayService)
+      } yield guessResult
+    }
+  }
+
+  def run(): MyComposedF[GuessResult[Guess]] = {
+    program[MyComposedF, Configuration.Settings, Configuration.Guess]
+  }
 }

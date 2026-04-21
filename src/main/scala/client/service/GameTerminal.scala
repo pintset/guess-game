@@ -20,11 +20,11 @@ trait GameTerminal[F[_], A, B] {
 
 object GameTerminal {
   def apply[F[_]: Monad: Console](implicit guessResultShow: Show[GuessResult[Int]]): GameTerminal[F, Int, GuessResult[Int]] = new GameTerminal[F, Int, GuessResult[Int]] {
-    override def getNextGuess: F[Guess] =
+    override def getNextGuess: F[Int] =
       Console[F].print("Enter your next guess: ") >>
         Console[F].readLine.map(_.toInt)
 
-    override def showGuessResult(guessResult: GuessResult[Guess]): F[Unit] =
+    override def showGuessResult(guessResult: GuessResult[Int]): F[Unit] =
       Console[F].println(guessResult.show)
   }
 }

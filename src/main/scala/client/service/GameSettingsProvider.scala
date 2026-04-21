@@ -5,11 +5,12 @@ import cats.implicits._
 import cats.effect._
 import cats.effect.implicits._
 import cats.data.StateT
+import cats.effect.std.Console
 import client.model.domain.GameSettings
 
 trait GameSettingsProvider[F[_], A] {
   private type GameSettings = A
-  def getSettings: F[A]
+  def getSettings: F[GameSettings]
 }
 
 // 1. Мне тут просто нужно возвращать сеттинги Безо всяких монад. Обычный сервис
@@ -22,13 +23,16 @@ trait GameSettingsProvider[F[_], A] {
 //  type GameSettingsOp[A] = StateT[IO, GameSettingsState, A]
 //}
 
-trait LiveGameSettingsProvider extends GameSettingsProvider[IO, GameSettings] {
-  override def getSettings: IO[GameSettings] =
+// TODO Replace Console with Terminal? Don't think so. Think about it
+// Game Settings are fixed in here
+// It's a game dedicated implementation
+class LiveGameSettingsProvider[F[_]: Sync: Console] extends GameSettingsProvider[F, GameSettings] {
+  override def getSettings: F[GameSettings] =
     for {
-      _ <- IO.print("Enter min number: ")
-      minNumber <- IO.readLine.map(_.toInt)
+      _ <- Console[F].print("Enter min number: ")
+      minNumber <- Console[F].readLine.map(_.toInt)
 
-      _ <- IO.print("Enter max number: ")
-      maxNumber <- IO.readLine.map(_.toInt)
+      _ <- Console[F].print("Enter max number: ")
+      maxNumber <- Console[F].readLine.map(_.toInt)
     } yield GameSettings(minNumber, maxNumber)
 }

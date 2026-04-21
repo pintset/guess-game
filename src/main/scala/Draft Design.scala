@@ -40,7 +40,7 @@ object GameStatus {
 // TODO Use covariance (+A). Check the whole code
 sealed abstract class GuessResult[+A] {
   def gameIsFinished: Boolean = this match {
-    case AttemptsAvailable => false
+    case GuessResult.AttemptsAvailable => false
     case _ => true
   }
 }

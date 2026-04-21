@@ -5,6 +5,7 @@ import cats.implicits._
 import cats.data.{Reader, ReaderT}
 import cats.effect._
 import cats.effect.implicits._
+import cats.mtl.Ask
 import client.model.domain
 import client.model.domain.GameSettings
 import client.service.GameSecretGenerator.GameSecretGeneratorOp
@@ -57,10 +58,12 @@ object GameSecretGenerator {
   type GameSecretGeneratorOp[A] = ReaderT[IO, GameSettings, A]
 }
 
-trait LiveGameSecretGenerator extends GameSecretGenerator[GameSecretGeneratorOp, Int] {
-  override def generateSecret(): GameSecretGeneratorOp[Int] =
+// Bound to model game settings. Also game specific
+// GameSettings are bound to Guess (Int) in this particular case
+class LiveGameSecretGenerator[F[_]: Ask[*[_], GameSettings]: Sync] extends GameSecretGenerator[F, Int] {
+  override def generateSecret(): F[Int] =
     for {
-      settings <- ReaderT.ask[IO, GameSettings]
-      answer <- ReaderT.liftF(IO(Random.between(settings.minNumber, settings.maxNumber + 1)))
+      settings <- Ask[F, GameSettings].ask
+      answer <- Sync[F].delay(Random.between(settings.minNumber, settings.maxNumber + 1))
     } yield answer
 }

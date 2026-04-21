@@ -18,7 +18,7 @@ object domain {
     case object Greater extends GuessFeedback
   }
 
-  sealed abstract class GameStatus[A]
+  sealed abstract class GameStatus[+A]
   object GameStatus {
     case object Won extends GameStatus[Nothing]
     case class Lost[A](answer: A) extends GameStatus[A]

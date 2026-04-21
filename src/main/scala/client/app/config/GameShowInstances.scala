@@ -6,25 +6,42 @@ import client.model.domain.GuessFeedback.{Greater, Lower}
 import client.model.domain.GuessResult.{AttemptsAvailable, GameFinished}
 import client.model.domain.{GameStatus, GuessFeedback, GuessResult}
 
-trait GameShowInstances {
-  implicit val guessResultShow: Show[GuessResult]
-}
+//trait GameShowInstances {
+//  implicit val guessResultShow: Show[GuessResult[Int]]
+//}
+//
+//trait LiveGameShowInstances extends GameShowInstances {
+//  implicit val guessFeedbackShow: Show[GuessFeedback] = Show.show {
+//    case Lower => "lower"
+//    case Greater => "greater"
+//  }
+//
+//  implicit val gameStatusShow: Show[GameStatus[Int]] = Show.show {
+//    case GameStatus.Won => "You won!"
+//    case GameStatus.Lost(answer) => s"You lost! There are no attempts left. The answer is $answer."
+//  }
+//
+//  implicit def guessResultShow(guessFeedback: GuessFeedback): Show[GuessResult[Int]] = Show.show {
+//    case AttemptsAvailable =>
+//      s"Your number is ${guessFeedback.show} than the guessed number. Try again!"
+//    case GameFinished(gameStatus) => gameStatus.show
+//  }
+//}
 
-trait LiveGameShowInstances extends GameShowInstances {
+object GameShowInstances {
   implicit val guessFeedbackShow: Show[GuessFeedback] = Show.show {
     case Lower => "lower"
     case Greater => "greater"
   }
 
-  implicit val gameStatusShow: Show[GameStatus] = Show.show {
+  implicit val gameStatusShow: Show[GameStatus[Int]] = Show.show {
     case GameStatus.Won => "You won!"
     case GameStatus.Lost(answer) => s"You lost! There are no attempts left. The answer is $answer."
   }
 
-  implicit val guessResultShow: Show[GuessResult] = Show.show {
-    case AttemptsAvailable(guessFeedback: GuessFeedback) =>
+  def guessResultShow(guessFeedback: GuessFeedback): Show[GuessResult[Int]] = Show.show {
+    case AttemptsAvailable =>
       s"Your number is ${guessFeedback.show} than the guessed number. Try again!"
     case GameFinished(gameStatus) => gameStatus.show
   }
 }
-

@@ -169,12 +169,14 @@ object GameService {
 
 // TODO. Тут тоже самое. Торчит тип (Feedback) которого тут быть не должно
 // По идее это можно решить через трейты как-то
-case class LiveGameService[F[_]: Sync, GameSettings, Guess: Eq, Feedback](implicit secretGenerator: GameSecretGenerator[F, Guess], F: Stateful[F, GamesState[Guess]], feedbackProvider: GuessFeedbackProvider[F, Guess, Feedback]) extends GameService[F, GameSettings, Guess] {
+// Сеттинги тут подаются параметром (в createGame), но они у нас есть в стейте
+// Это нужно переделать
+class LiveGameService[F[_]: Sync, GameSettings, Guess: Eq, Feedback](implicit val secretGenerator: GameSecretGenerator[F, Guess], val  F: Stateful[F, GamesState[Guess]], val feedbackProvider: GuessFeedbackProvider[F, Guess, Feedback]) extends GameService[F, GameSettings, Guess] {
 
   override def createGame(gameSettings: GameSettings): F[GamePlayService[F, Guess]] =
     for {
       gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
-      answer <- Sync[F].delay(secretGenerator.generateSecret())
+      answer <- secretGenerator.generateSecret()
 
       _ <- F.modify { gamesState =>
         // Number of attempts 5 - 1. Так проверка идет после первого хода
