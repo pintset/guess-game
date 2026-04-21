@@ -99,7 +99,7 @@ object Configuration {
         }
 
       override def showGuessResult(guessResult: domain.GuessResult[Guess]): MyComposedF[Unit] =
-        StateT.inspect { appState =>
+        StateT.inspectF { appState =>
           implicit val s: Show[domain.GuessResult[Configuration.Guess]] = GameShowInstances.guessResultShow(appState.guessFeedback)
           IO.println(guessResult.show)
         }
