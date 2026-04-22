@@ -9,5 +9,5 @@ trait Services[F[_], A] {
 
   def gameSettingsProvider: GameSettingsProvider[F, Settings]
   def gameService: GameService[F, Settings, Guess]
-  def terminal: GameTerminal[F, Guess, GuessResult[Guess]]
+  def terminal: GameTerminal[F, Guess, GuessResult]
 }

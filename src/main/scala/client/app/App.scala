@@ -89,7 +89,7 @@ object App {
 //
 //    } yield ()
 
-  def gameLoop[F[_]: Monad, Guess](terminal: GameTerminal[F, Guess, GuessResult[Guess]], gamePlay: GamePlayService[F, Guess]): F[GuessResult[Guess]] =
+  def gameLoop[F[_]: Monad, Guess](terminal: GameTerminal[F, Guess, GuessResult], gamePlay: GamePlayService[F, Guess]): F[GuessResult[Guess]] =
     terminal.getNextGuess
       .flatMap(gamePlay.guess)
       .flatTap(terminal.showGuessResult)

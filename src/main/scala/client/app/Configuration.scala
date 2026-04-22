@@ -8,10 +8,10 @@ import cats.mtl.{Ask, Stateful, Tell}
 import client.app.Syntax.StatefulOps
 import client.app.config.GameShowInstances
 import client.model.domain
-import client.model.domain.{GameSettings, GuessFeedback}
+import client.model.domain.{GameSettings, GuessFeedback, GuessResult}
 import client.{app, service}
 import client.service.GameSecretGenerator.GameSecretGeneratorOp
-import client.service.{GameSecretGenerator, GameService, GameSettingsProvider, GameTerminal, GuessAnalyzer, GuessFeedbackProvider, LiveGameSecretGenerator, LiveGameService, LiveGameSettingsProvider}
+import client.service.{GameSecretGenerator, GameService, GameSettingsProvider, GameTerminal, GameTerminalWithFeedback, GuessAnalyzer, GuessFeedbackProvider, LiveGameSecretGenerator, LiveGameService, LiveGameSettingsProvider}
 import client.service.GameService.{GameServiceOp, GamesState}
 
 //object Configuration {
@@ -35,6 +35,7 @@ import client.service.GameService.{GameServiceOp, GamesState}
 object Configuration {
   type Guess = Int
   type Settings = GameSettings
+  type GResult[X] = GuessResult[X]
   type Feedback = GuessFeedback
 
   // Migrate answer to some internal ReaderT
@@ -96,32 +97,22 @@ object Configuration {
   val liveEnv: Environment = new Services[MyComposedF, Guess] {
     override type Settings = GameSettings
 
-    override def gameSettingsProvider: GameSettingsProvider[MyComposedF, Settings] =
+    override val gameSettingsProvider: GameSettingsProvider[MyComposedF, Settings] =
       new LiveGameSettingsProvider
 
-    override def gameService: GameService[MyComposedF, GameSettings, Guess] =
+    override val gameService: GameService[MyComposedF, GameSettings, Guess] =
       new LiveGameService[MyComposedF, Settings, Guess](liftedSecretGenerator, guessFeedbackProvider)
 
-    override def terminal: GameTerminal[MyComposedF, Guess, domain.GuessResult[Guess]] = new GameTerminal[MyComposedF, Guess, domain.GuessResult[Guess]] {
-      override def getNextGuess: MyComposedF[Guess] =
-        StateT.liftF {
-          IO.print("Enter your next guess: ") >>
-            IO.readLine.map(_.toInt)
-        }
+    override val terminal: GameTerminal[MyComposedF, Guess, GuessResult] = {
+      import GameShowInstances._
+      implicit val feedbackAsk: Ask[MyComposedF, Feedback] = feedBackStateful.toAsk
 
-      override def showGuessResult(guessResult: domain.GuessResult[Guess]): MyComposedF[Unit] =
-        StateT.inspectF { appState =>
-          implicit val s: Show[domain.GuessResult[Configuration.Guess]] = GameShowInstances.guessResultShow(appState.feedback)
-          IO.println(guessResult.show)
-        }
+      val gameTerminal = GameTerminal[MyComposedF, Guess, GResult](_.toInt)
+      GameTerminalWithFeedback[MyComposedF, Guess, Feedback](gameTerminal)
     }
   }
 
-  implicit val environmentAsk: Ask[MyComposedF, Environment] = new Ask[MyComposedF, Environment] {
-    override def applicative: Applicative[MyComposedF] = Applicative[MyComposedF]
-
-    override def ask[E2 >: Environment]: MyComposedF[E2] = StateT.pure(liveEnv)
-  }
+  implicit val environmentAsk: Ask[MyComposedF, Environment] = Ask.const[MyComposedF, Environment](liveEnv)
 
   type Environment = Services[MyComposedF, Guess]
 
