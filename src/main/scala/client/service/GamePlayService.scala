@@ -6,10 +6,11 @@ import cats.effect._
 import cats.effect.implicits._
 import cats.data._
 import cats.implicits.catsSyntaxEq
-import cats.mtl.Stateful
+import cats.mtl.{Ask, Stateful}
+import client.app.Configuration.Feedback
 import client.model.domain.GuessResult.GameFinished
 import client.model.domain.{GameStatus, GuessFeedback, GuessResult}
-import client.service.GamePlayService.{GamePlayOp, GamePlayState}
+import client.service.GamePlayService.{GamePlayOp, GamePlayState, HasAnswer}
 
 // TODO данному сервису, через имплиститы, можено присоединить gameLoop
 // И добавить функцию play. Получится условно:
@@ -31,10 +32,12 @@ object GamePlayService {
 
   // GamePlayService должен модифицировать вот этот стейт
   // TODO attemptsLeft setting
-  case class GamePlayState[A](attemptsLeft: Int, guesses: List[A], answer: A) {
+  case class GamePlayState[A](attemptsLeft: Int, guesses: List[A]) {
     def addGuess(guess: A): GamePlayState[A] =
       copy(attemptsLeft = attemptsLeft - 1, guesses = guess :: guesses)
   }
+
+  type HasAnswer[F[_], Guess] = Ask[F, Guess]
 }
 
 // TODO. Вынести логику отдельно. AI подсказал интересный подход
@@ -59,37 +62,33 @@ object GamePlayService {
 //}
 
 // TODO Тут доступны всякие inspect и прочее. Подумай чтобы использовать
-// Скорее всего нужно мержить вместе Stateful-ы. Вряд-ли они так просто заработают
-// Т.е. это должен быть такой интересный F, который смоежт отработать и внутри GuessFeedbackProvider[F
-
-// Плохо, если честно, что тут торчит Feedback, который, по сути, должен быть внутренним типом
-// Он устанавливается стейтом, нигде не читается, и всё ещё торчит тут. Хотя данный сервис от него не зависим
-class LiveGamePlayService[F[_]: Monad, A: Eq](implicit F: Stateful[F, GamePlayState[A]], feedbackProvider: GuessFeedbackProvider[F, A]) extends GamePlayService[F, A] {
-  // override def guess(guessVal: Guess): GamePlayOp[A, GuessResult[Guess]] = {
+class CoreGamePlayService[F[_]: FlatMap: HasAnswer[*[_], A]: Stateful[*[_], GamePlayState[A]], A: Eq] extends GamePlayService[F, A] {
   override def guess(guessVal: Guess): F[GuessResult[Guess]] = {
-    def evalGuessResult(gamePlay: GamePlayState[A]): GuessResult[A] =
-      if (gamePlay.answer === guessVal)
+    def evalGuessResult(gamePlay: GamePlayState[A], answer: Guess): GuessResult[A] =
+      if (answer === guessVal)
         GuessResult.GameFinished(GameStatus.Won)
       else if (gamePlay.attemptsLeft == 0)
-        GuessResult.GameFinished(GameStatus.Lost(gamePlay.answer))
+        GuessResult.GameFinished(GameStatus.Lost(answer))
       else
         GuessResult.AttemptsAvailable
 
     for {
-      gamePlay <- F.get
-      guessResult = evalGuessResult(gamePlay)
-      _ <- F.set(gamePlay.addGuess(guessVal))
-      // TODO Эта строчка может идти вообще отдельным сервисом (как декоратор)
-      // Она базируется на guessResult
-      // Т.е. вместо FeedbakProvider, или в дополнение к нему, можно написать декоратор
-      // этой реализации. И аналайзер тоже тогда отсюда уйдет. Он нужен
-      // только для feedback
-      _ <- if (guessResult == GuessResult.AttemptsAvailable) {
-             // TODO Эта штука чем-то напоминает Order, или Eq кстати говоря. Тоже выдаёт больше меньше, но для
-             // внутреннего использования. И равно тоже выдаёт.
-             feedbackProvider.setFeedback(guessVal, gamePlay.answer)
-      } else
-             Monad[F].unit
-    } yield guessResult
+      gamePlay <- Stateful.get
+      answer <- Ask.ask
+      _ <- Stateful.set(gamePlay.addGuess(guessVal))
+    } yield evalGuessResult(gamePlay, answer)
   }
+}
+
+class GamePlayServiceWithFeedback[F[_]: Monad, A](val gamePlayService: GamePlayService[F, A], feedbackProvider: GuessFeedbackProvider[F, A]) extends GamePlayService[F, A] {
+  override def guess(guessVal: Guess): F[GuessResult[Guess]] =
+    gamePlayService.guess(guessVal)
+      .flatTap { guessResult =>
+        if (guessResult == GuessResult.AttemptsAvailable)
+          // TODO Эта штука чем-то напоминает Order, или Eq кстати говоря. Тоже выдаёт больше меньше, но для
+          // внутреннего использования. И равно тоже выдаёт.
+          feedbackProvider.setFeedback(guessVal)
+        else
+          Monad[F].unit
+      }
 }

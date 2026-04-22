@@ -7,12 +7,13 @@ import cats.data._
 import cats.effect._
 import cats.effect.syntax._
 import cats.effect.implicits._
-import cats.mtl.Stateful
+import cats.mtl.{Ask, Stateful, Tell}
 import client.model.domain
-import client.model.domain.GameId
+import client.model.domain.{GameId, GuessFeedback}
 import client.service.GamePlayService.{GamePlayOp, GamePlayState}
 import client.service.GameSecretGenerator.GameSecretGeneratorOp
 import client.service.GameService.{GameServiceOp, GamesState}
+import client.app.Syntax._
 
 import java.util.UUID
 import scala.util.Random
@@ -167,34 +168,39 @@ object GameService {
 //  }
 //}
 
-// TODO. Тут тоже самое. Торчит тип (Feedback) которого тут быть не должно
-// По идее это можно решить через трейты как-то
-// Сеттинги тут подаются параметром (в createGame), но они у нас есть в стейте
+// TODO Сеттинги тут подаются параметром (в createGame), но они у нас есть в стейте
 // Это нужно переделать
-class LiveGameService[F[_]: Sync, GameSettings, Guess: Eq](implicit val secretGenerator: GameSecretGenerator[F, Guess], val  F: Stateful[F, GamesState[Guess]], val feedbackProvider: GuessFeedbackProvider[F, Guess]) extends GameService[F, GameSettings, Guess] {
+class LiveGameService[F[_]: Sync: Tell[*[_], Guess]: Ask[*[_], Guess], GameSettings, Guess: Eq](
+  val secretGenerator: GameSecretGenerator[F, Guess],
+  val guessFeedbackProvider: GuessFeedbackProvider[F, Guess])(
+  implicit val  F: Stateful[F, GamesState[Guess]]
+) extends GameService[F, GameSettings, Guess] {
 
   override def createGame(gameSettings: GameSettings): F[GamePlayService[F, Guess]] =
     for {
       gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
       answer <- secretGenerator.generateSecret()
+      _ <- Tell[F, Guess].tell(answer)
+      // _ <- Stateful.set(answer)
 
       _ <- F.modify { gamesState =>
         // Number of attempts 5 - 1. Так проверка идет после первого хода
         // Т.е. получается что как минимум одна попытка сделать один ход всегда существует
-        val initialState: GamePlayState[Guess] = GamePlayState(4, List.empty, answer)
+        val initialState: GamePlayState[Guess] = GamePlayState(4, List.empty)
         gamesState.updateGame(gameId, initialState)
       }
     } yield {
-      implicit val playServiceStateful = new Stateful[F, GamePlayState[Guess]] {
-        override def monad: Monad[F] = Monad[F]
+      // TODO: Подумать насчёт фабрики: которая будет получать (gameId, answer) на вход и порождать GamePlay
 
-        override def get: F[GamePlayState[Guess]] =
-          F.get.map { gamesState => gamesState.getGame(gameId) }
+      // 1. Создаём кор сервис
+      implicit val gamePlayState: Stateful[F, GamePlayState[Guess]] =
+        F.zoom(_.getGame(gameId)) { (gamesState, gamePlayState) =>
+          gamesState.updateGame(gameId, gamePlayState)
+        }
 
-        override def set(s: GamePlayState[Guess]): F[Unit] =
-          F.modify { gamesState => gamesState.updateGame(gameId, s) }
-      }
+      val coreGamePlayService = new CoreGamePlayService[F, Guess]
 
-      new LiveGamePlayService[F, Guess]
+      // 2. Добавляем декорацию с фидбеком
+      new GamePlayServiceWithFeedback[F, Guess](coreGamePlayService, guessFeedbackProvider)
     }
 }
