@@ -11,7 +11,7 @@ import client.model.domain
 import client.model.domain.{GameSettings, GuessFeedback, GuessResult}
 import client.{app, service}
 import client.service.GameSecretGenerator.GameSecretGeneratorOp
-import client.service.{GameSecretGenerator, GameService, GameSettingsProvider, GameTerminal, GameTerminalWithFeedback, GuessAnalyzer, GuessFeedbackProvider, LiveGameSecretGenerator, LiveGameService, LiveGameSettingsProvider}
+import client.service.{GameSecretGenerator, GameService, GameServiceWithFeedback, GameSettingsProvider, GameTerminal, GameTerminalWithFeedback, GuessAnalyzer, GuessFeedbackProvider, LiveGameSecretGenerator, LiveGameService, LiveGameSettingsProvider}
 import client.service.GameService.{GameServiceOp, GamesState}
 
 //object Configuration {
@@ -88,8 +88,10 @@ object Configuration {
     override val gameSettingsProvider: GameSettingsProvider[MyComposedF, Settings] =
       new LiveGameSettingsProvider
 
-    override val gameService: GameService[MyComposedF, GameSettings, Guess] =
-      new LiveGameService[MyComposedF, Settings, Guess](liftedSecretGenerator, guessFeedbackProvider)
+    override val gameService: GameService[MyComposedF, GameSettings, Guess] = {
+      val coreGameService = new LiveGameService[MyComposedF, Settings, Guess](liftedSecretGenerator)
+      GameServiceWithFeedback.make(coreGameService, guessFeedbackProvider)
+    }
 
     override val terminal: GameTerminal[MyComposedF, Guess, GResult] = {
       import GameShowInstances._

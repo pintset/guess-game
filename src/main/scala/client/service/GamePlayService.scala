@@ -40,28 +40,8 @@ object GamePlayService {
   type HasAnswer[F[_], Guess] = Ask[F, Guess]
 }
 
-// TODO. Вынести логику отдельно. AI подсказал интересный подход
-// TODO. Rename: StepResult
-// Тут логика для любой игры общая. Частное вынесено в GuessAnalyzer и Eq
-//class LiveGamePlayService[A: Eq](implicit analyzer: GuessAnalyzer[A]) extends GamePlayService[GamePlayOp[A, *], A] {
-//  override def guess(guessVal: A): GamePlayOp[A, GuessResult] = {
-//    State { gamePlay =>
-//      val gameResult =
-//        if (gamePlay.answer === guessVal)
-//          GuessResult.GameFinished(GameStatus.Won)
-//        else if (gamePlay.attemptsLeft == 0) {
-//          GuessResult.GameFinished(GameStatus.Lost(gamePlay.answer))
-//        } else {
-//          val feedback = analyzer.analyze(guessVal, gamePlay.answer)
-//          GuessResult.AttemptsAvailable(feedback)
-//        }
-//
-//      (gamePlay.addGuess(guessVal), gameResult)
-//    }
-//  }
-//}
-
 // TODO Тут доступны всякие inspect и прочее. Подумай чтобы использовать
+// TODO. Rename: StepResult ???
 class CoreGamePlayService[F[_]: FlatMap: HasAnswer[*[_], A]: Stateful[*[_], GamePlayState[A]], A: Eq] extends GamePlayService[F, A] {
   override def guess(guessVal: Guess): F[GuessResult[Guess]] = {
     def evalGuessResult(gamePlay: GamePlayState[A], answer: Guess): GuessResult[A] =
