@@ -2,6 +2,7 @@ package client.model
 
 import cats.{Id, Show}
 import cats.syntax.show._
+import client.service
 
 import java.util.UUID
 
@@ -36,6 +37,8 @@ object domain {
     // Количество жизней ещё не окончилось
     case object AttemptsAvailable extends GuessResult[Nothing]
     case class GameFinished[A](gameStatus: GameStatus[A]) extends GuessResult[A]
+
+    implicit def gameStatus[A]: service.GameStatus[GuessResult[A]] = _.gameIsFinished
   }
 
   final case class GameId(uuid: UUID) extends AnyVal

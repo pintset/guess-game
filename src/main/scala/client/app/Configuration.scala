@@ -63,18 +63,6 @@ object Configuration {
       }
   }
 
-//
-//  implicit val gameServiceStateful: Stateful[MyComposedF, GamesState[Guess]] =
-//    new Stateful[MyComposedF, GamesState[Guess]] {
-//    override def monad: Monad[MyComposedF] = Monad[MyComposedF]
-//
-//    override def get: MyComposedF[GamesState[Guess]] =
-//      StateT.inspect { appState => appState.gamesState }
-//
-//    override def set(s: GamesState[Guess]): MyComposedF[Unit] =
-//      StateT.modify { appState => appState.copy(gamesState = s) }
-//  }
-
   // Фиксированные типы тут в apply
   val guessAnalyzer: GuessAnalyzer[Guess, Feedback] = GuessAnalyzer.apply
 
@@ -103,12 +91,13 @@ object Configuration {
     override val gameService: GameService[MyComposedF, GameSettings, Guess] =
       new LiveGameService[MyComposedF, Settings, Guess](liftedSecretGenerator, guessFeedbackProvider)
 
-    override val terminal: GameTerminal[MyComposedF, Guess, GuessResult] = {
+    override val terminal: GameTerminal[MyComposedF, Guess, GResult] = {
       import GameShowInstances._
+
       implicit val feedbackAsk: Ask[MyComposedF, Feedback] = feedBackStateful.toAsk
 
       val gameTerminal = GameTerminal[MyComposedF, Guess, GResult](_.toInt)
-      GameTerminalWithFeedback[MyComposedF, Guess, Feedback](gameTerminal)
+      GameTerminalWithFeedback[MyComposedF, Guess, GResult, Feedback](gameTerminal)
     }
   }
 
@@ -119,8 +108,6 @@ object Configuration {
   // type Environment = GameService[GameServiceOp, GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
 
   // type MyComposedF[A] = StateT[IO, AppState, A]
-
-
 
   type AppOp[A] = ReaderT[MyComposedF, Environment, A]
 

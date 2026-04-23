@@ -9,28 +9,6 @@ import cats.mtl.{Ask, Stateful}
 import client.model.domain
 import client.service.GamePlayService.HasAnswer
 
-// В данном случае GuessFeedback – это конкретный тип
-// Сделано специально
-// Этот трейт — часть кастомной реализации, скажем.
-//trait GuessFeedbackProvider[F[_]] {
-//  def getLatestFeedback: F[GuessFeedback]
-//  def setFeedback(guessFeedback: GuessFeedback): F[Unit]
-//}
-//
-//object GuessFeedbackProvider {
-//  def apply[F[_]](implicit F: Stateful[F, GuessFeedback]): GuessFeedbackProvider[F] = new GuessFeedbackProvider[F] {
-//    override def getLatestFeedback: F[GuessFeedback] =
-//      F.get
-//
-//    override def setFeedback(guessFeedback: GuessFeedback): F[Unit] =
-//      F.set(guessFeedback)
-//  }
-//
-//  type GuessFeedbackOp[F[_], A] = StateT[F, GuessFeedback, A]
-//}
-
-// FeedbackProvider должен быть конкретным, с конкретным Guess
-// Но попробуем это сделать потом
 trait GuessFeedbackProvider[F[_], A] {
   type Guess = A
   type Feedback

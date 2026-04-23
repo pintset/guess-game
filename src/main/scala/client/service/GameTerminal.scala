@@ -6,7 +6,6 @@ import cats.implicits._
 import cats.effect.implicits._
 import cats.effect.std.Console
 import cats.mtl.Ask
-import client.model.domain.GuessResult
 
 trait GameTerminal[F[_], A, B[_]] {
   type Guess = A
@@ -28,13 +27,13 @@ object GameTerminal {
 }
 
 object GameTerminalWithFeedback {
-  def apply[F[_]: Monad: Console: Ask[*[_], Feedback], Guess, Feedback](gameTerminal: GameTerminal[F, Guess, GuessResult])(implicit feedbackShow: Show[Feedback]): GameTerminal[F, Guess, GuessResult] = new GameTerminal[F, Guess, GuessResult] {
+  def apply[F[_]: Monad: Console: Ask[*[_], Feedback], Guess, GR[_], Feedback](gameTerminal: GameTerminal[F, Guess, GR])(implicit gameStatus: GameStatus[GR[Guess]], feedbackShow: Show[Feedback]): GameTerminal[F, Guess, GR] = new GameTerminal[F, Guess, GR] {
     override def getNextGuess: F[Guess] =
       gameTerminal.getNextGuess
 
     override def showGuessResult(guessResult: GuessResult): F[Unit] =
       Monad[F]
-        .pure(guessResult.gameIsFinished)
+        .pure(gameStatus.gameIsFinished(guessResult))
         .ifM(
           gameTerminal.showGuessResult(guessResult),
           Ask.ask >>= { feedback => Console[F].println(feedback.show) }
