@@ -32,11 +32,9 @@ object GameTerminalWithFeedback {
       gameTerminal.getNextGuess
 
     override def showGuessResult(guessResult: GuessResult): F[Unit] =
-      Monad[F]
-        .pure(gameStatus.gameIsFinished(guessResult))
-        .ifM(
-          gameTerminal.showGuessResult(guessResult),
-          Ask.ask >>= { feedback => Console[F].println(feedback.show) }
-        )
+      if (gameStatus.gameIsFinished(guessResult))
+        gameTerminal.showGuessResult(guessResult)
+      else
+        Ask.ask >>= { feedback => Console[F].println(feedback.show) }
   }
 }
