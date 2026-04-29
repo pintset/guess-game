@@ -4,7 +4,6 @@ import cats.effect
 import cats.effect.{ExitCode, IOApp}
 import client.app.Configuration.AppState
 import client.app.{App, Configuration}
-import client.service.GameService.GamesState
 
 object Main extends IOApp {
 //  override def run(args: List[String]): effect.IO[ExitCode] =

@@ -10,7 +10,7 @@ import cats.mtl.{Ask, Stateful}
 import client.app.Configuration.Feedback
 import client.model.domain.GuessResult.GameFinished
 import client.model.domain.{GameStatus, GuessFeedback, GuessResult}
-import client.service.GamePlayService.{GamePlayOp, GamePlayState, HasAnswer}
+import client.service.GamePlayService.HasAnswer
 
 // TODO данному сервису, через имплиститы, можено присоединить gameLoop
 // И добавить функцию play. Получится условно:
@@ -26,25 +26,25 @@ object GamePlayService {
   //type GamePlayOp[G, A] = State[GamePlayState[G], A]
   // type GamePlayInOp[A] = GamePlayOp[Int, A]
 
-  // A – Guess Type
-  // B – выходной тип любой
-  type GamePlayOp[A, B] = State[GamePlayState[A], B]
-
-  // GamePlayService должен модифицировать вот этот стейт
-  // TODO attemptsLeft setting
-  case class GamePlayState[A](attemptsLeft: Int, guesses: List[A]) {
-    def addGuess(guess: A): GamePlayState[A] =
-      copy(attemptsLeft = attemptsLeft - 1, guesses = guess :: guesses)
-  }
+//  // A – Guess Type
+//  // B – выходной тип любой
+//  type GamePlayOp[A, B] = State[GamePlayState[A], B]
+//
+//  // GamePlayService должен модифицировать вот этот стейт
+//  // TODO attemptsLeft setting
+//  case class GamePlayState[A](attemptsLeft: Int, guesses: List[A]) {
+//    def addGuess(guess: A): GamePlayState[A] =
+//      copy(attemptsLeft = attemptsLeft - 1, guesses = guess :: guesses)
+//  }
 
   type HasAnswer[F[_], Guess] = Ask[F, Guess]
 }
 
 // TODO Тут доступны всякие inspect и прочее. Подумай чтобы использовать
 // TODO. Rename: StepResult ???
-class CoreGamePlayService[F[_]: FlatMap: HasAnswer[*[_], A]: Stateful[*[_], GamePlayState[A]], A: Eq] extends GamePlayService[F, A] {
+class ServerGamePlayService[F[_]: FlatMap: HasAnswer[*[_], A]: Stateful[*[_], ServerGamePlayState[A]], A: Eq] extends GamePlayService[F, A] {
   override def guess(guessVal: Guess): F[GuessResult[Guess]] = {
-    def evalGuessResult(gamePlay: GamePlayState[A], answer: Guess): GuessResult[A] =
+    def evalGuessResult(gamePlay: ServerGamePlayState[A], answer: Guess): GuessResult[A] =
       if (answer === guessVal)
         GuessResult.GameFinished(GameStatus.Won)
       else if (gamePlay.attemptsLeft == 0)
@@ -55,7 +55,8 @@ class CoreGamePlayService[F[_]: FlatMap: HasAnswer[*[_], A]: Stateful[*[_], Game
     for {
       gamePlay <- Stateful.get
       answer <- Ask.ask
-      _ <- Stateful.set(gamePlay.addGuess(guessVal))
+      // TODO Разобраться с типом. У меня addGuess возвращает базовый класс. Убрать его (addGuess) вообще?
+      _ <- Stateful.set(gamePlay.addGuess(guessVal).asInstanceOf[ServerGamePlayState[Guess]])
     } yield evalGuessResult(gamePlay, answer)
   }
 }

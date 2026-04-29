@@ -10,10 +10,9 @@ import cats.effect.implicits._
 import cats.mtl.{Ask, Stateful, Tell}
 import client.model.domain
 import client.model.domain.{GameId, GuessFeedback}
-import client.service.GamePlayService.{GamePlayOp, GamePlayState}
-import client.service.GameSecretGenerator.GameSecretGeneratorOp
-import client.service.GameService.{GameServiceOp, GamesState}
+import client.service.GamePlayService.HasAnswer
 import client.app.Syntax._
+import client.service.GameSession.GamesState
 
 import java.util.UUID
 import scala.util.Random
@@ -32,57 +31,38 @@ trait GameService[F[_], A, B] {
   def createGame(gameSettings: GameSettings): F[GamePlayService[F, Guess]]
 }
 
-object GameService {
-  case class GamesState[A](games: Map[GameId, GamePlayState[A]]) {
-    // TODO Denis. У меня по идее гарантрованно должен быть Game
-    // Без option. Т.е. по логике он был создан!!!
-    def getGame(gameId: GameId): GamePlayState[A] =
-      games(gameId)
+object GamePlayServiceFactory {
+  // HasAnswer в требованиях к F опять же говорит о том что это серверная часть
+  // TODO Также идёт замена Stateful[*[_], GamesState[GamePlayState[Guess]]] на Stateful[*[_], GamesState[GamePlayState[Guess]]]
+  // TODO на Stateful[*[_], GamesState[ServerGamePlayState[Guess]]]. Подумать как это отрефакторить на общий тип, или как-то скрыть
+  def makeServer[F[_]: Monad: Stateful[*[_], GamesState[ServerGamePlayState[Guess]]]: HasAnswer[*[_], Guess], Guess: Eq](gameId: GameId): GamePlayService[F, Guess] = {
+    implicit val gamePlayState: Stateful[F, ServerGamePlayState[Guess]] =
+      Stateful[F, GamesState[ServerGamePlayState[Guess]]].zoom(_.getGame(gameId)) { (gamesState, gamePlayState) =>
+        gamesState.updateGame(gameId, gamePlayState)
+      }
 
-    // type Guess = A
-    def updateGame(gameId: GameId, game: GamePlayState[A]): GamesState[A] =
-      GamesState(games.updated(gameId, game))
+    new ServerGamePlayService[F, Guess]
   }
-
-  object GamesState {
-    def empty = GamesState(Map.empty)
-  }
-
-  // type GameServiceOp[A] = State[GamesState, A]
-  type GameServiceOp[Guess, A] = StateT[IO, GamesState[Guess], A]
 }
 
 // TODO Сеттинги тут подаются параметром (в createGame), но они у нас есть в стейте
 // Это нужно переделать
-class LiveGameService[F[_]: Sync: Tell[*[_], Guess]: Ask[*[_], Guess], GameSettings, Guess: Eq](
-  val secretGenerator: GameSecretGenerator[F, Guess])(
-  implicit val  F: Stateful[F, GamesState[Guess]]
-) extends GameService[F, GameSettings, Guess] {
+class LiveGameService[F[_]: Functor, Settings, Guess](
+  val gameSession: GameSession[F, Settings], // Это тоже должен быть имплисит? Или GameSessionFactory/Service (.create)
+  val gamePlayServiceFactory: GameId => GamePlayService[F, Guess]) extends GameService[F, Settings, Guess] {
 
-  override def createGame(gameSettings: GameSettings): F[GamePlayService[F, Guess]] =
-    for {
-      gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
-      answer <- secretGenerator.generateSecret()
-      _ <- Tell[F, Guess].tell(answer)
-      // _ <- Stateful.set(answer)
+  // 1. Get GameId. Это и есть create game
+  // 2. А потом на основе GameId создать GamePlayService
+  // Создание ответа нужно убрать. Его нужно инкапсулировать по сути внутрь создания GameId
 
-      _ <- F.modify { gamesState =>
-        // Number of attempts 5 - 1. Так проверка идет после первого хода
-        // Т.е. получается что как минимум одна попытка сделать один ход всегда существует
-        val initialState: GamePlayState[Guess] = GamePlayState(4, List.empty)
-        gamesState.updateGame(gameId, initialState)
-      }
-    } yield {
-      // TODO: Подумать насчёт фабрики: которая будет получать (gameId, answer) на вход и порождать GamePlay
-
-      // 1. Создаём кор сервис
-      implicit val gamePlayState: Stateful[F, GamePlayState[Guess]] =
-        F.zoom(_.getGame(gameId)) { (gamesState, gamePlayState) =>
-          gamesState.updateGame(gameId, gamePlayState)
-        }
-
-      new CoreGamePlayService[F, Guess]
-    }
+  // Сейчас буквально инкапсулирует gameId и больше ничего не делает
+  override def createGame(gameSettings: Settings): F[GamePlayService[F, Guess]] =
+    // TODO Возможно сюда есть смысл вернуть часть стейта и хранить вместо GameId -> GamePlayState
+    // TODO GameId -> GamePlayService в мапке
+    // TODO Это позволит хранить GamePlayState внутри GamePlayService. Потом что сейчас у меня this как бы
+    // TODO храниться извне того класса который с ним должен работать
+    gameSession.create(gameSettings)
+      .map(gamePlayServiceFactory)
 }
 
 object GameServiceWithFeedback {

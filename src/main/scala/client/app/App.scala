@@ -13,7 +13,6 @@ import client.model.domain
 import client.model.domain.{GameSettings, GuessFeedback, GuessResult}
 import client.model.domain.GuessFeedback.Greater
 import client.service.{GamePlayService, GameTerminal}
-import client.service.GameService.{GameServiceOp, GamesState}
 
 object App {
   def gameLoop[F[_]: Monad, Guess](terminal: GameTerminal[F, Guess, GuessResult], gamePlay: GamePlayService[F, Guess]): F[GuessResult[Guess]] =
