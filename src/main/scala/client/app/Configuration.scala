@@ -72,27 +72,13 @@ object Configuration {
   implicit val answerTell: Tell[MyComposedF, Guess] = answerStateful.toTell
 
   // TODO Два одинаковых имплисита. Один из приведением ниже
-  implicit val gamesStateful: Stateful[MyComposedF, GamesState[ServerGamePlayState[Guess]]] = Stateful[MyComposedF, AppState[ServerGamePlayState[Guess]]].zoom(_.gamesState) { (appState, gamesState) =>
-    appState.copy(gamesState = gamesState)
-  }
-
-//  implicit val gamesStateful2: Stateful[MyComposedF, GamesState[GamePlayState[Guess]]] = Stateful[MyComposedF, AppState[ServerGamePlayState[Guess]]].zoom { appState =>
-//    GamesState(appState.gamesState.games.map { case (k, v) => (k, v: GamePlayState[Guess] ) })
-//  } { (appState, gamesState) => appState.copy(gamesState = gamesState.asInstanceOf[GamesState[ServerGamePlayState[Guess]]]) }
+//  implicit val gamesStateful: Stateful[MyComposedF, GamesState[ServerGamePlayState[Guess]]] = Stateful[MyComposedF, AppState[ServerGamePlayState[Guess]]].zoom(_.gamesState) { (appState, gamesState) =>
+//    appState.copy(gamesState = gamesState)
+//  }
 
   implicit val gamesStateful2: Stateful[MyComposedF, GamesState[GamePlayState[Guess]]] = Stateful[MyComposedF, AppState[ServerGamePlayState[Guess]]].zoom { appState =>
     appState.gamesState: GamesState[GamePlayState[Guess]] } { (appState, gamesState) =>
     appState.copy(gamesState = gamesState.asInstanceOf[GamesState[ServerGamePlayState[Guess]]]) }
-
-  //  implicit val gamesStateful2: Stateful[MyComposedF, GamesState[GamePlayState[Guess]]] = new Stateful[MyComposedF, GamesState[GamePlayState[Guess]]] {
-//    override def monad: Monad[MyComposedF] = implicitly
-//
-//    override def get: MyComposedF[GamesState[GamePlayState[Guess]]] =
-//      StateT.get[IO, AppState[ServerGamePlayState[Guess]]].map { appState => GamesState(appState.gamesState.games.map { case (k, v) => (k, v: GamePlayState[Guess] ) }) }
-//
-//    override def set(s: GamesState[GamePlayState[Guess]]): MyComposedF[Unit] =
-//      StateT.modify { appState => appState.copy(gamesState = s.asInstanceOf[GamesState[ServerGamePlayState[Guess]]])}
-//  }
 
   val liveEnv: Environment = new Services[MyComposedF, Guess] {
     override type Settings = GameSettings

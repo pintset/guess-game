@@ -56,7 +56,13 @@ object GameSession {
 
   // TODO: После того как игра закончилась, нужно будет сделать так чтобы сессия удалялась (Resource?)
   // Ниже чисто серверная реализация
-  def make[F[_]: Sync: Tell[*[_], Guess]: Stateful[*[_], GamesState[GamePlayState[Guess]]], Guess, Settings](secretGenerator: GameSecretGenerator[F, Guess, Settings], initialGamePlayState: GamePlayState[Guess]): GameSession[F, Settings] =
+  // А если это чисто серверная реализация, то я по идее могу её сделать полностью частной. Частной в смысле как для сервера
+  // Т.е. я могу использовать здесь напрямую нужные мне типы по идее. Но можно пойти в общем смысле для начала
+  // И нужен ли мне здесь как стейтфул? Нужен, если я хочу потом сделать подмену реализации
+  def make[F[_]: Sync: Tell[*[_], Guess]: Stateful[*[_], GamesState[GamePlayState[Guess]]], Guess, Settings](
+    secretGenerator: GameSecretGenerator[F, Guess, Settings],
+    initialGamePlayState: GamePlayState[Guess]): GameSession[F, Settings] =
+
     gameSettings =>
       for {
         gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
