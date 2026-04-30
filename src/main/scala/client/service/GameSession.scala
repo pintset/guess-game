@@ -6,6 +6,7 @@ import cats.effect._
 import cats.effect.implicits._
 import cats.mtl.{Stateful, Tell}
 import client.model.domain.{GameId, GameSettings}
+import client.service.GamePlayService.ServerGamePlayState
 
 import java.util.UUID
 
@@ -23,8 +24,12 @@ import java.util.UUID
 //  def createGame(gameSettings: GameSettings): F[GamePlayService[F, Guess]]
 //}
 
-trait GameSession[F[_], A] {
-  def create(gameSettings: A): F[GameId]
+trait GameSession[F[_], A, B] {
+  type Settings = A
+  type Guess = B
+
+  // def create(gameSettings: A): F[GameId]
+  def create(gameSettings: A): F[GamePlayService[F, B]]
 }
 
 // Сделать две реализации. Для клиента и для сервера в рамках стейта. Т.е. одна реализация создаст, а вторая реализация
@@ -59,18 +64,23 @@ object GameSession {
   // А если это чисто серверная реализация, то я по идее могу её сделать полностью частной. Частной в смысле как для сервера
   // Т.е. я могу использовать здесь напрямую нужные мне типы по идее. Но можно пойти в общем смысле для начала
   // И нужен ли мне здесь как стейтфул? Нужен, если я хочу потом сделать подмену реализации
-  def make[F[_]: Sync: Tell[*[_], Guess]: Stateful[*[_], GamesState[GamePlayState[Guess]]], Guess, Settings](
+  // Мой GameService, получается, был серверным. Но он для клиента будет другим. Короче, надо подумать  :).
+  // По сути я пишу тут GameService. Мапка мне понадоиться именно на серверной части, когда там будет приходить ход и gameId
+  // Мне нужно будет достать соотвествующий сервис (актор, по сути стейт с набором одинаковых функций, т.к. они статичны)
+  // и выполнить на нём операцию guess. Реально — ты можешь мыслить тут в акторах. В ООП отличаются только данные, функции
+  // у всех инстансов одинаковые. Тебе данные в мапке (ответ) отдельно хранить смысла нет. Храня ссылку на класс GamePlay
+  // ты и хранишь ссылку на стейт игры связанной с GameId.
+  def make[F[_]: Sync: Tell[*[_], Guess]: Stateful[*[_], GamesState[ServerGamePlayState[Guess]]], Guess, Settings](
     secretGenerator: GameSecretGenerator[F, Guess, Settings],
-    initialGamePlayState: GamePlayState[Guess]): GameSession[F, Settings] =
+    gamePlayServiceFactory: GameId => GamePlayService[F, Guess]): GameSession[F, Settings, Guess] =
 
     gameSettings =>
       for {
         gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
-
         answer <- secretGenerator.generateSecret(gameSettings)
         _ <- Tell[F, Guess].tell(answer)
 
-        _ <- Stateful[F, GamesState[GamePlayState[Guess]]].modify { gamesState =>
+        _ <- Stateful[F, GamesState[ServerGamePlayState[Guess]]].modify { gamesState =>
           // TODO GamePlayState тоже будет отличаться — разный в клиентской части и в серверной
           // На стороне клиента не нужно хранить количество попыток. Пусть сервер считает
           // А клиент будет выводить ошибки. Т.е. логика игры будет полностью вращаться на сервере
@@ -85,8 +95,24 @@ object GameSession {
           // На сервере нужен стейт или мапка, а на клиенте ничего не нужно.
           // А значит пихать это в сессию?
 
-          // gamesState.updateGame(gameId, gamePlayState.initial)
-          gamesState.updateGame(gameId, initialGamePlayState)
+          gamesState.updateGame(gameId, ServerGamePlayState.initial)
         }
-      } yield gameId
+
+      // TODO Важен порядок. Тут по хорошему нужно answer передать напрямую. Пусть пока так. Подумать
+      // Порядок важен потому что ответ (answer, т.е. tell выше) должен быть пушнут до того как будет
+      // вызвано factory. Потому что от этого параметра зависит создание GamePlayService'а.
+      // Перенес вызов напрямую вниз
+      } yield gamePlayServiceFactory(gameId)
+}
+
+object GameSessionWithFeedback {
+  def make[F[_]: Monad, GameSettings, Guess](
+    gameSession: GameSession[F, GameSettings, Guess],
+    guessFeedbackProvider: GuessFeedbackProvider[F, Guess]): GameSession[F, GameSettings, Guess] = new GameSession[F, GameSettings, Guess] {
+
+    override def create(gameSettings: GameSettings): F[GamePlayService[F, Guess]] =
+      gameSession.create(gameSettings).map { gamePlayService =>
+        new GamePlayServiceWithFeedback[F, Guess](gamePlayService, guessFeedbackProvider)
+      }
+  }
 }

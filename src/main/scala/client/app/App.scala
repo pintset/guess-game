@@ -25,7 +25,7 @@ object App {
     ask.ask >>= { env =>
       for {
         settings <- env.gameSettingsProvider.getSettings
-        gamePlayService <- env.gameService.createGame(settings)
+        gamePlayService <- env.gameSession.create(settings) // createGame было
 
         guessResult <- gameLoop[F, Guess](env.terminal, gamePlayService)
       } yield guessResult

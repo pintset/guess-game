@@ -9,9 +9,10 @@ import client.app.Syntax.StatefulOps
 import client.app.config.GameShowInstances
 import client.model.domain
 import client.model.domain.{GameId, GameSettings, GuessFeedback, GuessResult}
+import client.service.GamePlayService.ServerGamePlayState
 import client.service.GameSession.GamesState
 import client.{app, service}
-import client.service.{GamePlayService, GamePlayServiceFactory, GamePlayState, GameSecretGenerator, GameService, GameServiceWithFeedback, GameSession, GameSettingsProvider, GameTerminal, GameTerminalWithFeedback, GuessAnalyzer, GuessFeedbackProvider, LiveGameService, LiveGameSettingsProvider, NumberSecretGenerator, ServerGamePlayState}
+import client.service.{GamePlayService, GamePlayServiceFactory, GameSecretGenerator, GameSession, GameSessionWithFeedback, GameSettingsProvider, GameTerminal, GameTerminalWithFeedback, GuessAnalyzer, GuessFeedbackProvider, LiveGameSettingsProvider, NumberSecretGenerator}
 
 //object Configuration {
 //  type Environment = GameService[GameServiceOp, GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
@@ -39,16 +40,16 @@ object Configuration {
 
   // Migrate answer to some internal ReaderT
   // S – это предок GamePlayState[Guess]
-  case class AppState[S <: GamePlayState[Guess]](gameSettings: Settings, gamesState: GamesState[S], feedback: Feedback, answer: Guess)
+  case class AppState(gameSettings: Settings, gamesState: GamesState[ServerGamePlayState[Guess]], feedback: Feedback, answer: Guess)
   object AppState {
     // TODO Lower does not look good in here. Techinically, for concurrent impl, it should be gameid -> Feedback)
     // answer тоже должен в конечном счёте принадлежать стейту
-    def empty[S <: GamePlayState[Guess]] = AppState(GameSettings.default, GamesState[S](Map.empty), GuessFeedback.Lower, 0)
+    def empty = AppState(GameSettings.default, GamesState[ServerGamePlayState[Guess]](Map.empty), GuessFeedback.Lower, 0)
   }
 
   // Пришлось добавить сеттинги в стейт
   // Нужно будет подумать, можно ли это обойти как-то.
-  type MyComposedF[A] = StateT[IO, AppState[ServerGamePlayState[Guess]], A]
+  type MyComposedF[A] = StateT[IO, AppState, A]
 
   // F могут быть разные. Не обязательно одно и то же
   // Хотя нет — в данном случае одно и то же, потому что сервисы у меня
@@ -58,11 +59,11 @@ object Configuration {
   // Фиксированные типы тут в apply
   val guessAnalyzer: GuessAnalyzer[Guess, Feedback] = GuessAnalyzer.apply
 
-  implicit val feedBackStateful: Stateful[MyComposedF, Feedback] = Stateful[MyComposedF, AppState[ServerGamePlayState[Guess]]].zoom(_.feedback) { (appState, feedback) =>
+  implicit val feedBackStateful: Stateful[MyComposedF, Feedback] = Stateful[MyComposedF, AppState].zoom(_.feedback) { (appState, feedback) =>
     appState.copy(feedback = feedback)
   }
 
-  val answerStateful: Stateful[MyComposedF, Guess] = Stateful[MyComposedF, AppState[ServerGamePlayState[Guess]]].zoom(_.answer) { (appState, answer) =>
+  val answerStateful: Stateful[MyComposedF, Guess] = Stateful[MyComposedF, AppState].zoom(_.answer) { (appState, answer) =>
     appState.copy(answer = answer)
   }
 
@@ -71,14 +72,9 @@ object Configuration {
 
   implicit val answerTell: Tell[MyComposedF, Guess] = answerStateful.toTell
 
-  // TODO Два одинаковых имплисита. Один из приведением ниже
-//  implicit val gamesStateful: Stateful[MyComposedF, GamesState[ServerGamePlayState[Guess]]] = Stateful[MyComposedF, AppState[ServerGamePlayState[Guess]]].zoom(_.gamesState) { (appState, gamesState) =>
-//    appState.copy(gamesState = gamesState)
-//  }
-
-  implicit val gamesStateful2: Stateful[MyComposedF, GamesState[GamePlayState[Guess]]] = Stateful[MyComposedF, AppState[ServerGamePlayState[Guess]]].zoom { appState =>
-    appState.gamesState: GamesState[GamePlayState[Guess]] } { (appState, gamesState) =>
-    appState.copy(gamesState = gamesState.asInstanceOf[GamesState[ServerGamePlayState[Guess]]]) }
+  implicit val gamesState: Stateful[MyComposedF, GamesState[ServerGamePlayState[Guess]]] = Stateful[MyComposedF, AppState].zoom(_.gamesState) { (appState, gamesState) =>
+    appState.copy(gamesState = gamesState)
+  }
 
   val liveEnv: Environment = new Services[MyComposedF, Guess] {
     override type Settings = GameSettings
@@ -86,13 +82,12 @@ object Configuration {
     override val gameSettingsProvider: GameSettingsProvider[MyComposedF, Settings] =
       new LiveGameSettingsProvider
 
-    override val gameService: GameService[MyComposedF, GameSettings, Guess] = {
+    override val gameSession: GameSession[MyComposedF, GameSettings, Guess] = {
       val secretGenerator: GameSecretGenerator[MyComposedF, Guess, Settings] = NumberSecretGenerator.make
-      val gameSession = GameSession.make(secretGenerator, ServerGamePlayState.initial[Guess])
       val gamePlayServiceFactory: GameId => GamePlayService[MyComposedF, Guess] = gameId => GamePlayServiceFactory.makeServer[MyComposedF, Guess](gameId)
+      val gameSession = GameSession.make(secretGenerator, gamePlayServiceFactory)
 
-      val coreGameService = new LiveGameService[MyComposedF, Settings, Guess](gameSession, gamePlayServiceFactory)
-      GameServiceWithFeedback.make(coreGameService, guessFeedbackProvider)
+      GameSessionWithFeedback.make(gameSession, guessFeedbackProvider)
     }
 
     override val terminal: GameTerminal[MyComposedF, Guess, GResult] = {

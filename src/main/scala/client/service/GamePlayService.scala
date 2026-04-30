@@ -10,7 +10,7 @@ import cats.mtl.{Ask, Stateful}
 import client.app.Configuration.Feedback
 import client.model.domain.GuessResult.GameFinished
 import client.model.domain.{GameStatus, GuessFeedback, GuessResult}
-import client.service.GamePlayService.HasAnswer
+import client.service.GamePlayService.{ServerGamePlayState, HasAnswer}
 
 // TODO данному сервису, через имплиститы, можено присоединить gameLoop
 // И добавить функцию play. Получится условно:
@@ -32,10 +32,20 @@ object GamePlayService {
 //
 //  // GamePlayService должен модифицировать вот этот стейт
 //  // TODO attemptsLeft setting
-//  case class GamePlayState[A](attemptsLeft: Int, guesses: List[A]) {
-//    def addGuess(guess: A): GamePlayState[A] =
-//      copy(attemptsLeft = attemptsLeft - 1, guesses = guess :: guesses)
-//  }
+
+  // Общий GamePlayState по идее общий не нужен. Это состояние конкретной фиксированной реализации
+  // На данный момент не вижу необходимости держать два таких стейта (для клиента и сервера)
+  case class ServerGamePlayState[A](attemptsLeft: Int, guesses: List[A]) {
+    def addGuess(guess: A): ServerGamePlayState[A] =
+      // Number of attempts 5 - 1. Так проверка идет после первого хода
+      // Т.е. получается что как минимум одна попытка сделать один ход всегда существует
+      // Тут в итоге потребуются сеттинги
+      copy(attemptsLeft = attemptsLeft - 1, guesses = guess :: guesses)
+  }
+
+  object ServerGamePlayState {
+    def initial[A] = ServerGamePlayState[A](4, List.empty)
+  }
 
   type HasAnswer[F[_], Guess] = Ask[F, Guess]
 }
@@ -55,8 +65,7 @@ class ServerGamePlayService[F[_]: FlatMap: HasAnswer[*[_], A]: Stateful[*[_], Se
     for {
       gamePlay <- Stateful.get
       answer <- Ask.ask
-      // TODO Разобраться с типом. У меня addGuess возвращает базовый класс. Убрать его (addGuess) вообще?
-      _ <- Stateful.set(gamePlay.addGuess(guessVal).asInstanceOf[ServerGamePlayState[Guess]])
+      _ <- Stateful.set(gamePlay.addGuess(guessVal))
     } yield evalGuessResult(gamePlay, answer)
   }
 }

@@ -8,7 +8,7 @@ import cats.data.{ReaderT, StateT}
 import cats.mtl.{Ask, Stateful, Tell}
 import cats.mtl.syntax._
 import client.app.Configuration.{AppOp, MyComposedF}
-import client.service.GameService
+
 // import client.service.GameSettingsProvider.GameSettingsOp
 
 object Syntax {
