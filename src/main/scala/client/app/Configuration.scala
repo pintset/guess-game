@@ -1,18 +1,20 @@
 package client.app
 
-import cats.{Applicative, Monad, Show}
 import cats.effect._
-import cats.data.{IndexedStateT, ReaderT, StateT}
-import cats.implicits.toShow
+import cats.data.{ReaderT, StateT}
 import cats.mtl.{Ask, Stateful, Tell}
-import client.app.Syntax.StatefulOps
+import engine.Syntax.StatefulOps
 import client.app.config.GameShowInstances
-import client.model.domain
-import client.model.domain.{GameId, GameSettings, GuessFeedback, GuessResult}
-import client.service.GamePlayService.ServerGamePlayState
-import client.service.GameSession.GamesState
-import client.{app, service}
-import client.service.{GamePlayService, GamePlayServiceFactory, GameSecretGenerator, GameSession, GameSessionWithFeedback, GameSettingsProvider, GameTerminal, GameTerminalWithFeedback, GuessAnalyzer, GuessFeedbackProvider, LiveGameSettingsProvider, NumberSecretGenerator}
+import client.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
+import client.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
+import engine.core.Services
+import engine.core.domain.{GameId, GuessResult}
+import engine.service.core
+import engine.service.core.GamePlay.GamePlayState
+import engine.service.core.{GamePlay, GameSecretGenerator, GameSession, GameSettings}
+import engine.service.core.GameSession.GameSessionState
+import engine.service.feedback
+import engine.service.feedback.{GameTerminal, GuessAnalyzer, GuessFeedbackProvider}
 
 //object Configuration {
 //  type Environment = GameService[GameServiceOp, GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
@@ -34,17 +36,16 @@ import client.service.{GamePlayService, GamePlayServiceFactory, GameSecretGenera
 
 object Configuration {
   type Guess = Int
-  type Settings = GameSettings
+  type Settings = GuessNumberGameSettings
   type GResult[X] = GuessResult[X]
-  type Feedback = GuessFeedback
+  type Feedback = GuessNumberGameFeedback
 
   // Migrate answer to some internal ReaderT
-  // S – это предок GamePlayState[Guess]
-  case class AppState(gameSettings: Settings, gamesState: GamesState[ServerGamePlayState[Guess]], feedback: Feedback, answer: Guess)
+  case class AppState(gameSettings: Settings, gameSessions: GameSessionState[GamePlayState[Guess]], feedback: Feedback, answer: Guess)
   object AppState {
     // TODO Lower does not look good in here. Techinically, for concurrent impl, it should be gameid -> Feedback)
     // answer тоже должен в конечном счёте принадлежать стейту
-    def empty = AppState(GameSettings.default, GamesState[ServerGamePlayState[Guess]](Map.empty), GuessFeedback.Lower, 0)
+    def empty = AppState(GuessNumberGameSettings.default, GameSessionState[GamePlayState[Guess]](Map.empty), GuessNumberGameFeedback.Lower, 0)
   }
 
   // Пришлось добавить сеттинги в стейт
@@ -56,9 +57,6 @@ object Configuration {
   // зависят от одно и того же F. Т.е. я все сервисы автоматически должен сейчас залифтить до
   // AppOp
 
-  // Фиксированные типы тут в apply
-  val guessAnalyzer: GuessAnalyzer[Guess, Feedback] = GuessAnalyzer.apply
-
   implicit val feedBackStateful: Stateful[MyComposedF, Feedback] = Stateful[MyComposedF, AppState].zoom(_.feedback) { (appState, feedback) =>
     appState.copy(feedback = feedback)
   }
@@ -67,36 +65,39 @@ object Configuration {
     appState.copy(answer = answer)
   }
 
+  // Нужен GuessFeedbackProvider.make и GamePlayServiceFactory.makeServer
   implicit val answerAsk: Ask[MyComposedF, Guess] = answerStateful.toAsk
-  val guessFeedbackProvider: GuessFeedbackProvider[MyComposedF, Guess] = GuessFeedbackProvider.apply[MyComposedF, Guess, Feedback](guessAnalyzer)
 
-  implicit val answerTell: Tell[MyComposedF, Guess] = answerStateful.toTell
-
-  implicit val gamesState: Stateful[MyComposedF, GamesState[ServerGamePlayState[Guess]]] = Stateful[MyComposedF, AppState].zoom(_.gamesState) { (appState, gamesState) =>
-    appState.copy(gamesState = gamesState)
+  val guessFeedbackProvider: GuessFeedbackProvider[MyComposedF, Guess] = {
+    val guessAnalyzer: GuessAnalyzer[Guess, Feedback] = NumberGameGuessAnalyzer.make
+    GuessFeedbackProvider.make[MyComposedF, Guess, Feedback](guessAnalyzer)
   }
 
   val liveEnv: Environment = new Services[MyComposedF, Guess] {
-    override type Settings = GameSettings
+    override type Settings = GuessNumberGameSettings
 
-    override val gameSettingsProvider: GameSettingsProvider[MyComposedF, Settings] =
-      new LiveGameSettingsProvider
+    override val gameSettings: GameSettings[MyComposedF, Settings] = NumberGameSettings.make
 
-    override val gameSession: GameSession[MyComposedF, GameSettings, Guess] = {
-      val secretGenerator: GameSecretGenerator[MyComposedF, Guess, Settings] = NumberSecretGenerator.make
-      val gamePlayServiceFactory: GameId => GamePlayService[MyComposedF, Guess] = gameId => GamePlayServiceFactory.makeServer[MyComposedF, Guess](gameId)
-      val gameSession = GameSession.make(secretGenerator, gamePlayServiceFactory)
+    override val gameSession: GameSession[MyComposedF, GuessNumberGameSettings, Guess] = {
+      val gameSession = {
+        implicit val answerTell: Tell[MyComposedF, Guess] = answerStateful.toTell
+        implicit val gamesState: Stateful[MyComposedF, GameSessionState[GamePlayState[Guess]]] = Stateful[MyComposedF, AppState].zoom(_.gameSessions) { (appState, gameSessionState) =>
+          appState.copy(gameSessions = gameSessionState)
+        }
+        val secretGenerator: GameSecretGenerator[MyComposedF, Guess, Settings] = NumberGameSecretGenerator.make
+        val gamePlayServiceFactory: GameId => GamePlay[MyComposedF, Guess] = gameId => GameSession.gamePlayFactory[MyComposedF, Guess](gameId)
+        core.GameSession.make(secretGenerator, gamePlayServiceFactory)
+      }
 
-      GameSessionWithFeedback.make(gameSession, guessFeedbackProvider)
+      feedback.GameSession.make(gameSession, guessFeedbackProvider)
     }
 
-    override val terminal: GameTerminal[MyComposedF, Guess, GResult] = {
+    override val terminal: core.GameTerminal[MyComposedF, Guess, GResult] = {
+      val gameTerminal = core.GameTerminal.make[MyComposedF, Guess, GResult](_.toInt)
+
       import GameShowInstances._
-
       implicit val feedbackAsk: Ask[MyComposedF, Feedback] = feedBackStateful.toAsk
-
-      val gameTerminal = GameTerminal[MyComposedF, Guess, GResult](_.toInt)
-      GameTerminalWithFeedback[MyComposedF, Guess, GResult, Feedback](gameTerminal)
+      feedback.GameTerminal.make[MyComposedF, Guess, GResult, Feedback](gameTerminal)
     }
   }
 

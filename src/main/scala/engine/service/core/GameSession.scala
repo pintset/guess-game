@@ -1,35 +1,23 @@
-package client.service
+package engine.service.core
 
 import cats._
-import cats.implicits._
 import cats.effect._
-import cats.effect.implicits._
-import cats.mtl.{Stateful, Tell}
-import client.model.domain.{GameId, GameSettings}
-import client.service.GamePlayService.ServerGamePlayState
+import cats.implicits._
+import cats.mtl._
+import engine.Syntax.StatefulOps
+import engine.core.domain.GameId
+import engine.core.helper.HasAnswer
+import engine.service.core.GamePlay.GamePlayState
 
 import java.util.UUID
 
-//trait GameService[F[_], A, B] {
-//  // TODO Разобраться почему не работает подстановка. Работала
-//  // В книге про это было
-//  private type GameSettings = A
-//  private type Guess = B
-//
-//  // TODO
-//  // Тут нужно через ридер я думаю
-//  // Т.е. сеттингс провайдер может не в стейт писать, в возаращать некоторый тип A
-//  // И этот тип A с сеттингами нужно будет передавать сюда
-//  // Другое дело что не все игры могут иметь какие-то сеттинги
-//  def createGame(gameSettings: GameSettings): F[GamePlayService[F, Guess]]
-//}
-
+// TODO По сути это factory в виде trait для GamePlay?
+// TODO Или всё такие тот момент что тут есть GameSessions (GameSessionState) делает это чем-то другим?
 trait GameSession[F[_], A, B] {
   type Settings = A
   type Guess = B
 
-  // def create(gameSettings: A): F[GameId]
-  def create(gameSettings: A): F[GamePlayService[F, B]]
+  def create(gameSettings: A): F[GamePlay[F, B]]
 }
 
 // Сделать две реализации. Для клиента и для сервера в рамках стейта. Т.е. одна реализация создаст, а вторая реализация
@@ -40,23 +28,23 @@ trait GameSession[F[_], A, B] {
 // Она по сути будет пустая — делегировать выполнение серверной части. Её задача — передать сеттинги с клиентской стороны — и всё
 // И потом возвращать айдишку от сервера.
 object GameSession {
-  // GamesState ниже тоже относится к серверу. Или к серверу и клиенту, который будет отвечать за несколько
+  // GameSessionState ниже тоже относится к серверу. Или к серверу и клиенту, который будет отвечать за несколько
   // игр одновременно. Это на случай если я буду писать такой клиент, который именно будет позволять играть
   // за несколько игроков, выбирая поочередно чей ход происходит.
   // A = GamePlayState
-  case class GamesState[+A](games: Map[GameId, A]) {
-    // TODO Denis. У меня по идее гарантированно должен быть Game
-    // Без option. Т.е. по логике он был создан!!!
+  case class GameSessionState[+A](gameStates: Map[GameId, A]) {
+    // TODO Реализовать обработку ошибок здесь
+    // Здесь будет не Option, Здесь будет F который будет падать запрограммированной ошибкой
     def getGame(gameId: GameId): A =
-      games(gameId)
+      gameStates(gameId)
 
     // A = GamePlayState
-    def updateGame[B >: A](gameId: GameId, game: B): GamesState[B] =
-      GamesState(games.updated(gameId, game))
+    def updateGame[B >: A](gameId: GameId, gameState: B): GameSessionState[B] =
+      GameSessionState(gameStates.updated(gameId, gameState))
   }
 
-  object GamesState {
-    def empty = GamesState(Map.empty)
+  object GameSessionState {
+    def empty = GameSessionState(Map.empty)
   }
 
   // TODO: После того как игра закончилась, нужно будет сделать так чтобы сессия удалялась (Resource?)
@@ -70,17 +58,17 @@ object GameSession {
   // и выполнить на нём операцию guess. Реально — ты можешь мыслить тут в акторах. В ООП отличаются только данные, функции
   // у всех инстансов одинаковые. Тебе данные в мапке (ответ) отдельно хранить смысла нет. Храня ссылку на класс GamePlay
   // ты и хранишь ссылку на стейт игры связанной с GameId.
-  def make[F[_]: Sync: Tell[*[_], Guess]: Stateful[*[_], GamesState[ServerGamePlayState[Guess]]], Guess, Settings](
-    secretGenerator: GameSecretGenerator[F, Guess, Settings],
-    gamePlayServiceFactory: GameId => GamePlayService[F, Guess]): GameSession[F, Settings, Guess] =
-
+  def make[F[_]: Sync: Tell[*[_], Guess]: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess, Settings](
+      secretGenerator: GameSecretGenerator[F, Guess, Settings],
+      gamePlayFactory: GameId => GamePlay[F, Guess]): GameSession[F, Settings, Guess] =
     gameSettings =>
       for {
+        // TODO Сделать GameId произвольным ID? Чтобы можно было менять? В целом, это не обязательно
         gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
         answer <- secretGenerator.generateSecret(gameSettings)
         _ <- Tell[F, Guess].tell(answer)
 
-        _ <- Stateful[F, GamesState[ServerGamePlayState[Guess]]].modify { gamesState =>
+        _ <- Stateful[F, GameSessionState[GamePlayState[Guess]]].modify { gameSessionState =>
           // TODO GamePlayState тоже будет отличаться — разный в клиентской части и в серверной
           // На стороне клиента не нужно хранить количество попыток. Пусть сервер считает
           // А клиент будет выводить ошибки. Т.е. логика игры будет полностью вращаться на сервере
@@ -95,24 +83,29 @@ object GameSession {
           // На сервере нужен стейт или мапка, а на клиенте ничего не нужно.
           // А значит пихать это в сессию?
 
-          gamesState.updateGame(gameId, ServerGamePlayState.initial)
+          gameSessionState.updateGame(gameId, GamePlayState.initial)
         }
 
-      // TODO Важен порядок. Тут по хорошему нужно answer передать напрямую. Пусть пока так. Подумать
-      // Порядок важен потому что ответ (answer, т.е. tell выше) должен быть пушнут до того как будет
-      // вызвано factory. Потому что от этого параметра зависит создание GamePlayService'а.
-      // Перенес вызов напрямую вниз
-      } yield gamePlayServiceFactory(gameId)
-}
+        // TODO Важен порядок. Тут по хорошему нужно answer передать напрямую. Пусть пока так. Подумать
+        // Порядок важен потому что ответ (answer, т.е. tell выше) должен быть пушнут до того как будет
+        // вызвано factory. Потому что от этого параметра зависит создание GamePlayService'а.
+        // Перенес вызов напрямую вниз
+      } yield gamePlayFactory(gameId)
 
-object GameSessionWithFeedback {
-  def make[F[_]: Monad, GameSettings, Guess](
-    gameSession: GameSession[F, GameSettings, Guess],
-    guessFeedbackProvider: GuessFeedbackProvider[F, Guess]): GameSession[F, GameSettings, Guess] = new GameSession[F, GameSettings, Guess] {
-
-    override def create(gameSettings: GameSettings): F[GamePlayService[F, Guess]] =
-      gameSession.create(gameSettings).map { gamePlayService =>
-        new GamePlayServiceWithFeedback[F, Guess](gamePlayService, guessFeedbackProvider)
+  // TODO Подумай. Может его есть мысл объединить с GamePlay.make (который находится в GamePlay.scala)
+  // TODO И в целом, у тебя тут много factory. GameSession – это тоже GamePlay factory. Тут надо подумать
+  // TODO Получилось слишком сложно
+  // HasAnswer в требованиях к F опять же говорит о том что это серверная часть
+  def gamePlayFactory[F[_]: Monad: Stateful[*[_], GameSessionState[GamePlayState[Guess]]]: HasAnswer[*[_], Guess], Guess: Eq](gameId: GameId): GamePlay[F, Guess] = {
+    implicit val gamePlayState: Stateful[F, GamePlayState[Guess]] =
+      Stateful[F, GameSessionState[GamePlayState[Guess]]].zoom(_.getGame(gameId)) { (gamesState, gamePlayState) =>
+        gamesState.updateGame(gameId, gamePlayState)
       }
+
+    GamePlay.make
   }
 }
+
+// Когда то был GameService, который заменен на GameSession и вот такая реализация для createGame
+//     gameSession.create(gameSettings)
+//       .map(gamePlayServiceFactory)

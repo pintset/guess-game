@@ -1,7 +1,6 @@
 import cats._
 import cats.implicits._
 import cats.mtl.Ask
-import client.model.domain.GuessResult.AttemptsAvailable
 import client.service
 
 // Здесь тип A (Guess Type) зафиксирован на уровне тега множества,

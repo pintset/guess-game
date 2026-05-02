@@ -7,45 +7,24 @@ import client.service
 import java.util.UUID
 
 object domain {
-  case class GameSettings(minNumber: Int, maxNumber: Int)
-  object GameSettings {
-    val default = GameSettings(0, 50)
+  case class GuessNumberGameSettings(minNumber: Int, maxNumber: Int)
+  object GuessNumberGameSettings {
+    val default = GuessNumberGameSettings(0, 50)
   }
 
+  // Это Feedback, но это конкретный фиксированный Feedback под конкретную игру. Остаётся здесь
+  // Т.е. у engine.feedback пока что своего домена нет
   // Guess result feedback, report
-  sealed abstract class GuessFeedback
-  object GuessFeedback {
-    case object Lower extends GuessFeedback
-    case object Greater extends GuessFeedback
+  sealed abstract class GuessNumberGameFeedback
+  object GuessNumberGameFeedback {
+    case object Lower extends GuessNumberGameFeedback
+    case object Greater extends GuessNumberGameFeedback
   }
 
-  sealed abstract class GameStatus[+A]
-  object GameStatus {
-    case object Won extends GameStatus[Nothing]
-    case class Lost[A](answer: A) extends GameStatus[A]
-  }
-
-  // GuessAttemptResult, GuessAttemptDetails?
-  sealed abstract class GuessResult[+A] {
-    def gameIsFinished: Boolean = this match {
-      case GuessResult.AttemptsAvailable => false
-      case _ => true
-    }
-  }
-
-  object GuessResult {
-    // Количество жизней ещё не окончилось
-    case object AttemptsAvailable extends GuessResult[Nothing]
-    case class GameFinished[A](gameStatus: GameStatus[A]) extends GuessResult[A]
-
-    implicit def gameStatus[A]: service.GameStatus[GuessResult[A]] = _.gameIsFinished
-  }
-
-  final case class GameId(uuid: UUID) extends AnyVal
   // final case class Guess(number: Int) extends AnyVal
 
   // final case class LiveGuess(value: Int) extends AnyVal
-  final case class Game[A](attemptsLeft: Int, guesses: List[A], answer: A)
+  // final case class Game[A](attemptsLeft: Int, guesses: List[A], answer: A)
 
 //  // F[_] – это предполагаемый эффект. Его может не быть вообще
 //  // A – это тип Guess, B – это тип GuessFeedback

@@ -1,17 +1,10 @@
 package client.service
 
-import cats._
 import cats.implicits._
 import cats.effect._
-import cats.effect.implicits._
-import cats.data.StateT
 import cats.effect.std.Console
-import client.model.domain.GameSettings
-
-trait GameSettingsProvider[F[_], A] {
-  private type GameSettings = A
-  def getSettings: F[GameSettings]
-}
+import client.model.domain.GuessNumberGameSettings
+import engine.service.core.GameSettings
 
 // 1. Мне тут просто нужно возвращать сеттинги Безо всяких монад. Обычный сервис
 // 2. Один сеттинг — количество попыток, можно сделать скрытым
@@ -26,13 +19,17 @@ trait GameSettingsProvider[F[_], A] {
 // TODO Replace Console with Terminal? Don't think so. Think about it
 // Game Settings are fixed in here
 // It's a game dedicated implementation
-class LiveGameSettingsProvider[F[_]: Sync: Console] extends GameSettingsProvider[F, GameSettings] {
-  override def getSettings: F[GameSettings] =
-    for {
-      _ <- Console[F].print("Enter min number: ")
-      minNumber <- Console[F].readLine.map(_.toInt)
+// TODO Потом, когда сделаешь отдельную игру, ты сможешь назвать это как-то попроще (просто GameSettings?)
+// Эта штука не принадлежит ни одной из реализаций. Это конкретные сеттинги для конкретной игры.
+object NumberGameSettings {
+  def make[F[_]: Sync: Console]: GameSettings[F, GuessNumberGameSettings] = new GameSettings[F, GuessNumberGameSettings] {
+    def getSettings: F[GameSettings] =
+      for {
+        _ <- Console[F].print("Enter min number: ")
+        minNumber <- Console[F].readLine.map(_.toInt)
 
-      _ <- Console[F].print("Enter max number: ")
-      maxNumber <- Console[F].readLine.map(_.toInt)
-    } yield GameSettings(minNumber, maxNumber)
+        _ <- Console[F].print("Enter max number: ")
+        maxNumber <- Console[F].readLine.map(_.toInt)
+      } yield GuessNumberGameSettings(minNumber, maxNumber)
+  }
 }

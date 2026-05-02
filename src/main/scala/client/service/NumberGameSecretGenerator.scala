@@ -1,0 +1,14 @@
+package client.service
+
+import cats.effect._
+import client.model.domain.GuessNumberGameSettings
+import engine.service.core.GameSecretGenerator
+
+import scala.util.Random
+
+object NumberGameSecretGenerator {
+  def make[F[_]: Sync]: GameSecretGenerator[F, Int, GuessNumberGameSettings] = new GameSecretGenerator[F, Int, GuessNumberGameSettings] {
+    override def generateSecret(settings: Settings): F[Guess] =
+      Sync[F].delay(Random.between(settings.minNumber, settings.maxNumber + 1))
+  }
+}
