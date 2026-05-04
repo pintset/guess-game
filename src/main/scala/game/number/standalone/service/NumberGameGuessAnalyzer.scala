@@ -1,6 +1,6 @@
-package client.service
+package game.number.standalone.service
 
-import client.model.domain.GuessNumberGameFeedback
+import game.number.standalone.model.domain.GuessNumberGameFeedback
 import engine.service.feedback.GuessAnalyzer
 
 

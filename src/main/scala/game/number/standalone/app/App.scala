@@ -1,6 +1,6 @@
-package client.app
+package game.number.standalone.app
 
-import client.app.Configuration.{Guess, MyComposedF}
+import Configuration.{Guess, MyComposedF}
 import engine.core.GameEngine
 import engine.core.domain.GuessResult
 

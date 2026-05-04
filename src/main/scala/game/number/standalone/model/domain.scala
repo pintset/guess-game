@@ -1,10 +1,4 @@
-package client.model
-
-import cats.{Id, Show}
-import cats.syntax.show._
-import client.service
-
-import java.util.UUID
+package game.number.standalone.model
 
 object domain {
   case class GuessNumberGameSettings(minNumber: Int, maxNumber: Int)

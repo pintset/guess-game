@@ -1,9 +1,9 @@
-package client
+package game.number.standalone
 
 import cats.effect
 import cats.effect.{ExitCode, IOApp}
-import client.app.Configuration.AppState
-import client.app.{App, Configuration}
+import game.number.standalone.app.{App, Configuration}
+import game.number.standalone.app.Configuration.AppState
 
 object Main extends IOApp {
 //  override def run(args: List[String]): effect.IO[ExitCode] =

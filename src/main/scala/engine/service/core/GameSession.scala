@@ -58,15 +58,15 @@ object GameSession {
   // и выполнить на нём операцию guess. Реально — ты можешь мыслить тут в акторах. В ООП отличаются только данные, функции
   // у всех инстансов одинаковые. Тебе данные в мапке (ответ) отдельно хранить смысла нет. Храня ссылку на класс GamePlay
   // ты и хранишь ссылку на стейт игры связанной с GameId.
-  def make[F[_]: Sync: Tell[*[_], Guess]: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess, Settings](
-      secretGenerator: GameSecretGenerator[F, Guess, Settings],
-      gamePlayFactory: GameId => GamePlay[F, Guess]): GameSession[F, Settings, Guess] =
+  // def make[F[_]: Sync: Tell[*[_], Guess]: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess, Settings](
+  def make[F[_]: Sync: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess: Eq, Settings](
+      secretGenerator: GameSecretGenerator[F, Guess, Settings]): GameSession[F, Settings, Guess] =
     gameSettings =>
       for {
         // TODO Сделать GameId произвольным ID? Чтобы можно было менять? В целом, это не обязательно
         gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
         answer <- secretGenerator.generateSecret(gameSettings)
-        _ <- Tell[F, Guess].tell(answer)
+        // _ <- Tell[F, Guess].tell(answer)
 
         _ <- Stateful[F, GameSessionState[GamePlayState[Guess]]].modify { gameSessionState =>
           // TODO GamePlayState тоже будет отличаться — разный в клиентской части и в серверной
@@ -90,20 +90,18 @@ object GameSession {
         // Порядок важен потому что ответ (answer, т.е. tell выше) должен быть пушнут до того как будет
         // вызвано factory. Потому что от этого параметра зависит создание GamePlayService'а.
         // Перенес вызов напрямую вниз
-      } yield gamePlayFactory(gameId)
+      } yield {
+        implicit val gamePlayState: Stateful[F, GamePlayState[Guess]] =
+          Stateful[F, GameSessionState[GamePlayState[Guess]]].zoom(_.getGame(gameId)) { (gamesState, gamePlayState) =>
+            gamesState.updateGame(gameId, gamePlayState)
+          }
 
-  // TODO Подумай. Может его есть мысл объединить с GamePlay.make (который находится в GamePlay.scala)
-  // TODO И в целом, у тебя тут много factory. GameSession – это тоже GamePlay factory. Тут надо подумать
-  // TODO Получилось слишком сложно
-  // HasAnswer в требованиях к F опять же говорит о том что это серверная часть
-  def gamePlayFactory[F[_]: Monad: Stateful[*[_], GameSessionState[GamePlayState[Guess]]]: HasAnswer[*[_], Guess], Guess: Eq](gameId: GameId): GamePlay[F, Guess] = {
-    implicit val gamePlayState: Stateful[F, GamePlayState[Guess]] =
-      Stateful[F, GameSessionState[GamePlayState[Guess]]].zoom(_.getGame(gameId)) { (gamesState, gamePlayState) =>
-        gamesState.updateGame(gameId, gamePlayState)
+        // Answer нормально передавать, т.к. это серверная реализация
+        // В клиентской make будет просто другой, без answer
+        // Главное чтобы answer и gameId не торчал в сигнатурах методов трейтов как входящий параметр
+        // Именно так ты его и спрячешь, инкапсулируешь
+        GamePlay.make[F, Guess](answer)
       }
-
-    GamePlay.make
-  }
 }
 
 // Когда то был GameService, который заменен на GameSession и вот такая реализация для createGame

@@ -1,7 +1,7 @@
-package client.service
+package game.number.standalone.service
 
 import cats.effect._
-import client.model.domain.GuessNumberGameSettings
+import game.number.standalone.model.domain.GuessNumberGameSettings
 import engine.service.core.GameSecretGenerator
 
 import scala.util.Random

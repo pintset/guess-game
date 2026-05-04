@@ -1,9 +1,9 @@
-package client.app.config
+package game.number.standalone.app.config
 
 import cats.Show
 import cats.implicits.toShow
-import client.model.domain.GuessNumberGameFeedback
-import client.model.domain.GuessNumberGameFeedback.{Greater, Lower}
+import game.number.standalone.model.domain.GuessNumberGameFeedback
+import game.number.standalone.model.domain.GuessNumberGameFeedback.{Greater, Lower}
 import engine.core.domain.{GameResult, GuessResult}
 import engine.core.domain.GuessResult.GameFinished
 import engine.service.core.GameStatus

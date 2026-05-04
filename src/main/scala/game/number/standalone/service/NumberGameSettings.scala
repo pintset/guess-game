@@ -1,9 +1,9 @@
-package client.service
+package game.number.standalone.service
 
 import cats.implicits._
 import cats.effect._
 import cats.effect.std.Console
-import client.model.domain.GuessNumberGameSettings
+import game.number.standalone.model.domain.GuessNumberGameSettings
 import engine.service.core.GameSettings
 
 // 1. Мне тут просто нужно возвращать сеттинги Безо всяких монад. Обычный сервис

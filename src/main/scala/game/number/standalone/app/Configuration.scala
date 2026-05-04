@@ -1,12 +1,10 @@
-package client.app
+package game.number.standalone.app
 
 import cats.effect._
 import cats.data.{ReaderT, StateT}
 import cats.mtl.{Ask, Stateful, Tell}
 import engine.Syntax.StatefulOps
-import client.app.config.GameShowInstances
-import client.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
-import client.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
+import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import engine.core.Services
 import engine.core.domain.{GameId, GuessResult}
 import engine.service.core
@@ -15,6 +13,8 @@ import engine.service.core.{GamePlay, GameSecretGenerator, GameSession, GameSett
 import engine.service.core.GameSession.GameSessionState
 import engine.service.feedback
 import engine.service.feedback.{GameTerminal, GuessAnalyzer, GuessFeedbackProvider}
+import game.number.standalone.app.config.GameShowInstances
+import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
 
 //object Configuration {
 //  type Environment = GameService[GameServiceOp, GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
@@ -41,11 +41,11 @@ object Configuration {
   type Feedback = GuessNumberGameFeedback
 
   // Migrate answer to some internal ReaderT
-  case class AppState(gameSettings: Settings, gameSessions: GameSessionState[GamePlayState[Guess]], feedback: Feedback, answer: Guess)
+  case class AppState(gameSettings: Settings, gameSessions: GameSessionState[GamePlayState[Guess]], feedback: Feedback)
   object AppState {
     // TODO Lower does not look good in here. Techinically, for concurrent impl, it should be gameid -> Feedback)
     // answer тоже должен в конечном счёте принадлежать стейту
-    def empty = AppState(GuessNumberGameSettings.default, GameSessionState[GamePlayState[Guess]](Map.empty), GuessNumberGameFeedback.Lower, 0)
+    def empty = AppState(GuessNumberGameSettings.default, GameSessionState[GamePlayState[Guess]](Map.empty), GuessNumberGameFeedback.Lower)
   }
 
   // Пришлось добавить сеттинги в стейт
@@ -61,12 +61,12 @@ object Configuration {
     appState.copy(feedback = feedback)
   }
 
-  val answerStateful: Stateful[MyComposedF, Guess] = Stateful[MyComposedF, AppState].zoom(_.answer) { (appState, answer) =>
-    appState.copy(answer = answer)
-  }
+//  val answerStateful: Stateful[MyComposedF, Guess] = Stateful[MyComposedF, AppState].zoom(_.answer) { (appState, answer) =>
+//    appState.copy(answer = answer)
+//  }
 
   // Нужен GuessFeedbackProvider.make и GamePlayServiceFactory.makeServer
-  implicit val answerAsk: Ask[MyComposedF, Guess] = answerStateful.toAsk
+//  implicit val answerAsk: Ask[MyComposedF, Guess] = answerStateful.toAsk
 
   val guessFeedbackProvider: GuessFeedbackProvider[MyComposedF, Guess] = {
     val guessAnalyzer: GuessAnalyzer[Guess, Feedback] = NumberGameGuessAnalyzer.make
@@ -80,13 +80,12 @@ object Configuration {
 
     override val gameSession: GameSession[MyComposedF, GuessNumberGameSettings, Guess] = {
       val gameSession = {
-        implicit val answerTell: Tell[MyComposedF, Guess] = answerStateful.toTell
+//        implicit val answerTell: Tell[MyComposedF, Guess] = answerStateful.toTell
         implicit val gamesState: Stateful[MyComposedF, GameSessionState[GamePlayState[Guess]]] = Stateful[MyComposedF, AppState].zoom(_.gameSessions) { (appState, gameSessionState) =>
           appState.copy(gameSessions = gameSessionState)
         }
         val secretGenerator: GameSecretGenerator[MyComposedF, Guess, Settings] = NumberGameSecretGenerator.make
-        val gamePlayServiceFactory: GameId => GamePlay[MyComposedF, Guess] = gameId => GameSession.gamePlayFactory[MyComposedF, Guess](gameId)
-        core.GameSession.make(secretGenerator, gamePlayServiceFactory)
+        core.GameSession.make(secretGenerator)
       }
 
       feedback.GameSession.make(gameSession, guessFeedbackProvider)
