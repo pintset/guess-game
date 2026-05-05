@@ -9,10 +9,11 @@ import engine.core.Services
 import engine.core.domain.{GameId, GuessResult}
 import engine.service.core
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GamePlay, GameSecretGenerator, GameSession, GameSettings}
+import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GameSecretGenerator, GameService, GameSession, GameSettings}
 import engine.service.core.GameSession.GameSessionState
 import engine.service.feedback
-import engine.service.feedback.{GameTerminal, GuessAnalyzer, GuessFeedbackProvider}
+import engine.service.feedback.{GamePlayBuilder, GameTerminal, GuessAnalyzer, GuessFeedbackProvider}
+import game.number.standalone.app
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
 
@@ -61,34 +62,36 @@ object Configuration {
     appState.copy(feedback = feedback)
   }
 
-//  val answerStateful: Stateful[MyComposedF, Guess] = Stateful[MyComposedF, AppState].zoom(_.answer) { (appState, answer) =>
-//    appState.copy(answer = answer)
-//  }
-
-  // Нужен GuessFeedbackProvider.make и GamePlayServiceFactory.makeServer
-//  implicit val answerAsk: Ask[MyComposedF, Guess] = answerStateful.toAsk
-
-  val guessFeedbackProvider: GuessFeedbackProvider[MyComposedF, Guess] = {
-    val guessAnalyzer: GuessAnalyzer[Guess, Feedback] = NumberGameGuessAnalyzer.make
-    GuessFeedbackProvider.make[MyComposedF, Guess, Feedback](guessAnalyzer)
-  }
-
   val liveEnv: Environment = new Services[MyComposedF, Guess] {
     override type Settings = GuessNumberGameSettings
 
     override val gameSettings: GameSettings[MyComposedF, Settings] = NumberGameSettings.make
 
-    override val gameSession: GameSession[MyComposedF, GuessNumberGameSettings, Guess] = {
-      val gameSession = {
-//        implicit val answerTell: Tell[MyComposedF, Guess] = answerStateful.toTell
-        implicit val gamesState: Stateful[MyComposedF, GameSessionState[GamePlayState[Guess]]] = Stateful[MyComposedF, AppState].zoom(_.gameSessions) { (appState, gameSessionState) =>
-          appState.copy(gameSessions = gameSessionState)
-        }
+    override val gameService = {
+      val gameContextBuilder = {
         val secretGenerator: GameSecretGenerator[MyComposedF, Guess, Settings] = NumberGameSecretGenerator.make
-        core.GameSession.make(secretGenerator)
+        GameContextBuilder.make[MyComposedF, Settings, Guess](secretGenerator)
       }
 
-      feedback.GameSession.make(gameSession, guessFeedbackProvider)
+      val gamePlayBuilder = {
+        val coreGamePlayBuilder = {
+          implicit val gamesState: Stateful[MyComposedF, GameSessionState[GamePlayState[Guess]]] = Stateful[MyComposedF, AppState].zoom(_.gameSessions) { (appState, gameSessionState) =>
+            appState.copy(gameSessions = gameSessionState)
+          }
+
+          core.GamePlayBuilder.make[MyComposedF, Guess]
+        }
+
+        val feedbackProviderBuilder = (answer: Guess) => {
+          val guessAnalyzer: GuessAnalyzer[Guess, Feedback] = NumberGameGuessAnalyzer.make
+          GuessFeedbackProvider.make[MyComposedF, Guess, Feedback](answer, guessAnalyzer)
+        }
+
+        GamePlayBuilder.make(coreGamePlayBuilder, feedbackProviderBuilder)
+      }
+
+
+      new GameService[MyComposedF, Settings, GameContext[Guess], Guess](gameContextBuilder, gamePlayBuilder)
     }
 
     override val terminal: core.GameTerminal[MyComposedF, Guess, GResult] = {

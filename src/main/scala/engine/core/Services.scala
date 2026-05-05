@@ -1,7 +1,7 @@
 package engine.core
 
 import engine.core.domain.GuessResult
-import engine.service.core.{GameSession, GameSettings, GameTerminal}
+import engine.service.core.{GameContext, GameService, GameSession, GameSettings, GameTerminal}
 
 // TODO Частичное совпадение по типам с GameTerminal
 // TODO Подумать как и использовать в качестве GuessResult конкретный фиксированный тип
@@ -12,6 +12,7 @@ trait Services[F[_], A] {
   type Settings
 
   def gameSettings: GameSettings[F, Settings]
-  def gameSession: GameSession[F, Settings, Guess]
+  // def gameSession: GameSession[F, Settings, Guess]
+  def gameService: GameService[F, Settings, GameContext[Guess], Guess]
   def terminal: GameTerminal[F, Guess, GuessResult]
 }

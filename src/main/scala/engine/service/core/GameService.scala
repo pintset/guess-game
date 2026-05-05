@@ -1,13 +1,81 @@
 package engine.service.core
 
+import cats._
+import cats.implicits._
+import cats.mtl._
+import cats.effect._
+
+import engine.core.domain.GameId
+import engine.service.core.GamePlay.GamePlayState
+import engine.service.core.GameSession.GameSessionState
+import engine.Syntax.StatefulOps
+
+import java.util.UUID
+
 trait GameContextBuilder[F[_], A, B] {
   type Settings = A
   type Context = B
 
-  def buildContext
+  def buildContext(gameSettings: Settings): F[Context]
+}
+
+case class GameContext[A](gameId: GameId, answer: A)
+
+// Конкретная серверная реализация
+object GameContextBuilder {
+  def make[F[_]: Sync, Settings, Guess](secretGenerator: GameSecretGenerator[F, Guess, Settings]): GameContextBuilder[F, Settings, GameContext[Guess]] = new GameContextBuilder[F, Settings, GameContext[Guess]] {
+    override def buildContext(gameSettings: Settings): F[Context] =
+      (Sync[F].delay(GameId(UUID.randomUUID())), secretGenerator.generateSecret(gameSettings)).mapN(GameContext)
+  }
+}
+
+trait GamePlayBuilder[F[_], A, B] {
+  type Context = A
+  type Guess = B
+
+  def buildGamePlay(gameContext: Context): F[GamePlay[F, Guess]]
+}
+
+// Конкретная серверная реализация
+object GamePlayBuilder {
+  def make[F[_]: Monad: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess: Eq]: GamePlayBuilder[F, GameContext[Guess], Guess] = new GamePlayBuilder[F, GameContext[Guess], Guess] {
+    override def buildGamePlay(gameContext: Context): F[GamePlay[F, Guess]] =
+      Stateful[F, GameSessionState[GamePlayState[Guess]]].modify { gameSessionState =>
+        // TODO GamePlayState тоже будет отличаться — разный в клиентской части и в серверной
+        // На стороне клиента не нужно хранить количество попыток. Пусть сервер считает
+        // А клиент будет выводить ошибки. Т.е. логика игры будет полностью вращаться на сервере
+        // А шаги будут повторяться до тех пор пока сервер позволит.
+
+        // Тут всё вроде норм. Это может подойти и под реализацию клиента
+        // Только на UI тут будет другой gamePlayState
+        // Будет ли он вообще? В ординарном клиенте (который не поддерживает несколько игр одновременно)
+        // это будет пустая мапка. Таким образом эта штука тут не нужна. Это будет gameId -> Unit
+
+        // Не ясно нужен ли тут стейт вообще или нужна просто обычная мапка тогда
+        // На сервере нужен стейт или мапка, а на клиенте ничего не нужно.
+        // А значит пихать это в сессию?
+
+        gameSessionState.updateGame(gameContext.gameId, GamePlayState.initial)
+      }.as {
+        implicit val gamePlayState: Stateful[F, GamePlayState[Guess]] =
+          Stateful[F, GameSessionState[GamePlayState[Guess]]].zoom(_.getGame(gameContext.gameId)) { (gamesState, gamePlayState) =>
+            gamesState.updateGame(gameContext.gameId, gamePlayState)
+          }
+
+        // TODO Может оставить обычный map? Как раньше снаружи.
+        // Для этого убери на выдаче. Возвращаемое значение должно быть просто GamePlay[F, Guess]
+        GamePlay.make[F, Guess](gameContext.answer)
+      }
+  }
 }
 
 // Программа
-case class GameService[F[_]]() {
+case class GameService[F[_]: FlatMap, Settings, Context, Guess](
+    gameContextBuilder: GameContextBuilder[F, Settings, Context],
+    gamePlayBuilder: GamePlayBuilder[F, Context, Guess]
+  ) {
 
+  def createGame(gameSettings: Settings): F[GamePlay[F, Guess]] =
+    gameContextBuilder.buildContext(gameSettings) >>=
+      gamePlayBuilder.buildGamePlay
 }
