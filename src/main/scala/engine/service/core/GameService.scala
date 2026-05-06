@@ -4,19 +4,19 @@ import cats._
 import cats.implicits._
 import cats.mtl._
 import cats.effect._
-
 import engine.core.domain.GameId
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.GameSession.GameSessionState
 import engine.Syntax.StatefulOps
+import engine.core.domain
+import engine.service.core.GameSession.GameSessionState
 
 import java.util.UUID
 
 trait GameContextBuilder[F[_], A, B] {
-  type Settings = A
-  type Context = B
+  // type Settings = A
+  // type Context = B
 
-  def buildContext(gameSettings: Settings): F[Context]
+  def buildContext(gameSettings: A): F[B]
 }
 
 case class GameContext[A](gameId: GameId, answer: A)
@@ -24,22 +24,19 @@ case class GameContext[A](gameId: GameId, answer: A)
 // Конкретная серверная реализация
 object GameContextBuilder {
   def make[F[_]: Sync, Settings, Guess](secretGenerator: GameSecretGenerator[F, Guess, Settings]): GameContextBuilder[F, Settings, GameContext[Guess]] = new GameContextBuilder[F, Settings, GameContext[Guess]] {
-    override def buildContext(gameSettings: Settings): F[Context] =
+    override def buildContext(gameSettings: Settings): F[GameContext[Guess]] =
       (Sync[F].delay(GameId(UUID.randomUUID())), secretGenerator.generateSecret(gameSettings)).mapN(GameContext)
   }
 }
 
-trait GamePlayBuilder[F[_], A, B] {
-  type Context = A
-  type Guess = B
-
-  def buildGamePlay(gameContext: Context): F[GamePlay[F, Guess]]
+trait GamePlayBuilder[F[_], Context, Guess, GuessResult] {
+  def buildGamePlay(gameContext: Context): F[GamePlay[F, Guess, GuessResult]]
 }
 
 // Конкретная серверная реализация
 object GamePlayBuilder {
-  def make[F[_]: Monad: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess: Eq]: GamePlayBuilder[F, GameContext[Guess], Guess] = new GamePlayBuilder[F, GameContext[Guess], Guess] {
-    override def buildGamePlay(gameContext: Context): F[GamePlay[F, Guess]] =
+  def make[F[_]: Monad: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess: Eq]: GamePlayBuilder[F, GameContext[Guess], Guess, domain.GuessResult[Guess]] = new GamePlayBuilder[F, GameContext[Guess], Guess, domain.GuessResult[Guess]] {
+    override def buildGamePlay(gameContext: GameContext[Guess]): F[GamePlay[F, Guess, domain.GuessResult[Guess]]] =
       Stateful[F, GameSessionState[GamePlayState[Guess]]].modify { gameSessionState =>
         // TODO GamePlayState тоже будет отличаться — разный в клиентской части и в серверной
         // На стороне клиента не нужно хранить количество попыток. Пусть сервер считает
@@ -70,12 +67,12 @@ object GamePlayBuilder {
 }
 
 // Программа
-case class GameService[F[_]: FlatMap, Settings, Context, Guess](
+case class GameService[F[_]: FlatMap, Settings, Context, Guess, GuessResult](
     gameContextBuilder: GameContextBuilder[F, Settings, Context],
-    gamePlayBuilder: GamePlayBuilder[F, Context, Guess]
+    gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult]
   ) {
 
-  def createGame(gameSettings: Settings): F[GamePlay[F, Guess]] =
+  def createGame(gameSettings: Settings): F[GamePlay[F, Guess, GuessResult]] =
     gameContextBuilder.buildContext(gameSettings) >>=
       gamePlayBuilder.buildGamePlay
 }

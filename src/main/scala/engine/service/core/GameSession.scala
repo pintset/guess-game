@@ -13,12 +13,12 @@ import java.util.UUID
 
 // TODO По сути это factory в виде trait для GamePlay?
 // TODO Или всё такие тот момент что тут есть GameSessions (GameSessionState) делает это чем-то другим?
-trait GameSession[F[_], A, B] {
-  type Settings = A
-  type Guess = B
-
-  def create(gameSettings: A): F[GamePlay[F, B]]
-}
+//trait GameSession[F[_], A, B, C] {
+//  type Settings = A
+//  type Guess = B
+//
+//  def create(gameSettings: A): F[GamePlay[F, B, C]]
+//}
 
 // Сделать две реализации. Для клиента и для сервера в рамках стейта. Т.е. одна реализация создаст, а вторая реализация
 // будет читать. А общаться, вместо HttpClient, они могут через оперативную память — через стейт.
@@ -59,49 +59,49 @@ object GameSession {
   // у всех инстансов одинаковые. Тебе данные в мапке (ответ) отдельно хранить смысла нет. Храня ссылку на класс GamePlay
   // ты и хранишь ссылку на стейт игры связанной с GameId.
   // def make[F[_]: Sync: Tell[*[_], Guess]: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess, Settings](
-  def make[F[_]: Sync: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess: Eq, Settings](
-      secretGenerator: GameSecretGenerator[F, Guess, Settings]): GameSession[F, Settings, Guess] =
-    gameSettings =>
-      for {
-        // TODO Сделать GameId произвольным ID? Чтобы можно было менять? В целом, это не обязательно
-        gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
-        answer <- secretGenerator.generateSecret(gameSettings)
-        // _ <- Tell[F, Guess].tell(answer)
-
-        _ <- Stateful[F, GameSessionState[GamePlayState[Guess]]].modify { gameSessionState =>
-          // TODO GamePlayState тоже будет отличаться — разный в клиентской части и в серверной
-          // На стороне клиента не нужно хранить количество попыток. Пусть сервер считает
-          // А клиент будет выводить ошибки. Т.е. логика игры будет полностью вращаться на сервере
-          // А шаги будут повторяться до тех пор пока сервер позволит.
-
-          // Тут всё вроде норм. Это может подойти и под реализацию клиента
-          // Только на UI тут будет другой gamePlayState
-          // Будет ли он вообще? В ординарном клиенте (который не поддерживает несколько игр одновременно)
-          // это будет пустая мапка. Таким образом эта штука тут не нужна. Это будет gameId -> Unit
-
-          // Не ясно нужен ли тут стейт вообще или нужна просто обычная мапка тогда
-          // На сервере нужен стейт или мапка, а на клиенте ничего не нужно.
-          // А значит пихать это в сессию?
-
-          gameSessionState.updateGame(gameId, GamePlayState.initial)
-        }
-
-        // TODO Важен порядок. Тут по хорошему нужно answer передать напрямую. Пусть пока так. Подумать
-        // Порядок важен потому что ответ (answer, т.е. tell выше) должен быть пушнут до того как будет
-        // вызвано factory. Потому что от этого параметра зависит создание GamePlayService'а.
-        // Перенес вызов напрямую вниз
-      } yield {
-        implicit val gamePlayState: Stateful[F, GamePlayState[Guess]] =
-          Stateful[F, GameSessionState[GamePlayState[Guess]]].zoom(_.getGame(gameId)) { (gamesState, gamePlayState) =>
-            gamesState.updateGame(gameId, gamePlayState)
-          }
-
-        // Answer нормально передавать, т.к. это серверная реализация
-        // В клиентской make будет просто другой, без answer
-        // Главное чтобы answer и gameId не торчал в сигнатурах методов трейтов как входящий параметр
-        // Именно так ты его и спрячешь, инкапсулируешь
-        GamePlay.make[F, Guess](answer)
-      }
+//  def make[F[_]: Sync: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess: Eq, Settings](
+//      secretGenerator: GameSecretGenerator[F, Guess, Settings]): GameSession[F, Settings, Guess] =
+//    gameSettings =>
+//      for {
+//        // TODO Сделать GameId произвольным ID? Чтобы можно было менять? В целом, это не обязательно
+//        gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
+//        answer <- secretGenerator.generateSecret(gameSettings)
+//        // _ <- Tell[F, Guess].tell(answer)
+//
+//        _ <- Stateful[F, GameSessionState[GamePlayState[Guess]]].modify { gameSessionState =>
+//          // TODO GamePlayState тоже будет отличаться — разный в клиентской части и в серверной
+//          // На стороне клиента не нужно хранить количество попыток. Пусть сервер считает
+//          // А клиент будет выводить ошибки. Т.е. логика игры будет полностью вращаться на сервере
+//          // А шаги будут повторяться до тех пор пока сервер позволит.
+//
+//          // Тут всё вроде норм. Это может подойти и под реализацию клиента
+//          // Только на UI тут будет другой gamePlayState
+//          // Будет ли он вообще? В ординарном клиенте (который не поддерживает несколько игр одновременно)
+//          // это будет пустая мапка. Таким образом эта штука тут не нужна. Это будет gameId -> Unit
+//
+//          // Не ясно нужен ли тут стейт вообще или нужна просто обычная мапка тогда
+//          // На сервере нужен стейт или мапка, а на клиенте ничего не нужно.
+//          // А значит пихать это в сессию?
+//
+//          gameSessionState.updateGame(gameId, GamePlayState.initial)
+//        }
+//
+//        // TODO Важен порядок. Тут по хорошему нужно answer передать напрямую. Пусть пока так. Подумать
+//        // Порядок важен потому что ответ (answer, т.е. tell выше) должен быть пушнут до того как будет
+//        // вызвано factory. Потому что от этого параметра зависит создание GamePlayService'а.
+//        // Перенес вызов напрямую вниз
+//      } yield {
+//        implicit val gamePlayState: Stateful[F, GamePlayState[Guess]] =
+//          Stateful[F, GameSessionState[GamePlayState[Guess]]].zoom(_.getGame(gameId)) { (gamesState, gamePlayState) =>
+//            gamesState.updateGame(gameId, gamePlayState)
+//          }
+//
+//        // Answer нормально передавать, т.к. это серверная реализация
+//        // В клиентской make будет просто другой, без answer
+//        // Главное чтобы answer и gameId не торчал в сигнатурах методов трейтов как входящий параметр
+//        // Именно так ты его и спрячешь, инкапсулируешь
+//        GamePlay.make[F, Guess](answer)
+//      }
 }
 
 // Когда то был GameService, который заменен на GameSession и вот такая реализация для createGame

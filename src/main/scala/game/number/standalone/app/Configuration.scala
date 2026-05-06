@@ -1,18 +1,21 @@
 package game.number.standalone.app
 
+import cats.Show
 import cats.effect._
 import cats.data.{ReaderT, StateT}
+import cats.implicits.toShow
 import cats.mtl.{Ask, Stateful, Tell}
 import engine.Syntax.StatefulOps
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import engine.core.Services
 import engine.core.domain.{GameId, GuessResult}
+import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GameSecretGenerator, GameService, GameSession, GameSettings}
+import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GameSecretGenerator, GameService, GameSession, GameSettings, GameStatus}
 import engine.service.core.GameSession.GameSessionState
 import engine.service.feedback
-import engine.service.feedback.{GamePlayBuilder, GameTerminal, GuessAnalyzer, GuessFeedbackProvider}
+import engine.service.feedback.{GamePlayBuilder, GuessAnalyzer, GuessFeedbackGenerator}
 import game.number.standalone.app
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
@@ -38,15 +41,16 @@ import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecret
 object Configuration {
   type Guess = Int
   type Settings = GuessNumberGameSettings
-  type GResult[X] = GuessResult[X]
+  type GResult = GuessResult[Guess]
   type Feedback = GuessNumberGameFeedback
+  // type GResultWithFeedback = GuessResultWithFeedback[GResult, Feedback]
 
   // Migrate answer to some internal ReaderT
-  case class AppState(gameSettings: Settings, gameSessions: GameSessionState[GamePlayState[Guess]], feedback: Feedback)
+  case class AppState(gameSettings: Settings, gameSessions: GameSessionState[GamePlayState[Guess]])
   object AppState {
     // TODO Lower does not look good in here. Techinically, for concurrent impl, it should be gameid -> Feedback)
     // answer тоже должен в конечном счёте принадлежать стейту
-    def empty = AppState(GuessNumberGameSettings.default, GameSessionState[GamePlayState[Guess]](Map.empty), GuessNumberGameFeedback.Lower)
+    def empty = AppState(GuessNumberGameSettings.default, GameSessionState[GamePlayState[Guess]](Map.empty))
   }
 
   // Пришлось добавить сеттинги в стейт
@@ -58,11 +62,7 @@ object Configuration {
   // зависят от одно и того же F. Т.е. я все сервисы автоматически должен сейчас залифтить до
   // AppOp
 
-  implicit val feedBackStateful: Stateful[MyComposedF, Feedback] = Stateful[MyComposedF, AppState].zoom(_.feedback) { (appState, feedback) =>
-    appState.copy(feedback = feedback)
-  }
-
-  val liveEnv: Environment = new Services[MyComposedF, Guess] {
+  val liveEnv: Environment = new Services[MyComposedF, Guess, GuessResultWithFeedback[GResult, Feedback]] {
     override type Settings = GuessNumberGameSettings
 
     override val gameSettings: GameSettings[MyComposedF, Settings] = NumberGameSettings.make
@@ -84,28 +84,38 @@ object Configuration {
 
         val feedbackProviderBuilder = (answer: Guess) => {
           val guessAnalyzer: GuessAnalyzer[Guess, Feedback] = NumberGameGuessAnalyzer.make
-          GuessFeedbackProvider.make[MyComposedF, Guess, Feedback](answer, guessAnalyzer)
+          GuessFeedbackGenerator.make[MyComposedF, Guess, Feedback](answer, guessAnalyzer)
         }
 
         GamePlayBuilder.make(coreGamePlayBuilder, feedbackProviderBuilder)
       }
 
 
-      new GameService[MyComposedF, Settings, GameContext[Guess], Guess](gameContextBuilder, gamePlayBuilder)
+      new GameService[MyComposedF, Settings, GameContext[Guess], Guess, GuessResultWithFeedback[GResult, Feedback]](gameContextBuilder, gamePlayBuilder)
     }
 
-    override val terminal: core.GameTerminal[MyComposedF, Guess, GResult] = {
-      val gameTerminal = core.GameTerminal.make[MyComposedF, Guess, GResult](_.toInt)
-
+    override val terminal: core.GameTerminal[MyComposedF, Guess, GuessResultWithFeedback[GResult, Feedback]] = {
       import GameShowInstances._
-      implicit val feedbackAsk: Ask[MyComposedF, Feedback] = feedBackStateful.toAsk
-      feedback.GameTerminal.make[MyComposedF, Guess, GResult, Feedback](gameTerminal)
+
+      implicit val guessResultShow: Show[GuessResultWithFeedback[GResult, Feedback]] = Show.show { guessResultWithFeedback =>
+        if (guessResultWithFeedback.guessResult.gameIsFinished)
+          guessResultWithFeedback.guessResult.show
+        else
+          guessResultWithFeedback.feedback.show
+      }
+
+      core.GameTerminal.make[MyComposedF, Guess, GuessResultWithFeedback[GResult, Feedback]](_.toInt)
     }
   }
 
   implicit val environmentAsk: Ask[MyComposedF, Environment] = Ask.const[MyComposedF, Environment](liveEnv)
 
-  type Environment = Services[MyComposedF, Guess]
+  implicit val gameStatus: GameStatus[GuessResultWithFeedback[GResult, Feedback]] = new GameStatus[GuessResultWithFeedback[GResult, Feedback]] {
+    override def gameIsFinished(guessResult: GuessResultWithFeedback[GResult, Feedback]): Boolean =
+      guessResult.guessResult.gameIsFinished
+  }
+
+  type Environment = Services[MyComposedF, Guess, GuessResultWithFeedback[GResult, Feedback]]
 
   // type Environment = GameService[GameServiceOp, GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
 

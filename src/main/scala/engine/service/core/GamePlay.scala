@@ -4,15 +4,15 @@ import cats._
 import cats.implicits._
 import cats.mtl._
 import engine.core.domain.{GameResult, GuessResult}
-import engine.core.helper.HasAnswer
 
 // TODO данному сервису, через имплиститы, можено присоединить gameLoop
 // И добавить функцию play. Получится условно:
 // val game = createGame(gameSettings)
 // val gameResult = game.play() (play запускает этот самый gameLoop)
-trait GamePlay[F[_], A] {
-  type Guess = A
-  def guess(guessVal: Guess): F[GuessResult[Guess]]
+trait GamePlay[F[_], A, B] {
+  // type Guess = A
+  // type GuessResult = B
+  def guess(guessVal: A): F[B]
 }
 
 // Реализация GamePlay здесь будет СЕРВЕРНАЯ. Но указания на этого никакого не будет. Это будет
@@ -35,7 +35,7 @@ object GamePlay {
 
   // TODO Тут (в Stateful) доступны всякие inspect и прочее. Подумай чтобы использовать
   // TODO. Rename: StepResult ???
-  def make[F[_]: FlatMap: Stateful[*[_], GamePlayState[Guess]], Guess: Eq](answer: Guess): GamePlay[F, Guess] = new GamePlay[F, Guess] {
+  def make[F[_]: FlatMap: Stateful[*[_], GamePlayState[Guess]], Guess: Eq](answer: Guess): GamePlay[F, Guess, GuessResult[Guess]] = new GamePlay[F, Guess, GuessResult[Guess]] {
     def guess(guessVal: Guess): F[GuessResult[Guess]] = {
       def evalGuessResult(gamePlayState: GamePlayState[Guess]): GuessResult[Guess] =
         if (answer === guessVal)
