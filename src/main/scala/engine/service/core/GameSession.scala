@@ -1,15 +1,6 @@
 package engine.service.core
 
-import cats._
-import cats.effect._
-import cats.implicits._
-import cats.mtl._
-import engine.core.syntax.StatefulOps
 import engine.core.domain.GameId
-import engine.core.helper.HasAnswer
-import engine.service.core.GamePlay.GamePlayState
-
-import java.util.UUID
 
 // TODO По сути это factory в виде trait для GamePlay?
 // TODO Или всё такие тот момент что тут есть GameSessions (GameSessionState) делает это чем-то другим?

@@ -6,7 +6,7 @@ import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay
 
 object GamePlay {
-  def make[F[_]: Monad, Guess, GuessResult, GFeedback](gamePlay: GamePlay[F, Guess, GuessResult], feedbackProvider: GuessFeedbackGenerator[F, Guess] { type Feedback = GFeedback }): GamePlay[F, Guess, GuessResultWithFeedback[GuessResult, GFeedback]] = new GamePlay[F, Guess, GuessResultWithFeedback[GuessResult, GFeedback]] {
+  def make[F[_]: Monad, Guess, GuessResult, GFeedback](gamePlay: GamePlay[F, Guess, GuessResult], feedbackProvider: GuessFeedbackGenerator[F, Guess, GFeedback]): GamePlay[F, Guess, GuessResultWithFeedback[GuessResult, GFeedback]] = new GamePlay[F, Guess, GuessResultWithFeedback[GuessResult, GFeedback]] {
     override def makeGuess(guess: Guess): F[GuessResultWithFeedback[GuessResult, GFeedback]] =
       gamePlay.makeGuess(guess)
         .flatMap { guessResult =>

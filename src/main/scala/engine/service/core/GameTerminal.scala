@@ -4,10 +4,7 @@ import cats._
 import cats.effect.std._
 import cats.implicits._
 
-trait GameTerminal[F[_], A, B] {
-  type Guess = A
-  type GuessResult = B
-
+trait GameTerminal[F[_], Guess, GuessResult] {
   def getNextGuess: F[Guess]
   def showGuessResult(guessResult: GuessResult): F[Unit]
 }

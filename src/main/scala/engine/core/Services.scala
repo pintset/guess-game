@@ -10,6 +10,8 @@ trait Services[F[_], A, B] {
   type GuessResult = B
   type Settings
 
+
+
   def gameSettings: GameSettings[F, Settings]
   // def gameSession: GameSession[F, Settings, Guess]
   def gameService: GameService[F, Settings, GameContext[Guess], Guess, GuessResult]

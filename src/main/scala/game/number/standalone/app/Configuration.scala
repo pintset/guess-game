@@ -1,49 +1,29 @@
 package game.number.standalone.app
 
-import cats.Show
+import cats.{Monad, Show}
 import cats.effect._
-import cats.data.{ReaderT, StateT}
+import cats.data.{IndexedStateT, ReaderT, StateT}
 import cats.implicits.toShow
 import cats.mtl.{Ask, Stateful, Tell}
 import engine.core.syntax.StatefulOps
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
-import engine.core.Services
+import engine.core.{GuessGameApp, Services, domain}
 import engine.core.domain.{GameId, GuessResult}
 import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core
+import engine.service.{core, feedback}
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GameSecretGenerator, GameService, GameSession, GameSettings, GameStatus}
 import engine.service.core.GameSession.GameSessionState
-import engine.service.feedback
 import engine.service.feedback.{GamePlayBuilder, GuessAnalyzer, GuessFeedbackGenerator}
 import game.number.standalone.app
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
-
-//object Configuration {
-//  type Environment = GameService[GameServiceOp, GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
-//
-//  // type MyComposedF[A] = StateT[IO, AppState, A]
-//
-//  type MyComposedF[A] = StateT[IO, GamesState, A]
-//
-//  type AppOp[A] = ReaderT[MyComposedF, Environment, A]
-//
-//  val liveEnv = new LiveGameService with LiveGameSettingsProvider with LiveGameShowInstances with LiveGameSettingsInstances
-//
-//  def readEnv: AppOp[Environment] = ReaderT.ask
-//}
-
-// Env Reader => GamesState StateT
-
-// -------------------------------
 
 object Configuration {
   type Guess = Int
   type Settings = GuessNumberGameSettings
   type GResult = GuessResult[Guess]
   type Feedback = GuessNumberGameFeedback
-  // type GResultWithFeedback = GuessResultWithFeedback[GResult, Feedback]
 
   // Migrate answer to some internal ReaderT
   case class AppState(gameSettings: Settings, gameSessions: GameSessionState[GamePlayState[Guess]])
@@ -62,12 +42,19 @@ object Configuration {
   // зависят от одно и того же F. Т.е. я все сервисы автоматически должен сейчас залифтить до
   // AppOp
 
-  val liveEnv: Environment = new Services[MyComposedF, Guess, GuessResultWithFeedback[GResult, Feedback]] {
+
+  val numberGuessGameApp = new engine.core.GuessGameApp[MyComposedF] {
+    override implicit def F: Monad[MyComposedF] = IndexedStateT.catsDataMonadForIndexedStateT[IO, AppState]
+
     override type Settings = GuessNumberGameSettings
+    override type Context = GameContext[Guess]
+    override type Guess = Int
+    override type GuessResult = GuessResultWithFeedback[domain.GuessResult[Guess], Feedback]
 
-    override val gameSettings: GameSettings[MyComposedF, Settings] = NumberGameSettings.make
+    override def gameSettings: GameSettings[MyComposedF, Settings] =
+      NumberGameSettings.make
 
-    override val gameService = {
+    override def gameService: GameService[MyComposedF, Settings, Context, Guess, GuessResult] = {
       val gameContextBuilder = {
         val secretGenerator: GameSecretGenerator[MyComposedF, Guess, Settings] = NumberGameSecretGenerator.make
         GameContextBuilder.make[MyComposedF, Settings, Guess](secretGenerator)
@@ -90,31 +77,17 @@ object Configuration {
         GamePlayBuilder.make(coreGamePlayBuilder, feedbackProviderBuilder)
       }
 
-      new GameService[MyComposedF, Settings, GameContext[Guess], Guess, GuessResultWithFeedback[GResult, Feedback]](gameContextBuilder, gamePlayBuilder)
+      new GameService[MyComposedF, Settings, GameContext[Guess], Guess, GuessResult](gameContextBuilder, gamePlayBuilder)
     }
 
-    override val terminal: core.GameTerminal[MyComposedF, Guess, GuessResultWithFeedback[GResult, Feedback]] = {
+    override def terminal: core.GameTerminal[MyComposedF, Guess, GuessResult] = {
       import GameShowInstances._
-      core.GameTerminal.make[MyComposedF, Guess, GuessResultWithFeedback[GResult, Feedback]](_.toInt)
+      core.GameTerminal.make[MyComposedF, Guess, GuessResult](_.toInt)
+    }
+
+    override implicit val gameStatus: GameStatus[GuessResult] = new GameStatus[GuessResultWithFeedback[GResult, Feedback]] {
+      override def gameIsFinished(guessResult: GuessResultWithFeedback[GResult, Feedback]): Boolean =
+        guessResult.guessResult.gameIsFinished
     }
   }
-
-  implicit val environmentAsk: Ask[MyComposedF, Environment] = Ask.const[MyComposedF, Environment](liveEnv)
-
-  implicit val gameStatus: GameStatus[GuessResultWithFeedback[GResult, Feedback]] = new GameStatus[GuessResultWithFeedback[GResult, Feedback]] {
-    override def gameIsFinished(guessResult: GuessResultWithFeedback[GResult, Feedback]): Boolean =
-      guessResult.guessResult.gameIsFinished
-  }
-
-  type Environment = Services[MyComposedF, Guess, GuessResultWithFeedback[GResult, Feedback]]
-
-  // type Environment = GameService[GameServiceOp, GameSettings] with GameSettingsProvider[IO, GameSettings] with GameShowInstances with GameSettingsInstances
-
-  // type MyComposedF[A] = StateT[IO, AppState, A]
-
-  type AppOp[A] = ReaderT[MyComposedF, Environment, A]
-
-  // val liveEnv = new LiveGameService with LiveGameSettingsProvider with LiveGameShowInstances with LiveGameSettingsInstances
-
-  def readEnv: AppOp[Environment] = ReaderT.ask
 }
