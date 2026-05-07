@@ -90,20 +90,11 @@ object Configuration {
         GamePlayBuilder.make(coreGamePlayBuilder, feedbackProviderBuilder)
       }
 
-
       new GameService[MyComposedF, Settings, GameContext[Guess], Guess, GuessResultWithFeedback[GResult, Feedback]](gameContextBuilder, gamePlayBuilder)
     }
 
     override val terminal: core.GameTerminal[MyComposedF, Guess, GuessResultWithFeedback[GResult, Feedback]] = {
       import GameShowInstances._
-
-      implicit val guessResultShow: Show[GuessResultWithFeedback[GResult, Feedback]] = Show.show { guessResultWithFeedback =>
-        if (guessResultWithFeedback.guessResult.gameIsFinished)
-          guessResultWithFeedback.guessResult.show
-        else
-          guessResultWithFeedback.feedback.show
-      }
-
       core.GameTerminal.make[MyComposedF, Guess, GuessResultWithFeedback[GResult, Feedback]](_.toInt)
     }
   }

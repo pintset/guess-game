@@ -103,7 +103,3 @@ object GameSession {
 //        GamePlay.make[F, Guess](answer)
 //      }
 }
-
-// Когда то был GameService, который заменен на GameSession и вот такая реализация для createGame
-//     gameSession.create(gameSettings)
-//       .map(gamePlayServiceFactory)
