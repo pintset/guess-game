@@ -6,7 +6,7 @@ import cats.mtl._
 import cats.effect._
 import engine.core.domain.GameId
 import engine.service.core.GamePlay.GamePlayState
-import engine.Syntax.StatefulOps
+import engine.core.syntax.StatefulOps
 import engine.core.domain
 import engine.service.core.GameSession.GameSessionState
 

@@ -1,10 +1,11 @@
-package engine
+package engine.core
 
 import cats._
 import cats.implicits._
 import cats.mtl.{Ask, Stateful, Tell}
+import engine.service.core.GameStatus
 
-object Syntax {
+object syntax {
 //  // TODO Denis Define FunctionK
 
   implicit class AskOps[F[_]: Applicative, A](askA: Ask[F, A]) {
@@ -30,5 +31,10 @@ object Syntax {
       override def functor: Functor[F] = implicitly
       override def tell(l: A): F[Unit] = statefulA.set(l)
     }
+  }
+
+  implicit class GuessResultOps[GuessResult](private val guessResult: GuessResult) extends AnyVal {
+    def gameIsFinished(implicit gameStatus: GameStatus[GuessResult]): Boolean =
+      gameStatus.gameIsFinished(guessResult)
   }
 }

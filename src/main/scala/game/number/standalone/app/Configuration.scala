@@ -5,7 +5,7 @@ import cats.effect._
 import cats.data.{ReaderT, StateT}
 import cats.implicits.toShow
 import cats.mtl.{Ask, Stateful, Tell}
-import engine.Syntax.StatefulOps
+import engine.core.syntax.StatefulOps
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import engine.core.Services
 import engine.core.domain.{GameId, GuessResult}

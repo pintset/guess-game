@@ -4,7 +4,7 @@ import cats._
 import cats.effect._
 import cats.implicits._
 import cats.mtl._
-import engine.Syntax.StatefulOps
+import engine.core.syntax.StatefulOps
 import engine.core.domain.GameId
 import engine.core.helper.HasAnswer
 import engine.service.core.GamePlay.GamePlayState
