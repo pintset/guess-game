@@ -9,12 +9,11 @@ trait GuessGameApp[F[_]] {
   implicit def F: Monad[F]
 
   type Settings
-  type Context
   type Guess
   type GuessResult
 
   def gameSettings: GameSettings[F, Settings]
-  def gameService: GameService[F, Settings, Context, Guess, GuessResult]
+  def gameService: GameService[F, Settings, Guess, GuessResult]
   def terminal: GameTerminal[F, Guess, GuessResult]
 
   implicit val gameStatus: GameStatus[GuessResult]
@@ -27,8 +26,4 @@ trait GuessGameApp[F[_]] {
 
   def run: F[GuessResult] =
     gameSettings.getSettings >>= gameService.createGame >>= play
-}
-
-object GuessGameApp {
-
 }

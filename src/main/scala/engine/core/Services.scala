@@ -14,6 +14,6 @@ trait Services[F[_], A, B] {
 
   def gameSettings: GameSettings[F, Settings]
   // def gameSession: GameSession[F, Settings, Guess]
-  def gameService: GameService[F, Settings, GameContext[Guess], Guess, GuessResult]
+  def gameService: GameService[F, Settings, Guess, GuessResult]
   def terminal: GameTerminal[F, Guess, GuessResult]
 }

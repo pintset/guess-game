@@ -47,14 +47,13 @@ object Configuration {
     override implicit def F: Monad[MyComposedF] = IndexedStateT.catsDataMonadForIndexedStateT[IO, AppState]
 
     override type Settings = GuessNumberGameSettings
-    override type Context = GameContext[Guess]
     override type Guess = Int
     override type GuessResult = GuessResultWithFeedback[domain.GuessResult[Guess], Feedback]
 
     override def gameSettings: GameSettings[MyComposedF, Settings] =
       NumberGameSettings.make
 
-    override def gameService: GameService[MyComposedF, Settings, Context, Guess, GuessResult] = {
+    override def gameService: GameService[MyComposedF, Settings, Guess, GuessResult] = {
       val gameContextBuilder = {
         val secretGenerator: GameSecretGenerator[MyComposedF, Guess, Settings] = NumberGameSecretGenerator.make
         GameContextBuilder.make[MyComposedF, Settings, Guess](secretGenerator)
@@ -77,7 +76,7 @@ object Configuration {
         GamePlayBuilder.make(coreGamePlayBuilder, feedbackProviderBuilder)
       }
 
-      new GameService[MyComposedF, Settings, GameContext[Guess], Guess, GuessResult](gameContextBuilder, gamePlayBuilder)
+      GameService.make(gameContextBuilder, gamePlayBuilder)
     }
 
     override def terminal: core.GameTerminal[MyComposedF, Guess, GuessResult] = {

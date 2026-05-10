@@ -12,7 +12,7 @@ object domain {
 
   object GameResult {
     case object Won extends GameResult[Nothing]
-    case class Lost[A](answer: A) extends GameResult[A]
+    case class Lost[Guess](answer: Guess) extends GameResult[Guess]
 
     implicit def gameResultShow[A]: Show[GameResult[A]] = Show.show {
       case GameResult.Won => "You won!"
@@ -33,7 +33,7 @@ object domain {
   object GuessResult {
     // Количество жизней ещё не окончилось
     case object AttemptsAvailable extends GuessResult[Nothing]
-    case class GameFinished[A](gameResult: GameResult[A]) extends GuessResult[A]
+    case class GameFinished[Guess](gameResult: GameResult[Guess]) extends GuessResult[Guess]
 
     // TODO Попробуй перейти на фиксированный GuessResult из данного файла
     // TODO Это может позволить убрать тебе имплисит внизу.
