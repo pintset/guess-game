@@ -3,6 +3,7 @@ package game.number.standalone.app
 import cats.{Eq, Monad, Show}
 import cats.effect._
 import cats.data.{IndexedStateT, ReaderT, StateT}
+import cats.effect.std.Console
 import cats.implicits.toShow
 import cats.mtl.{Ask, Stateful, Tell}
 import engine.core.syntax.StatefulOps
@@ -15,6 +16,8 @@ import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GamePlayBuilder, GameSecretGenerator, GameService, GameSession, GameSettings, GameStatus}
 import engine.service.core.GameSession.GameSessionState
 import engine.service.feedback.{GamePlayBuilder, GuessAnalyzer, GuessFeedbackGenerator}
+import game.number
+import game.number.standalone
 import game.number.standalone.app
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
@@ -111,7 +114,18 @@ object Configuration {
     }
   }
 
-  val numberGuessGameApp = new DefaultGuessGameApp[GuessNumberGameSettings, Int](_.toInt, NumberGameSettings.make, NumberGameSecretGenerator.make)
+  // val numberGuessGameApp = new DefaultGuessGameApp[GuessNumberGameSettings, Int](_.toInt, NumberGameSettings.make, NumberGameSecretGenerator.make)
+  val numberGuessGameApp: app.GuessGameApp[MyComposedF, Guess] = new app.GuessGameApp[MyComposedF, Int] {
+    override type Settings = game.number.standalone.model.domain.GuessNumberGameSettings
+
+    override def parser: String => Guess = _.toInt
+
+    override def secretGenerator: GameSecretGenerator[MyComposedF, Guess, Settings] =
+      NumberGameSecretGenerator.make
+
+    override def gameSettings: GameSettings[MyComposedF, Settings] =
+      NumberGameSettings.make
+  }
 
   class DefaultGuessGameAppWithFeedback[GS, GT, Feedback](
       val defaultGuessGameApp: DefaultGuessGameApp[GS, GT],
@@ -146,8 +160,8 @@ object Configuration {
     }
   }
 
-  import GameShowInstances._
-  val numberGuessGameWithFeedbackApp = new DefaultGuessGameAppWithFeedback(numberGuessGameApp, NumberGameGuessAnalyzer.make)
+  // import GameShowInstances._
+  // val numberGuessGameWithFeedbackApp = new DefaultGuessGameAppWithFeedback(numberGuessGameApp, NumberGameGuessAnalyzer.make)
 
 //  object NumberGuessGameAppWithFeedback extends engine.core.GuessGameApp[MyComposedF] {
 //    override implicit def F: Monad[MyComposedF] = IndexedStateT.catsDataMonadForIndexedStateT[IO, AppState]
