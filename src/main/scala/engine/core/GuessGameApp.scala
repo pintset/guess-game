@@ -2,7 +2,7 @@ package engine.core
 
 import cats._
 import cats.implicits._
-import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus, GameTerminal}
+import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal, GuessParser}
 import engine.core.syntax._
 
 trait GuessGameApp[F[_]] {
@@ -27,3 +27,18 @@ trait GuessGameApp[F[_]] {
   def run: F[GuessResult] =
     gameSettings.getSettings >>= gameService.createGame >>= play
 }
+
+trait HasContext[F[_]] { self: GuessGameApp[F] =>
+  type Context
+
+  def gameContextBuilder: GameContextBuilder[F, Settings, Context]
+  def gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult]
+
+  override val gameService: GameService[F, Settings, Guess, GuessResult] = new GameService[F, Settings, Guess, GuessResult] {
+    override def createGame(gameSettings: Settings): F[GamePlay[F, Guess, GuessResult]] = {
+      gameContextBuilder.buildContext(gameSettings) >>= gamePlayBuilder.buildGamePlay
+    }
+  }
+}
+
+trait GuessGameWithContextApp[F[_]] extends GuessGameApp[F] with HasContext[F]

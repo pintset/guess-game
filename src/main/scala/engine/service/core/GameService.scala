@@ -12,11 +12,11 @@ import engine.service.core.GameSession.GameSessionState
 
 import java.util.UUID
 
-trait GameContextBuilder[F[_], A, B] {
+trait GameContextBuilder[F[_], Settings, Context] {
   // type Settings = A
   // type Context = B
 
-  def buildContext(gameSettings: A): F[B]
+  def buildContext(gameSettings: Settings): F[Context]
 }
 
 case class GameContext[A](gameId: GameId, answer: A)

@@ -41,10 +41,10 @@ import game.number.standalone.app.Configuration.AppState
 //  }
 //}
 
-abstract class GuessGameAppWithFeedback[F[_]: Sync: Console: Stateful[*[_], AppState[GT]], GT: Eq, Feedback] extends GuessGameApp[F, GT] {
-  override type GuessResult = GuessGameApp[F, GT]#GuessResult
-
-  implicit def guessAnalyzer: GuessAnalyzer[Guess, Feedback]
-  //implicit val S: Show[GuessResultWithFeedback[domain.GuessResult[GT], Feedback]
-
-}
+//abstract class GuessGameAppWithFeedback[F[_]: Sync: Console: Stateful[*[_], AppState[GT]], GT: Eq, Feedback] extends GuessGameApp[F, GT] {
+//  override type GuessResult = GuessGameApp[F, GT]#GuessResult
+//
+//  implicit def guessAnalyzer: GuessAnalyzer[Guess, Feedback]
+//  //implicit val S: Show[GuessResultWithFeedback[domain.GuessResult[GT], Feedback]
+//
+//}

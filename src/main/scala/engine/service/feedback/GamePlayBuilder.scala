@@ -6,6 +6,7 @@ import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.{GameContext, GamePlay, GamePlayBuilder}
 import engine.service.feedback
 
+// TODO Привязка к GameContext из-за ответа (Answer). Причём к конкретному типу
 object GamePlayBuilder {
   def make[F[_]: Monad, Guess, GuessResult, GFeedback](
       gamePlayBuilder: GamePlayBuilder[F, GameContext[Guess], Guess, GuessResult],

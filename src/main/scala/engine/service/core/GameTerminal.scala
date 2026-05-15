@@ -10,10 +10,10 @@ trait GameTerminal[F[_], Guess, GuessResult] {
 }
 
 object GameTerminal {
-  def make[F[_]: FlatMap: Console, Guess, GuessResult](parse: String => Guess)(implicit guessResultShow: Show[GuessResult]): GameTerminal[F, Guess, GuessResult] = new GameTerminal[F, Guess, GuessResult] {
+  def make[F[_]: FlatMap: Console, Guess, GuessResult](implicit guessParser: GuessParser[Guess], guessResultShow: Show[GuessResult]): GameTerminal[F, Guess, GuessResult] = new GameTerminal[F, Guess, GuessResult] {
     override def getNextGuess: F[Guess] =
       Console[F].print("Enter your next guess: ") >>
-        Console[F].readLine.map(parse)
+        Console[F].readLine.map(guessParser.parse)
 
     override def showGuessResult(guessResult: GuessResult): F[Unit] =
       Console[F].println(guessResult.show)
