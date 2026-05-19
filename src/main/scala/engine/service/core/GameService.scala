@@ -20,12 +20,18 @@ trait GameContextBuilder[F[_], Settings, Context] {
 }
 
 case class GameContext[A](gameId: GameId, answer: A)
+case class NewGameContext[A](answer: A)
 
 // Конкретная серверная реализация
 object GameContextBuilder {
   def make[F[_]: Sync, Settings, Guess](secretGenerator: GameSecretGenerator[F, Guess, Settings]): GameContextBuilder[F, Settings, GameContext[Guess]] = new GameContextBuilder[F, Settings, GameContext[Guess]] {
     override def buildContext(gameSettings: Settings): F[GameContext[Guess]] =
       (Sync[F].delay(GameId(UUID.randomUUID())), secretGenerator.generateSecret(gameSettings)).mapN(GameContext)
+  }
+
+  def newMake[F[_]: Sync, Settings, Guess](secretGenerator: GameSecretGenerator[F, Guess, Settings]): GameContextBuilder[F, Settings, NewGameContext[Guess]] = new GameContextBuilder[F, Settings, NewGameContext[Guess]] {
+    override def buildContext(gameSettings: Settings): F[NewGameContext[Guess]] =
+      secretGenerator.generateSecret(gameSettings).map(NewGameContext)
   }
 }
 
@@ -52,7 +58,6 @@ object GamePlayBuilder {
         // Не ясно нужен ли тут стейт вообще или нужна просто обычная мапка тогда
         // На сервере нужен стейт или мапка, а на клиенте ничего не нужно.
         // А значит пихать это в сессию?
-
         gameSessionState.updateGame(gameContext.gameId, GamePlayState.initial)
       }.as {
         implicit val gamePlayState: Stateful[F, GamePlayState[Guess]] =
@@ -64,6 +69,13 @@ object GamePlayBuilder {
         // Для этого убери на выдаче. Возвращаемое значение должно быть просто GamePlay[F, Guess]
         GamePlay.make[F, Guess](gameContext.answer)
       }
+  }
+
+  // TODO GameContext сразу передаётся в GamePlay. GamePlayBuilder как бы не нужен получается.
+  def newMake[F[_]: Monad: Stateful[*[_], GamePlayState[Guess]], Guess: Eq]: GamePlayBuilder[F, NewGameContext[Guess], Guess, domain.GuessResult[Guess]] = new GamePlayBuilder[F, NewGameContext[Guess], Guess, domain.GuessResult[Guess]] {
+    override def buildGamePlay(gameContext: NewGameContext[Guess]): F[GamePlay[F, Guess, domain.GuessResult[Guess]]] = {
+      GamePlay.make[F, Guess](gameContext.answer).pure[F]
+    }
   }
 }
 

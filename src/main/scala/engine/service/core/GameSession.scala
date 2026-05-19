@@ -93,4 +93,5 @@ object GameSession {
 //        // Именно так ты его и спрячешь, инкапсулируешь
 //        GamePlay.make[F, Guess](answer)
 //      }
+
 }
