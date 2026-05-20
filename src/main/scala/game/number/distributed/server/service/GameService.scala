@@ -67,34 +67,33 @@ object GameSettings {
 object GameApp {
   type MyGuessGameWithContextApp[F[_]] = GuessGameWithContextApp[F] {type Settings = GuessNumberGameSettings; type Guess = Int; type GuessResult = domain.GuessResult[Int]; type Context = NewGameContext[Int]}
 
-  def make[F[_]: Sync: Stateful[*[_], GamePlayState[Int]]](settings: GuessNumberGameSettings, guessQueue: Queue[F, Int], guessResultQueue: Queue[F, domain.GuessResult[Int]]): MyGuessGameWithContextApp[F] = {
-      new GuessGameWithContextApp[F] {
-        override implicit def F: Monad[F] = implicitly
+  class HttpServerGuessGameApp[F[_]: Sync: Stateful[*[_], GamePlayState[Int]]](settings: GuessNumberGameSettings, guessQueue: Queue[F, Int], guessResultQueue: Queue[F, domain.GuessResult[Int]]) extends GuessGameWithContextApp[F] {
+    override implicit def F: Monad[F] = implicitly
 
-        override type Settings = GuessNumberGameSettings
-        override type Guess = Int
-        override type GuessResult = domain.GuessResult[Guess]
-        override type Context = NewGameContext[Guess]
+    override type Settings = GuessNumberGameSettings
+    override type Guess = Int
+    override type GuessResult = domain.GuessResult[Guess]
+    override type Context = NewGameContext[Guess]
 
-        override def gameSettings: GameSettings[F, Settings] =
-          GameSettings.make(settings)
+    override def gameSettings: GameSettings[F, Settings] =
+      GameSettings.make(settings)
 
-        override def gameContextBuilder: GameContextBuilder[F, Settings, Context] = {
-          val secretGenerator = NumberGameSecretGenerator.make
-          GameContextBuilder.newMake(secretGenerator)
-        }
-
-        override def gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult] =
-          engine.service.core.GamePlayBuilder.newMake[F, Guess]
-
-        override def terminal: core.GameTerminal[F, Guess, GuessResult] =
-          GameTerminal.make(guessQueue, guessResultQueue)
-
-        override implicit val gameStatus: core.GameStatus[GuessResult] = new core.GameStatus[GuessResult] {
-          override def gameIsFinished(guessResult: GuessResult): Boolean =
-            guessResult.gameIsFinished
-        }
-      }
+    override def gameContextBuilder: GameContextBuilder[F, Settings, Context] = {
+      val secretGenerator = NumberGameSecretGenerator.make
+      GameContextBuilder.newMake(secretGenerator)
     }
-  // }
+
+    override def gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult] =
+      engine.service.core.GamePlayBuilder.newMake[F, Guess]
+
+    override def terminal: core.GameTerminal[F, Guess, GuessResult] =
+      GameTerminal.make(guessQueue, guessResultQueue)
+
+    override implicit val gameStatus: core.GameStatus[GuessResult] = new core.GameStatus[GuessResult] {
+      override def gameIsFinished(guessResult: GuessResult): Boolean =
+        guessResult.gameIsFinished
+    }
+  }
+
+
 }

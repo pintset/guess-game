@@ -20,7 +20,7 @@ import io.circe.generic.auto._
 import cats.effect.kernel.Concurrent
 import engine.core.domain.GameId
 import engine.service.core.GamePlay
-import game.number.distributed.server.service.GameApp.MyGuessGameWithContextApp
+import game.number.distributed.server.service.GameApp.{HttpServerGuessGameApp, MyGuessGameWithContextApp}
 import game.number.distributed.server.service._
 
 import java.util.UUID
@@ -30,7 +30,7 @@ case class GameAppQueues[F[_], Guess, GuessResult](guessQueue: Queue[F, Guess], 
 object Http {
   type InternalState[F[_], Guess, A] = StateT[F, GamePlayState[Guess], A]
 
-  def appMaker[F[_]: Sync](settings: GuessNumberGameSettings, guessQueue: Queue[F, Int], guessResultQueue: Queue[F, domain.GuessResult[Int]]): StateT[F, GamePlayState[Int], MyGuessGameWithContextApp[StateT[F, GamePlayState[Int], *]]] = {
+  def appMaker[F[_]: Sync](settings: GuessNumberGameSettings, guessQueue: Queue[F, Int], guessResultQueue: Queue[F, domain.GuessResult[Int]]): StateT[F, GamePlayState[Int], HttpServerGuessGameApp[StateT[F, GamePlayState[Int], *]]] = {
     val functionK = new FunctionK[F, StateT[F, GamePlayState[Int], *]] {
       def apply[A](fa: F[A]): StateT[F, GamePlayState[Int], A] =
         StateT.liftF(fa)
@@ -39,7 +39,7 @@ object Http {
     val guessQueueS: Queue[StateT[F, GamePlayState[Int], *], Int] = guessQueue.mapK(functionK)
     val guessResultQueueS: Queue[StateT[F, GamePlayState[Int], *], domain.GuessResult[Int]] = guessResultQueue.mapK(functionK)
 
-    StateT.pure[F, GamePlayState[Int], MyGuessGameWithContextApp[StateT[F, GamePlayState[Int], *]]](GameApp.make[StateT[F, GamePlayState[Int], *]](settings, guessQueueS, guessResultQueueS))
+    StateT.pure[F, GamePlayState[Int], HttpServerGuessGameApp[StateT[F, GamePlayState[Int], *]]](new HttpServerGuessGameApp(settings, guessQueueS, guessResultQueueS))
   }
 
   final case class GuessRequest[A](gameId: GameId, guess: A)
