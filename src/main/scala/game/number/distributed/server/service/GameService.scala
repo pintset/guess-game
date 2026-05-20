@@ -4,13 +4,15 @@ import cats._
 import cats.implicits._
 import cats.effect._
 import cats.effect.implicits._
+import cats.effect.std.Queue
 import cats.mtl.Stateful
 import engine.core.{GuessGameApp, GuessGameWithContextApp, domain}
 import engine.core.domain.GameId
 import engine.service.core
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GameContext, GameContextBuilder, GamePlayBuilder, GameSettings}
+import engine.service.core.{GameContext, GameContextBuilder, GamePlayBuilder, GameSettings, GameTerminal, NewGameContext}
 import engine.service.core.GameSession.GameSessionState
+import game.number.standalone.model.domain.GuessNumberGameSettings
 import game.number.standalone.service.NumberGameSecretGenerator
 
 object StatefulRef {
@@ -38,38 +40,61 @@ object GamePlayBuilder {
   }
 }
 
-//object GameApp {
-//  def make[F[_]: Sync] = {
-//    StatefulRef.of[F, GameSessionState[GamePlayState[Int]]](GameSessionState.empty).map { implicit stateful =>
-//      new GuessGameWithContextApp[F] {
-//
-//        override implicit def F: Monad[F] = implicitly
-//
-//        override type Settings = this.type
-//        override type Guess = Int
-//        override type GuessResult = domain.GuessResult[Guess]
-//        override type Context = GameContext[Guess]
-//
-//        override def gameSettings: GameSettings[F, this.type] = ???
-//
-//        override def gameContextBuilder: GameContextBuilder[F, Settings, Context] = {
-//          val secretGenerator = NumberGameSecretGenerator.make
-//
-//        }
-//
-//
-//        override def gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult] =
-//          engine.service.core.GamePlayBuilder.make[F, Guess]
-//
-//        override def terminal: core.GameTerminal[F, this.type, this.type] = ???
-//
-//        override implicit val gameStatus: core.GameStatus[this.type] = ???
-//
-//
-//
-//
-//
-//      }
-//    }
-//  }
-//}
+object GameTerminal {
+  def make[F[_], Guess, GuessResult](guessQueue: Queue[F, Guess], guessResultQueue: Queue[F, GuessResult]): GameTerminal[F, Guess, GuessResult] = new GameTerminal[F, Guess, GuessResult] {
+    override def getNextGuess: F[Guess] =
+      guessQueue.take
+
+    // TODO Тут ещё можно через эффект (через State) замутить
+    // Тут у меня сервер шлёт респонз по сути. Попробовать это прооптимизировать без очереди
+    override def showGuessResult(guessResult: GuessResult): F[Unit] =
+      guessResultQueue.offer(guessResult)
+  }
+}
+
+object GameSettings {
+  def make[F[_]: Applicative](settings: GuessNumberGameSettings): GameSettings[F, GuessNumberGameSettings] = new GameSettings[F, GuessNumberGameSettings] {
+    override def getSettings: F[GuessNumberGameSettings] = settings.pure[F]
+  }
+}
+
+// TODO По хорошему нужно сделать так, чтобы когда игра завершалась, её инстанс удалялся
+// Либо нужен вообще один инстанс, и удаляться должны стейты. Стейт — это пара очередей + стейт последнего хода
+// Стейт пока сам хранить не будем, только очереди
+
+// StatefulRef.of[F, GamePlayState[Int]](GamePlayState.initial[Int]).map { implicit stateful =>
+
+object GameApp {
+  type MyGuessGameWithContextApp[F[_]] = GuessGameWithContextApp[F] {type Settings = GuessNumberGameSettings; type Guess = Int; type GuessResult = domain.GuessResult[Int]; type Context = NewGameContext[Int]}
+
+  def make[F[_]: Sync: Stateful[*[_], GamePlayState[Int]]](settings: GuessNumberGameSettings, guessQueue: Queue[F, Int], guessResultQueue: Queue[F, domain.GuessResult[Int]]): MyGuessGameWithContextApp[F] = {
+      new GuessGameWithContextApp[F] {
+        override implicit def F: Monad[F] = implicitly
+
+        override type Settings = GuessNumberGameSettings
+        override type Guess = Int
+        override type GuessResult = domain.GuessResult[Guess]
+        override type Context = NewGameContext[Guess]
+
+        override def gameSettings: GameSettings[F, Settings] =
+          GameSettings.make(settings)
+
+        override def gameContextBuilder: GameContextBuilder[F, Settings, Context] = {
+          val secretGenerator = NumberGameSecretGenerator.make
+          GameContextBuilder.newMake(secretGenerator)
+        }
+
+        override def gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult] =
+          engine.service.core.GamePlayBuilder.newMake[F, Guess]
+
+        override def terminal: core.GameTerminal[F, Guess, GuessResult] =
+          GameTerminal.make(guessQueue, guessResultQueue)
+
+        override implicit val gameStatus: core.GameStatus[GuessResult] = new core.GameStatus[GuessResult] {
+          override def gameIsFinished(guessResult: GuessResult): Boolean =
+            guessResult.gameIsFinished
+        }
+      }
+    }
+  // }
+}

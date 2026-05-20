@@ -23,7 +23,7 @@ import engine.service.core.GameSettings
 // Эта штука не принадлежит ни одной из реализаций. Это конкретные сеттинги для конкретной игры.
 object NumberGameSettings {
   def make[F[_]: Sync: Console]: GameSettings[F, GuessNumberGameSettings] = new GameSettings[F, GuessNumberGameSettings] {
-    def getSettings: F[GameSettings] =
+    def getSettings: F[GuessNumberGameSettings] =
       for {
         _ <- Console[F].print("Enter min number: ")
         minNumber <- Console[F].readLine.map(_.toInt)
