@@ -25,14 +25,6 @@ import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
 
 object Configuration {
-
-  // type Feedback = GuessNumberGameFeedback
-
-  type Guess = Int
-  type Settings = GuessNumberGameSettings
-  type GResult = GuessResult[Guess]
-  type Feedback = GuessNumberGameFeedback
-
   // Migrate answer to some internal ReaderT
   case class AppState[GT](gameSessions: GameSessionState[GamePlayState[GT]])
   object AppState {
@@ -40,11 +32,6 @@ object Configuration {
     // answer тоже должен в конечном счёте принадлежать стейту
     def empty[GT] = AppState(GameSessionState[GamePlayState[GT]](Map.empty))
   }
-
-  // Пришлось добавить сеттинги в стейт
-  // Нужно будет подумать, можно ли это обойти как-то.
-  type MyF[GT, A] = StateT[IO, AppState[GT], A]
-  type MyComposedF[A] = StateT[IO, AppState[Guess], A]
 
   // F могут быть разные. Не обязательно одно и то же
   // Хотя нет — в данном случае одно и то же, потому что сервисы у меня
@@ -89,12 +76,12 @@ object Configuration {
   //    }
   //  }
 
-  trait SomeSpecificProtocol extends GameProtocolWithContext {
+  trait GenericGuessGameProtocol extends GameProtocolWithContext {
     type GuessResult = domain.GuessResult[Guess]
     type Context = GameContext[Guess]
   }
 
-  class StandaloneGuessGameApp[F[_]: Stateful[*[_], AppState[P#Guess]]: Sync: Console, P <: SomeSpecificProtocol](
+  class GenericGuessGameApp[F[_]: Stateful[*[_], AppState[P#Guess]]: Sync: Console, P <: GenericGuessGameProtocol](
       parser: String => P#Guess,
       settings: GameSettings[F, P#Settings],
       secretGenerator: GameSecretGenerator[F, P#Guess, P#Settings]
@@ -126,24 +113,30 @@ object Configuration {
     }
   }
 
-  trait DefaultGuessGameProtocol extends SomeSpecificProtocol {
+  trait NumberGameGuessProtocol extends GenericGuessGameProtocol {
     type Settings = GuessNumberGameSettings
     type Guess = Int
   }
 
-  val numberGuessGameApp: StandaloneGuessGameApp[MyF[DefaultGuessGameProtocol#Guess, *], DefaultGuessGameProtocol] =
-    new StandaloneGuessGameApp(_.toInt, NumberGameSettings.make, NumberGameSecretGenerator.make)
+  val numberGuessGameApp: GenericGuessGameApp[MyF[NumberGameGuessProtocol#Guess, *], NumberGameGuessProtocol] =
+    new GenericGuessGameApp(_.toInt, NumberGameSettings.make, NumberGameSecretGenerator.make)
 
-  trait FeedbackGameProtocol { self: GameProtocol =>
+  trait GameProtocolWithFeedback extends GameProtocolWithContext {
+    //type BaseProtocol <: GameProtocolWithContext { type Context = GameContext[BaseProtocol#Guess]}
+    type BaseProtocol <: GenericGuessGameProtocol
     type Feedback
-    type GuessResult = GuessResultWithFeedback[self.GuessResult, Feedback]
+
+    type Settings = BaseProtocol#Settings
+    type Guess = BaseProtocol#Guess
+    type GuessResult = GuessResultWithFeedback[BaseProtocol#GuessResult, Feedback]
+    type Context = BaseProtocol#Context
   }
 
-  type DefaultGuessGameWithFeedbackProtocol = SomeSpecificProtocol with FeedbackGameProtocol
+  //type DefaultGuessGameWithFeedbackProtocol = SomeSpecificProtocol with FeedbackGameProtocol
 
   // TODO .withFeedback
-  class StandaloneGuessGameWithFeedbackApp[F[_]: Sync: Console, P <: DefaultGuessGameWithFeedbackProtocol](
-      val baseApp: StandaloneGuessGameApp[F, _ <: GameProtocol { type GuessResult = domain.GuessResult[Int] }],
+  class GenericGuessGameWithFeedbackApp[F[_]: Sync: Console, P <: GameProtocolWithFeedback](
+      val baseApp: GenericGuessGameApp[F, P#BaseProtocol],
       guessAnalyzer: GuessAnalyzer[P#Guess, P#Feedback]
     )(
       implicit val S: Show[P#GuessResult]
@@ -159,7 +152,8 @@ object Configuration {
         GuessFeedbackGenerator.make[F, P#Guess, P#Feedback](answer, guessAnalyzer)
       }
 
-      engine.service.feedback.GamePlayBuilder.make(baseApp.gamePlayBuilder, feedbackProviderBuilder)
+      engine.service.feedback.GamePlayBuilder.make[F, P#Guess, P#BaseProtocol#GuessResult, P#Feedback](baseApp.gamePlayBuilder, feedbackProviderBuilder)
+
     }
 
     import baseApp.guessParser
@@ -173,6 +167,23 @@ object Configuration {
     }
   }
 
+  // type Feedback = GuessNumberGameFeedback
+  type Guess = Int
+  type Settings = GuessNumberGameSettings
+  type GResult = GuessResult[Guess]
+  type Feedback = GuessNumberGameFeedback
+
+  // Пришлось добавить сеттинги в стейт
+  // Нужно будет подумать, можно ли это обойти как-то.
+  type MyF[GT, A] = StateT[IO, AppState[GT], A]
+  type MyComposedF[A] = StateT[IO, AppState[Guess], A]
+
+  trait NumberGameGuessWithFeedbackProtocol extends GameProtocolWithFeedback {
+    type BaseProtocol = NumberGameGuessProtocol
+    type Feedback = GuessNumberGameFeedback
+  }
+
   import GameShowInstances._
-  val numberGuessGameWithFeedbackApp: GuessGameApp[MyF[Int, *]] = new StandaloneGuessGameWithFeedbackApp(numberGuessGameApp, NumberGameGuessAnalyzer.make)
+  val numberGuessGameWithFeedbackApp = new GenericGuessGameWithFeedbackApp[MyF[Int, *], NumberGameGuessWithFeedbackProtocol](numberGuessGameApp, NumberGameGuessAnalyzer.make)
+  //val numberGuessGameWithFeedbackApp = new GenericGuessGameWithFeedbackApp[MyF[NumberGameGuessWithFeedbackProtocol#Guess, *], NumberGameGuessWithFeedbackProtocol](numberGuessGameApp, NumberGameGuessAnalyzer.make)
 }
