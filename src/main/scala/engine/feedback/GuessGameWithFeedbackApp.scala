@@ -1,7 +1,7 @@
 package engine.feedback
 
 import cats.Monad
-import engine.core.{GuessGameWithContextApp, HasContext, domain}
+import engine.core.{GuessGameWithContextApp, domain}
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus}
@@ -67,21 +67,6 @@ import engine.service.feedback.GuessFeedbackGenerator
 //  }
 //}
 
-abstract class GuessGameWithFeedbackApp[F[_], G, S, Feedback](val guessGameApp: GuessGameWithContextApp[F] { type Guess = G; type Settings = S }) extends GuessGameWithContextApp[F] {
-  override implicit def F: Monad[F] = guessGameApp.F
-
-  override type Guess    = G
-  override type Settings = S
-  override type Context  = guessGameApp.Context
-  override type GuessResult = GuessResultWithFeedback[guessGameApp.GuessResult, Feedback]
-
-  override val gameSettings: GameSettings[F, Settings] = guessGameApp.gameSettings
-  override val gameContextBuilder: GameContextBuilder[F, S, Context] = guessGameApp.gameContextBuilder
-
-  override implicit val gameStatus: GameStatus[GuessResult] = (res: GuessResult) =>
-    guessGameApp.gameStatus.gameIsFinished(res.guessResult)
-}
-
 //trait GuessGameWithFeedbackApp[F[_], Feedback] extends GuessGameWithContextApp[F] {
 //  val baseApp: GuessGameWithContextApp[F]
 //
@@ -144,3 +129,20 @@ abstract class GuessGameWithFeedbackApp[F[_], G, S, Feedback](val guessGameApp: 
 ////    def original: super.GuessResult = result.original
 ////    def feedback: Feedback = result.feedback
 ////  }
+
+// ПОСЛЕДНЯЯ РЕАЛИЗАЦИЯ
+
+//abstract class GuessGameWithFeedbackApp[F[_], G, S, Feedback](val guessGameApp: GuessGameWithContextApp[F] { type Guess = G; type Settings = S }) extends GuessGameWithContextApp[F] {
+//  override implicit def F: Monad[F] = guessGameApp.F
+//
+//  override type Guess    = G
+//  override type Settings = S
+//  override type Context  = guessGameApp.Context
+//  override type GuessResult = GuessResultWithFeedback[guessGameApp.GuessResult, Feedback]
+//
+//  override val gameSettings: GameSettings[F, Settings] = guessGameApp.gameSettings
+//  override val gameContextBuilder: GameContextBuilder[F, S, Context] = guessGameApp.gameContextBuilder
+//
+//  override implicit val gameStatus: GameStatus[GuessResult] = (res: GuessResult) =>
+//    guessGameApp.gameStatus.gameIsFinished(res.guessResult)
+//}
