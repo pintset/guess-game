@@ -6,8 +6,10 @@ import engine.feedback.domain.GuessResultWithFeedback
 import game.number.standalone.app
 
 object App {
+//  def run() =
+//    Configuration.numberGuessGameWithFeedbackApp.run
   def run() =
-    Configuration.numberGuessGameWithFeedbackApp.run
+    MixConfiguration.gameWithFeedback.run
 
 //  def run(): MyF[Int, numberGuessGameApp.GuessResult] =
 //    Configuration.numberGuessGameApp.run
