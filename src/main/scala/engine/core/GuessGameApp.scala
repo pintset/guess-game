@@ -5,7 +5,8 @@ import cats.implicits._
 import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
-trait GuessGameApp[F[_]] {
+trait GuessGameApp {
+  type F[_]
   type Settings
   type Guess
   type GuessResult
@@ -28,18 +29,17 @@ trait GuessGameApp[F[_]] {
     gameSettings.getSettings >>= gameService.createGame >>= play
 }
 
-object GuessGameApp {
-  type Aux[F[_], S, G, R] = GuessGameApp[F] {
-    type Settings = S
-    type Guess = G
-    type GuessResult = R
-  }
-}
+//object GuessGameApp {
+//  type Aux[F[_], S, G, R] = GuessGameApp {
+//    type F = F
+//    type Settings = S
+//    type Guess = G
+//    type GuessResult = R
+//  }
+//}
 
-trait GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
+trait GuessGameWithContextApp extends GuessGameApp {
   type Context
-
-  implicit def F: Monad[F]
 
   def gameContextBuilder: GameContextBuilder[F, Settings, Context]
   def gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult]
@@ -51,11 +51,11 @@ trait GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
   }
 }
 
-object GuessGameWithContextApp {
-  type Aux[F[_], S, G, R, C] = GuessGameWithContextApp[F] {
-    type Settings = S
-    type Guess = G
-    type GuessResult = R
-    type Context = C
-  }
-}
+//object GuessGameWithContextApp {
+//  type Aux[F[_], S, G, R, C] = GuessGameWithContextApp[F] {
+//    type Settings = S
+//    type Guess = G
+//    type GuessResult = R
+//    type Context = C
+//  }
+//}
