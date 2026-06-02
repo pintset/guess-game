@@ -5,8 +5,7 @@ import cats.implicits._
 import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
-trait GuessGameApp {
-  type F[_]
+abstract class GuessGameApp[F[_]] {
   type Settings
   type Guess
   type GuessResult
@@ -30,16 +29,18 @@ trait GuessGameApp {
 }
 
 //object GuessGameApp {
-//  type Aux[F[_], S, G, R] = GuessGameApp {
-//    type F = F
+//  type Aux[F[_], S, G, R] = GuessGameApp[F] {
 //    type Settings = S
 //    type Guess = G
 //    type GuessResult = R
 //  }
 //}
 
-trait GuessGameWithContextApp extends GuessGameApp {
+// TODO Вот это можно сделать трейтом, и подмешивать. Оно не везде будет.
+abstract class GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
   type Context
+
+  implicit def F: Monad[F]
 
   def gameContextBuilder: GameContextBuilder[F, Settings, Context]
   def gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult]
