@@ -19,19 +19,13 @@ trait GameContextBuilder[F[_], Settings, Context] {
   def buildContext(gameSettings: Settings): F[Context]
 }
 
-case class GameContext[A](gameId: GameId, answer: A)
-case class NewGameContext[A](answer: A)
+case class GameContext[A](answer: A)
 
 // Конкретная серверная реализация
 object GameContextBuilder {
   def make[F[_]: Sync, Settings, Guess](secretGenerator: GameSecretGenerator[F, Guess, Settings]): GameContextBuilder[F, Settings, GameContext[Guess]] = new GameContextBuilder[F, Settings, GameContext[Guess]] {
     override def buildContext(gameSettings: Settings): F[GameContext[Guess]] =
-      (Sync[F].delay(GameId(UUID.randomUUID())), secretGenerator.generateSecret(gameSettings)).mapN(GameContext)
-  }
-
-  def newMake[F[_]: Sync, Settings, Guess](secretGenerator: GameSecretGenerator[F, Guess, Settings]): GameContextBuilder[F, Settings, NewGameContext[Guess]] = new GameContextBuilder[F, Settings, NewGameContext[Guess]] {
-    override def buildContext(gameSettings: Settings): F[NewGameContext[Guess]] =
-      secretGenerator.generateSecret(gameSettings).map(NewGameContext)
+      secretGenerator.generateSecret(gameSettings).map(GameContext)
   }
 }
 
@@ -42,38 +36,9 @@ trait GamePlayBuilder[F[_], Context, Guess, GuessResult] {
 // Конкретная СЕРВЕРНАЯ реализация
 // Как её сделать не серверной? Нужно убрать GamePlayState
 object GamePlayBuilder {
-  def make[F[_]: Monad: Stateful[*[_], GameSessionState[GamePlayState[Guess]]], Guess: Eq]: GamePlayBuilder[F, GameContext[Guess], Guess, domain.GuessResult[Guess]] = new GamePlayBuilder[F, GameContext[Guess], Guess, domain.GuessResult[Guess]] {
-    override def buildGamePlay(gameContext: GameContext[Guess]): F[GamePlay[F, Guess, domain.GuessResult[Guess]]] =
-      Stateful[F, GameSessionState[GamePlayState[Guess]]].modify { gameSessionState =>
-        // TODO GamePlayState тоже будет отличаться — разный в клиентской части и в серверной
-        // На стороне клиента не нужно хранить количество попыток. Пусть сервер считает
-        // А клиент будет выводить ошибки. Т.е. логика игры будет полностью вращаться на сервере
-        // А шаги будут повторяться до тех пор пока сервер позволит.
-
-        // Тут всё вроде норм. Это может подойти и под реализацию клиента
-        // Только на UI тут будет другой gamePlayState
-        // Будет ли он вообще? В ординарном клиенте (который не поддерживает несколько игр одновременно)
-        // это будет пустая мапка. Таким образом эта штука тут не нужна. Это будет gameId -> Unit
-
-        // Не ясно нужен ли тут стейт вообще или нужна просто обычная мапка тогда
-        // На сервере нужен стейт или мапка, а на клиенте ничего не нужно.
-        // А значит пихать это в сессию?
-        gameSessionState.updateGame(gameContext.gameId, GamePlayState.initial)
-      }.as {
-        implicit val gamePlayState: Stateful[F, GamePlayState[Guess]] =
-          Stateful[F, GameSessionState[GamePlayState[Guess]]].zoom(_.getGame(gameContext.gameId)) { (gamesState, gamePlayState) =>
-            gamesState.updateGame(gameContext.gameId, gamePlayState)
-          }
-
-        // TODO Может оставить обычный map? Как раньше снаружи.
-        // Для этого убери на выдаче. Возвращаемое значение должно быть просто GamePlay[F, Guess]
-        GamePlay.make[F, Guess](gameContext.answer)
-      }
-  }
-
   // TODO GameContext сразу передаётся в GamePlay. GamePlayBuilder как бы не нужен получается.
-  def newMake[F[_]: Monad: Stateful[*[_], GamePlayState[Guess]], Guess: Eq]: GamePlayBuilder[F, NewGameContext[Guess], Guess, domain.GuessResult[Guess]] = new GamePlayBuilder[F, NewGameContext[Guess], Guess, domain.GuessResult[Guess]] {
-    override def buildGamePlay(gameContext: NewGameContext[Guess]): F[GamePlay[F, Guess, domain.GuessResult[Guess]]] = {
+  def make[F[_]: Monad: Stateful[*[_], GamePlayState[Guess]], Guess: Eq]: GamePlayBuilder[F, GameContext[Guess], Guess, domain.GuessResult[Guess]] = new GamePlayBuilder[F, GameContext[Guess], Guess, domain.GuessResult[Guess]] {
+    override def buildGamePlay(gameContext: GameContext[Guess]): F[GamePlay[F, Guess, domain.GuessResult[Guess]]] = {
       GamePlay.make[F, Guess](gameContext.answer).pure[F]
     }
   }

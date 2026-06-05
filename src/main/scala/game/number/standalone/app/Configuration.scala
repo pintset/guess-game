@@ -11,7 +11,7 @@ import engine.core.{GuessGameWithContextApp, domain}
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GameContext, GameContextBuilder, GamePlayBuilder, GameSecretGenerator, GameSettings, GameStatus, GuessParser}
+import engine.service.core.{GameContextBuilder, GamePlayBuilder, GameSecretGenerator, GameSettings, GameStatus, GuessParser, GameContext}
 import engine.service.core.GameSession.GameSessionState
 import engine.service.feedback.{GuessAnalyzer, GuessFeedbackGenerator}
 import game.number.standalone.app.config.GameShowInstances
@@ -19,11 +19,11 @@ import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecret
 
 object Configuration {
   // Migrate answer to some internal ReaderT
-  case class AppState[G](gameSessions: GameSessionState[GamePlayState[G]])
+  case class AppState[G](gamePlayState: GamePlayState[G])
   object AppState {
     // TODO Lower does not look good in here. Techinically, for concurrent impl, it should be gameid -> Feedback)
     // answer тоже должен в конечном счёте принадлежать стейту
-    def empty[G] = AppState(GameSessionState[GamePlayState[G]](Map.empty))
+    def empty[G]: AppState[G] = AppState(GamePlayState.initial[G])
   }
 
   // Он будет не спесифик, потому что у тебя Guess не определено. Какой Guess, тебя не интересует кстати говоря
@@ -50,8 +50,8 @@ object Configuration {
         GameContextBuilder.make(secretGenerator)
 
       val gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult] = {
-        implicit val gamesState: Stateful[F, GameSessionState[GamePlayState[Guess]]] = Stateful[F, AppState[Guess]].zoom(_.gameSessions) { (appState, gameSessionState) =>
-          appState.copy(gameSessions = gameSessionState)
+        implicit val gamesState: Stateful[F, GamePlayState[Guess]] = Stateful[F, AppState[Guess]].zoom(_.gamePlayState) { (appState, newGamePlayState) =>
+          appState.copy(gamePlayState = newGamePlayState)
         }
 
         core.GamePlayBuilder.make

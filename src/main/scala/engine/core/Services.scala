@@ -1,6 +1,6 @@
 package engine.core
 
-import engine.service.core.{GameContext, GameService, GameSettings, GameTerminal}
+import engine.service.core.{GameService, GameSettings, GameTerminal}
 
 // TODO Частичное совпадение по типам с GameTerminal
 // TODO Подумать как и использовать в качестве GuessResult конкретный фиксированный тип

@@ -28,14 +28,6 @@ abstract class GuessGameApp[F[_]] {
     gameSettings.getSettings >>= gameService.createGame >>= play
 }
 
-//object GuessGameApp {
-//  type Aux[F[_], S, G, R] = GuessGameApp[F] {
-//    type Settings = S
-//    type Guess = G
-//    type GuessResult = R
-//  }
-//}
-
 // TODO Вот это можно сделать трейтом, и подмешивать. Оно не везде будет.
 abstract class GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
   type Context
@@ -51,12 +43,3 @@ abstract class GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
     }
   }
 }
-
-//object GuessGameWithContextApp {
-//  type Aux[F[_], S, G, R, C] = GuessGameWithContextApp[F] {
-//    type Settings = S
-//    type Guess = G
-//    type GuessResult = R
-//    type Context = C
-//  }
-//}
