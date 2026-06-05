@@ -69,9 +69,9 @@ object Configuration {
     }
   }
 
-  // Guess нужен для analyzer ниже (Feedback) а GuessResult — для Show. Если я найду возможность это как-то переупаковать,
-  // чтобы входных параметров было меньше. То можно будет убрать type Guess и type GuessResult
-  // Убирать их нужно в том числе выше в make.
+  // TODO Guess нужен для analyzer ниже (Feedback) а GuessResult — для Show. Если я найду возможность это как-то переупаковать,
+  // TODO чтобы входных параметров было меньше. То можно будет убрать type Guess и type GuessResult
+  // TODO Убирать их нужно в том числе выше в make.
   val numberGuessGameApp: GenericGuessGameAppWithSpecificContext[MyF[Int, *]] { type Guess = Int; type GuessResult = domain.GuessResult[Guess] } =
     GenericGuessGameApp.make(_.toInt, NumberGameSettings.make, NumberGameSecretGenerator.make)
 
