@@ -9,8 +9,8 @@ import engine.core.domain.{GameResult, GuessResult}
 // И добавить функцию play. Получится условно:
 // val game = createGame(gameSettings)
 // val gameResult = game.play() (play запускает этот самый gameLoop)
-trait GamePlay[F[_], Guess, GuessResult] {
-  def makeGuess(guess: Guess): F[GuessResult]
+trait GamePlay[F[_], G, R] {
+  def makeGuess(guess: G): F[R]
 }
 
 // Реализация GamePlay здесь будет СЕРВЕРНАЯ. Но указания на этого никакого не будет. Это будет

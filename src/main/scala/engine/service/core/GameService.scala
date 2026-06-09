@@ -12,40 +12,37 @@ import engine.service.core.GameSession.GameSessionState
 
 import java.util.UUID
 
-trait GameContextBuilder[F[_], Settings, Context] {
-  // type Settings = A
-  // type Context = B
-
-  def buildContext(gameSettings: Settings): F[Context]
+trait GameContextBuilder[F[_], S, C] {
+  def buildContext(gameSettings: S): F[C]
 }
 
 case class GameContext[A](answer: A)
 
 // Конкретная серверная реализация
 object GameContextBuilder {
-  def make[F[_]: Sync, Settings, Guess](secretGenerator: GameSecretGenerator[F, Guess, Settings]): GameContextBuilder[F, Settings, GameContext[Guess]] = new GameContextBuilder[F, Settings, GameContext[Guess]] {
-    override def buildContext(gameSettings: Settings): F[GameContext[Guess]] =
+  def make[F[_]: Sync, S, G](secretGenerator: GameSecretGenerator[F, S, G]): GameContextBuilder[F, S, GameContext[G]] = new GameContextBuilder[F, S, GameContext[G]] {
+    override def buildContext(gameSettings: S): F[GameContext[G]] =
       secretGenerator.generateSecret(gameSettings).map(GameContext)
   }
 }
 
-trait GamePlayBuilder[F[_], Context, Guess, GuessResult] {
-  def buildGamePlay(gameContext: Context): F[GamePlay[F, Guess, GuessResult]]
+trait GamePlayBuilder[F[_], G, R, C] {
+  def buildGamePlay(gameContext: C): F[GamePlay[F, G, R]]
 }
 
 // Конкретная СЕРВЕРНАЯ реализация
 // Как её сделать не серверной? Нужно убрать GamePlayState
 object GamePlayBuilder {
   // TODO GameContext сразу передаётся в GamePlay. GamePlayBuilder как бы не нужен получается.
-  def make[F[_]: Monad: Stateful[*[_], GamePlayState[Guess]], Guess: Eq]: GamePlayBuilder[F, GameContext[Guess], Guess, domain.GuessResult[Guess]] = new GamePlayBuilder[F, GameContext[Guess], Guess, domain.GuessResult[Guess]] {
+  def make[F[_]: Monad: Stateful[*[_], GamePlayState[Guess]], Guess: Eq]: GamePlayBuilder[F, Guess, domain.GuessResult[Guess], GameContext[Guess]] = new GamePlayBuilder[F, Guess, domain.GuessResult[Guess], GameContext[Guess]] {
     override def buildGamePlay(gameContext: GameContext[Guess]): F[GamePlay[F, Guess, domain.GuessResult[Guess]]] = {
       GamePlay.make[F, Guess](gameContext.answer).pure[F]
     }
   }
 }
 
-trait GameService[F[_], Settings, Guess, GuessResult] {
-  def createGame(gameSettings: Settings): F[GamePlay[F, Guess, GuessResult]]
+trait GameService[F[_], S, G, R] {
+  def createGame(gameSettings: S): F[GamePlay[F, G, R]]
 }
 
 //// Программа
@@ -71,9 +68,9 @@ trait GameService[F[_], Settings, Guess, GuessResult] {
 //}
 
 object GameService {
-  def make[F[_]: FlatMap, Settings, Context, Guess, GuessResult](
+  def make[F[_]: FlatMap, Settings, Guess, GuessResult, Context](
       gameContextBuilder: GameContextBuilder[F, Settings, Context],
-      gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult]): GameService[F, Settings, Guess, GuessResult] = new GameService[F, Settings, Guess, GuessResult] {
+      gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, Context]): GameService[F, Settings, Guess, GuessResult] = new GameService[F, Settings, Guess, GuessResult] {
     def createGame(gameSettings: Settings): F[GamePlay[F, Guess, GuessResult]] =
       gameContextBuilder.buildContext(gameSettings) >>= gamePlayBuilder.buildGamePlay
   }

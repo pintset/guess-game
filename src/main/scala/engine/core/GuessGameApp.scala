@@ -35,7 +35,7 @@ abstract class GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
   implicit def F: Monad[F]
 
   def gameContextBuilder: GameContextBuilder[F, Settings, Context]
-  def gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult]
+  def gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, Context]
 
   val gameService: GameService[F, Settings, Guess, GuessResult] = new GameService[F, Settings, Guess, GuessResult] {
     override def createGame(gameSettings: Settings): F[GamePlay[F, Guess, GuessResult]] = {

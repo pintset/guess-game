@@ -23,8 +23,8 @@ import engine.service.feedback
 
 object GamePlayBuilder {
   def make[F[_]: Ask[*[_], GamePlayState[Guess]]: Monad, Guess, GuessResult, GFeedback](
-    gamePlayBuilder: GamePlayBuilder[F, GameContext[Guess], Guess, GuessResult],
-    analyzer: GuessAnalyzer[Guess, GFeedback]): GamePlayBuilder[F, GameContext[Guess], Guess, GuessResultWithFeedback[GuessResult, GFeedback]] = new GamePlayBuilder[F, GameContext[Guess], Guess, GuessResultWithFeedback[GuessResult, GFeedback]] {
+    gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, GameContext[Guess]],
+    analyzer: GuessAnalyzer[Guess, GFeedback]): GamePlayBuilder[F, Guess, GuessResultWithFeedback[GuessResult, GFeedback], GameContext[Guess]] = new GamePlayBuilder[F, Guess, GuessResultWithFeedback[GuessResult, GFeedback], GameContext[Guess]] {
     override def buildGamePlay(gameContext: GameContext[Guess]): F[GamePlay[F, Guess, GuessResultWithFeedback[GuessResult, GFeedback]]] =
       gamePlayBuilder.buildGamePlay(gameContext).map { baseGamePlay =>
         val feedbackGamePlay = feedback.GamePlay.make[F, Guess, GFeedback](gameContext.answer, analyzer)

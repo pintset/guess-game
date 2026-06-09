@@ -34,7 +34,7 @@ object NumberGameGuessAnalyzer {
 //    }
 
     override def analyze(guess: Int, answer: Int, gamePlayState: GamePlay.GamePlayState[Int]): Option[GuessNumberGameFeedback] =
-      if (gamePlayState.attemptsLeft < 0)
+      if (gamePlayState.attemptsLeft < 0 || answer == guess)
         None
       else {
         val feedback =

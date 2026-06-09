@@ -6,7 +6,6 @@ import cats.effect.std.Console
 import cats.mtl.Stateful
 import engine.core.domain
 import engine.service.core.{GameContext, GameContextBuilder, GamePlayBuilder, GameSecretGenerator, GameService, GameStatus}
-import game.number.standalone.app.Configuration.AppState
 import engine.core.syntax._
 import engine.service.core
 

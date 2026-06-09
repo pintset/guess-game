@@ -7,7 +7,7 @@ import engine.service.core.GameSecretGenerator
 import scala.util.Random
 
 object NumberGameSecretGenerator {
-  def make[F[_]: Sync]: GameSecretGenerator[F, Int, GuessNumberGameSettings] = new GameSecretGenerator[F, Int, GuessNumberGameSettings] {
+  def make[F[_]: Sync]: GameSecretGenerator[F, GuessNumberGameSettings, Int] = new GameSecretGenerator[F, GuessNumberGameSettings, Int] {
     override def generateSecret(settings: GuessNumberGameSettings): F[Int] =
       Sync[F].delay(Random.between(settings.minNumber, settings.maxNumber + 1))
   }

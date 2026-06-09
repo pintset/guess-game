@@ -1,5 +1,5 @@
 package engine.service.core
 
-trait GuessParser[Guess] {
-  def parse(value: String): Guess
+trait GuessParser[G] {
+  def parse(value: String): G
 }

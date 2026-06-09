@@ -5,7 +5,6 @@ import engine.core.{GuessGameWithContextApp, domain}
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus}
-import engine.service.feedback.GuessFeedbackGenerator
 
 //trait WithFeedback[F[_]] extends engine.core.GuessGameApp[F] {
 //  type Feedback

@@ -6,7 +6,6 @@ import cats.effect.std.Console
 import cats.mtl.Stateful
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.feedback.GuessAnalyzer
-import game.number.standalone.app.Configuration.AppState
 
 //class DefaultGuessGameAppWithFeedback[GS, GT, Feedback](
 //                                                         val defaultGuessGameApp: DefaultGuessGameApp[GS, GT],

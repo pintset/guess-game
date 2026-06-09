@@ -45,10 +45,10 @@ object Configuration {
 
   object GenericGuessGameApp {
     def make[F[_]: Stateful[*[_], GamePlayState[G]] : Sync : Console, S, G: Eq](
-                                                                             parser: String => G,
-                                                                             settings: GameSettings[F, S],
-                                                                             secretGenerator: GameSecretGenerator[F, G, S]
-                                                                           ): GenericGuessGameAppWithSpecificContext[F] { type Guess = G; type GuessResult = domain.GuessResult[Guess] } = new GenericGuessGameAppWithSpecificContext[F] {
+      parser: String => G,
+      settings: GameSettings[F, S],
+      secretGenerator: GameSecretGenerator[F, S, G]
+    ): GenericGuessGameAppWithSpecificContext[F] { type Guess = G; type GuessResult = domain.GuessResult[Guess] } = new GenericGuessGameAppWithSpecificContext[F] {
 
       type Settings = S
       type Guess = G
@@ -61,7 +61,7 @@ object Configuration {
       val gameContextBuilder: GameContextBuilder[F, Settings, Context] =
         GameContextBuilder.make(secretGenerator)
 
-      val gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult] =
+      val gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, Context] =
         core.GamePlayBuilder.make
 
       implicit val guessParser: GuessParser[Guess] = parser(_)
@@ -98,7 +98,7 @@ object Configuration {
 
       val gameContextBuilder: GameContextBuilder[F, Settings, Context] = baseApp.gameContextBuilder
 
-      val gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult] = {
+      val gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, Context] = {
         implicit val gamePlayState: Ask[F, GamePlayState[baseApp.Guess]] = Stateful[F, GamePlayState[baseApp.Guess]].toAsk
         engine.service.feedback.GamePlayBuilder.make[F, Guess, baseApp.GuessResult, FB](baseApp.gamePlayBuilder, guessAnalyzer)
       }
