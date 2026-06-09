@@ -77,10 +77,11 @@ object Configuration {
 
   object GenericGuessGameWithFeedbackApp {
     // TODO .withFeedback
-    def make[F[_]: Sync: Console, FB](baseApp: GenericGuessGameAppWithSpecificContext[F])(guessAnalyzer: GuessAnalyzer[baseApp.Guess, FB]
-                                              )(implicit S: Show[GuessResultWithFeedback[baseApp.GuessResult, FB]]): GenericGuessGameAppWithSpecificContext[F] = new GenericGuessGameAppWithSpecificContext[F] {
-      type Settings    = baseApp.Settings
-      type Guess       = baseApp.Guess
+    def make[F[_] : Sync : Console, FB](baseApp: GenericGuessGameAppWithSpecificContext[F])(
+      guessAnalyzer: GuessAnalyzer[baseApp.Guess, baseApp.GuessResult, FB]
+    )(implicit fbShow: Show[FB]): GenericGuessGameAppWithSpecificContext[F] = new GenericGuessGameAppWithSpecificContext[F] {
+      type Settings = baseApp.Settings
+      type Guess = baseApp.Guess
       // type Context     = baseApp.Context
       type GuessResult = GuessResultWithFeedback[baseApp.GuessResult, FB]
 
@@ -99,9 +100,16 @@ object Configuration {
       }
 
       val terminal: core.GameTerminal[F, Guess, GuessResult] = new core.GameTerminal[F, Guess, GuessResult] {
-        override def getNextGuess: F[Guess] = baseApp.terminal.getNextGuess
-        override def showGuessResult(guessResult: GuessResult): F[Unit] =
-          Console[F].println(guessResult.show)
+        def getNextGuess: F[Guess] = baseApp.terminal.getNextGuess
+
+        def showGuessResult(guessResult: GuessResult): F[Unit] =
+          guessResult.feedback
+            .map { feedback =>
+              Console[F].println(feedback.show)
+            }
+            .getOrElse {
+              baseApp.terminal.showGuessResult(guessResult.guessResult)
+            }
       }
 
       implicit val gameStatus: GameStatus[GuessResult] = new GameStatus[GuessResult] {

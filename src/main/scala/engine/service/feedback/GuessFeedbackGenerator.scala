@@ -3,15 +3,15 @@ package engine.service.feedback
 import cats._
 import cats.implicits._
 
-trait GuessFeedbackGenerator[F[_], Guess, Feedback] {
-  def generateFeedback(guess: Guess): F[Feedback]
+trait GuessFeedbackGenerator[F[_], Guess, R, Feedback] {
+  def generateFeedback(guess: Guess, guessResult: R): F[Option[Feedback]]
 }
 
 object GuessFeedbackGenerator {
-  def make[F[_]: Applicative, Guess, GuessFeedback](
-      answer: Guess, analyzer: GuessAnalyzer[Guess, GuessFeedback]): GuessFeedbackGenerator[F, Guess, GuessFeedback] = new GuessFeedbackGenerator[F, Guess, GuessFeedback] {
+  def make[F[_]: Applicative, Guess, R, GuessFeedback](
+      answer: Guess, analyzer: GuessAnalyzer[Guess, R, GuessFeedback]): GuessFeedbackGenerator[F, Guess, R, GuessFeedback] = new GuessFeedbackGenerator[F, Guess, R, GuessFeedback] {
 
-    override def generateFeedback(guess: Guess): F[GuessFeedback] =
-      analyzer.analyze(guess, answer).pure[F]
+    override def generateFeedback(guess: Guess, guessResult: R): F[Option[GuessFeedback]] =
+      analyzer.analyze(guess, answer, guessResult).pure[F]
   }
 }

@@ -1,5 +1,6 @@
 package game.number.standalone.service
 
+import engine.service.core.GameStatus
 import game.number.standalone.model.domain.GuessNumberGameFeedback
 import engine.service.feedback.GuessAnalyzer
 
@@ -18,10 +19,18 @@ object NumberGameGuessAnalyzer {
 
   // Конкретная реализация. Зависит от Int
   // Хотя может просто зависеть от больше меньше, не обязательно от Int
-  // По сути от чего угодно что можн8о сравнить на больше меньше
-  def make: GuessAnalyzer[Int, GuessNumberGameFeedback] = new GuessAnalyzer[Int, GuessNumberGameFeedback] {
-    override def analyze(guess: Guess, answer: Guess): Feedback =
-      if (answer < guess) GuessNumberGameFeedback.Lower
-      else GuessNumberGameFeedback.Greater
+  // По сути от чего угодно что можно сравнить на больше меньше
+  def make[R](implicit gameStatus: GameStatus[R]): GuessAnalyzer[Int, R, GuessNumberGameFeedback] = new GuessAnalyzer[Int, R, GuessNumberGameFeedback] {
+    override def analyze(guess: Int, answer: Int, guessResult: R): Option[GuessNumberGameFeedback] = {
+      if (gameStatus.gameIsFinished(guessResult))
+        None
+      else {
+        val result =
+          if (answer < guess) GuessNumberGameFeedback.Lower
+          else GuessNumberGameFeedback.Greater
+
+        Some(result)
+      }
+    }
   }
 }
