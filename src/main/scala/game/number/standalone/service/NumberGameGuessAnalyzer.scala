@@ -1,6 +1,6 @@
 package game.number.standalone.service
 
-import engine.service.core.GameStatus
+import engine.service.core.{GamePlay, GameStatus}
 import game.number.standalone.model.domain.GuessNumberGameFeedback
 import engine.service.feedback.GuessAnalyzer
 
@@ -20,17 +20,28 @@ object NumberGameGuessAnalyzer {
   // Конкретная реализация. Зависит от Int
   // Хотя может просто зависеть от больше меньше, не обязательно от Int
   // По сути от чего угодно что можно сравнить на больше меньше
-  def make[R](implicit gameStatus: GameStatus[R]): GuessAnalyzer[Int, R, GuessNumberGameFeedback] = new GuessAnalyzer[Int, R, GuessNumberGameFeedback] {
-    override def analyze(guess: Int, answer: Int, guessResult: R): Option[GuessNumberGameFeedback] = {
-      if (gameStatus.gameIsFinished(guessResult))
+  def make: GuessAnalyzer[Int, Option[GuessNumberGameFeedback]] = new GuessAnalyzer[Int, Option[GuessNumberGameFeedback]] {
+//    override def analyze(guess: Int, answer: Int, guessResult: R): Option[GuessNumberGameFeedback] = {
+//      if (gameStatus.gameIsFinished(guessResult))
+//        None
+//      else {
+//        val result =
+//          if (answer < guess) GuessNumberGameFeedback.Lower
+//          else GuessNumberGameFeedback.Greater
+//
+//        Some(result)
+//      }
+//    }
+
+    override def analyze(guess: Int, answer: Int, gamePlayState: GamePlay.GamePlayState[Int]): Option[GuessNumberGameFeedback] =
+      if (gamePlayState.attemptsLeft < 0)
         None
       else {
-        val result =
+        val feedback =
           if (answer < guess) GuessNumberGameFeedback.Lower
           else GuessNumberGameFeedback.Greater
 
-        Some(result)
+        Some(feedback)
       }
-    }
   }
 }
