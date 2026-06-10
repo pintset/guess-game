@@ -4,16 +4,18 @@ import cats._
 import cats.implicits._
 import cats.effect._
 import cats.effect.implicits._
-import cats.effect.std.Queue
-import cats.mtl.Stateful
+import cats.effect.std.{Console, Queue}
+import cats.mtl.{Ask, Stateful}
 import engine.core.{GuessGameApp, GuessGameWithContextApp, domain}
 import engine.core.domain.GameId
+import engine.core.syntax.StatefulOps
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GameContext, GameContextBuilder, GamePlayBuilder, GameSettings, GameStatus, GameTerminal, NewGameContext}
+import engine.service.core.{GameContext, GameContextBuilder, GamePlayBuilder, GameSecretGenerator, GameSettings, GameStatus, GameTerminal}
 import engine.service.core.GameSession.GameSessionState
-import engine.service.feedback.GuessFeedbackGenerator
+import engine.service.feedback.GuessAnalyzer
+import game.number.standalone.app.Configuration.GenericGuessGameAppWithSpecificContext
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 
@@ -34,13 +36,13 @@ object StatefulRef {
 
 // Эта штука должна уметь создавать игры внутри стейта по запросу. Она их создаёт и умеет возвращать.
 // У неё нужно будет вызывать build ... и передавать контесст
-object GamePlayBuilder {
-  def make[F[_]: Sync, Guess: Eq]: F[GamePlayBuilder[F, GameContext[Guess], Guess, domain.GuessResult[Guess]]] = {
-    StatefulRef.of[F, GameSessionState[GamePlayState[Guess]]](GameSessionState.empty).map { implicit stateful =>
-      engine.service.core.GamePlayBuilder.make[F, Guess]
-    }
-  }
-}
+//object GamePlayBuilder {
+//  def make[F[_]: Sync, Guess: Eq]: F[GamePlayBuilder[F, Guess, domain.GuessResult[Guess], GameContext[Guess]]] = {
+//    StatefulRef.of[F, GameSessionState[GamePlayState[Guess]]](GameSessionState.empty).map { implicit stateful =>
+//      engine.service.core.GamePlayBuilder.make[F, Guess]
+//    }
+//  }
+//}
 
 object GameTerminal {
   def make[F[_], Guess, GuessResult](guessQueue: Queue[F, Guess], guessResultQueue: Queue[F, GuessResult]): GameTerminal[F, Guess, GuessResult] = new GameTerminal[F, Guess, GuessResult] {
@@ -55,8 +57,8 @@ object GameTerminal {
 }
 
 object GameSettings {
-  def make[F[_]: Applicative](settings: GuessNumberGameSettings): GameSettings[F, GuessNumberGameSettings] = new GameSettings[F, GuessNumberGameSettings] {
-    override def getSettings: F[GuessNumberGameSettings] = settings.pure[F]
+  def make[F[_]: Applicative, S](settings: S): GameSettings[F, S] = new GameSettings[F, S] {
+    override def getSettings: F[S] = settings.pure[F]
   }
 }
 
@@ -66,63 +68,77 @@ object GameSettings {
 
 // StatefulRef.of[F, GamePlayState[Int]](GamePlayState.initial[Int]).map { implicit stateful =>
 
-object GameApp {
-  type MyGuessGameWithContextApp[F[_]] = GuessGameWithContextApp[F] {type Settings = GuessNumberGameSettings; type Guess = Int; type GuessResult = domain.GuessResult[Int]; type Context = NewGameContext[Int]}
+object HttpServerGameApp {
+  def make[F[_]: Stateful[*[_], GamePlayState[G]]: Sync, S, G: Eq](
+    settings: S,
+    secretGenerator: GameSecretGenerator[F, S, G],
+    guessQueue: Queue[F, G],
+    guessResultQueue: Queue[F, domain.GuessResult[G]]
+  ): GenericGuessGameAppWithSpecificContext[F] { type Guess = G; type GuessResult = domain.GuessResult[Guess] } = new GenericGuessGameAppWithSpecificContext[F] {
 
-  class HttpServerGuessGameApp[F[_]: Sync: Stateful[*[_], GamePlayState[Int]]](settings: GuessNumberGameSettings, guessQueue: Queue[F, Int], guessResultQueue: Queue[F, domain.GuessResult[Int]]) extends GuessGameWithContextApp[F] {
-    override implicit def F: Monad[F] = implicitly
+    // Дубликат со Standalone (все типы)
+    type Settings = S
+    type Guess = G
+    type GuessResult = domain.GuessResult[Guess]
 
-    override type Settings = GuessNumberGameSettings
-    override type Guess = Int
-    override type GuessResult = domain.GuessResult[Guess]
-    override type Context = NewGameContext[Guess]
+    // Дубликат со Standalone
+    implicit def F: Monad[F] = implicitly
 
-    override def gameSettings: GameSettings[F, Settings] =
+    val gameSettings: GameSettings[F, Settings] =
       GameSettings.make(settings)
 
-    override def gameContextBuilder: GameContextBuilder[F, Settings, Context] = {
-      val secretGenerator = NumberGameSecretGenerator.make
-      GameContextBuilder.newMake(secretGenerator)
-    }
+    // Дубликат со Standalone
+    val gameContextBuilder: GameContextBuilder[F, Settings, Context] =
+      GameContextBuilder.make(secretGenerator)
 
-    override def gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult] =
-      engine.service.core.GamePlayBuilder.newMake[F, Guess]
+    // Дубликат со Standalone
+    val gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, Context] =
+      core.GamePlayBuilder.make
 
-    override def terminal: core.GameTerminal[F, Guess, GuessResult] =
+    val terminal: core.GameTerminal[F, Guess, GuessResult] =
       GameTerminal.make(guessQueue, guessResultQueue)
 
-    override implicit val gameStatus: core.GameStatus[GuessResult] = new core.GameStatus[GuessResult] {
+    // Дубликат со Standalone
+    implicit val gameStatus: GameStatus[GuessResult] = new GameStatus[GuessResult] {
       override def gameIsFinished(guessResult: GuessResult): Boolean =
         guessResult.gameIsFinished
     }
   }
 
-  class HttpServerGuessGameAppWithFeedback[F[_]](val baseApp: HttpServerGuessGameApp[F])(guessQueue: Queue[F, Int], guessResultQueue: Queue[F, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]]) extends GuessGameWithContextApp[F] {
-    override implicit def F: Monad[F] = baseApp.F
+  object GenericGuessGameWithFeedbackApp {
+    // TODO .withFeedback
+    // Change Sync to concurrent for terminal
+    def make[F[_]: Stateful[*[_], GamePlayState[baseApp.Guess]]: Sync, FB](baseApp: GenericGuessGameAppWithSpecificContext[F])(
+      guessAnalyzer: GuessAnalyzer[baseApp.Guess, FB],
+      feedbackResultQueue: Queue[F, FB]): GenericGuessGameAppWithSpecificContext[F] = new GenericGuessGameAppWithSpecificContext[F] {
+      type Settings = baseApp.Settings
+      type Guess = baseApp.Guess
+      type GuessResult = GuessResultWithFeedback[baseApp.GuessResult, FB]
 
-    override type Settings = baseApp.Settings
-    override type Guess = baseApp.Guess
-    override type GuessResult = GuessResultWithFeedback[baseApp.GuessResult, GuessNumberGameFeedback]
-    override type Context = baseApp.Context
+      implicit val F: Monad[F] = implicitly
 
-    override def gameSettings: GameSettings[F, Settings] = baseApp.gameSettings
+      val gameSettings: GameSettings[F, Settings] = baseApp.gameSettings
 
-    override def gameContextBuilder: GameContextBuilder[F, Settings, Context] = baseApp.gameContextBuilder
+      val gameContextBuilder: GameContextBuilder[F, Settings, Context] = baseApp.gameContextBuilder
 
-    override def gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResultWithFeedback[baseApp.GuessResult, GuessNumberGameFeedback]] = {
-      val feedbackProviderBuilder = (answer: Guess) => {
-        GuessFeedbackGenerator.make[F, Guess, GuessNumberGameFeedback](answer, NumberGameGuessAnalyzer.make)
+      val gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, Context] = {
+        implicit val gamePlayState: Ask[F, GamePlayState[baseApp.Guess]] = Stateful[F, GamePlayState[baseApp.Guess]].toAsk
+        engine.service.feedback.GamePlayBuilder.make[F, Guess, baseApp.GuessResult, FB](baseApp.gamePlayBuilder, guessAnalyzer)
       }
 
-      engine.service.feedback.GamePlayBuilder.newMake[F, Guess, baseApp.GuessResult, GuessNumberGameFeedback](baseApp.gamePlayBuilder, feedbackProviderBuilder)
-    }
+      // Не совпадает только terminal со standalonе версией
+      val terminal: core.GameTerminal[F, Guess, GuessResult] = new core.GameTerminal[F, Guess, GuessResult] {
+        override def getNextGuess: F[Guess] = baseApp.terminal.getNextGuess
 
-    override def terminal: core.GameTerminal[F, Guess, GuessResult] =
-      GameTerminal.make[F, Guess, GuessResult](guessQueue, guessResultQueue)
+        override def showGuessResult(guessResult: GuessResult): F[Unit] =
+          baseApp.terminal.showGuessResult(guessResult.guessResult) *>
+            feedbackResultQueue.offer(guessResult.feedback)
+      }
 
-    override implicit val gameStatus: GameStatus[GuessResult] = new GameStatus[GuessResult] {
-      override def gameIsFinished(guessResult: GuessResult): Boolean =
-        baseApp.gameStatus.gameIsFinished(guessResult.guessResult)
+      implicit val gameStatus: GameStatus[GuessResult] = new GameStatus[GuessResult] {
+        override def gameIsFinished(guessResult: GuessResult): Boolean =
+          baseApp.gameStatus.gameIsFinished(guessResult.guessResult)
+      }
     }
   }
 }

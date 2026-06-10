@@ -1,6 +1,5 @@
 package game.number.distributed.server
 
-import cats.effect.kernel.Concurrent
 import cats.effect.{Async, IO, IOApp, Sync}
 import cats.mtl.Stateful
 import com.comcast.ip4s.IpLiteralSyntax
@@ -9,11 +8,12 @@ import org.http4s.implicits.http4sKleisliResponseSyntaxOptionT
 import cats.implicits._
 import engine.core.domain
 import engine.service.core.GameSession.GameSessionState
-import game.number.distributed.server.HttpWithFeedback.Feedback
 import game.number.distributed.server.service.StatefulRef
-import io.circe.{Decoder, Encoder}
+import game.number.standalone.model.domain.GuessNumberGameFeedback
+import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 import org.http4s.HttpApp
-import org.http4s.server.websocket.WebSocketBuilder2
+import org.http4s.circe.CirceEntityCodec._
+import io.circe.generic.auto._
 
 object ServerApp extends IOApp.Simple {
 //  def httpApp[F[_]: Async: Stateful[*[_], GameSessionState[GameAppQueues[F, Int, domain.GuessResult[Int]]]]]: HttpApp[F] =
@@ -33,11 +33,11 @@ object ServerApp extends IOApp.Simple {
 //          .useForever
 //      }
 
-  def httpApp[F[_]: Async: Stateful[*[_], GameSessionState[GameAppQueues[F, Int, Feedback]]]]: HttpApp[F] =
-    HttpWithFeedback.make.orNotFound
+  def httpApp[F[_]: Async: Stateful[*[_], GameSessionState[GameAppQueuesWithFeedback[F, Int, domain.GuessResult[Int], Option[GuessNumberGameFeedback]]]]]: HttpApp[F] =
+    HttpWithFeedback.make(NumberGameSecretGenerator.make, NumberGameGuessAnalyzer.make).orNotFound
 
   def program[F[_]: Async]: F[Nothing] =
-    StatefulRef.of[F, GameSessionState[GameAppQueues[F, Int, Feedback]]](GameSessionState.empty)
+    StatefulRef.of[F, GameSessionState[GameAppQueuesWithFeedback[F,Int, domain.GuessResult[Int], Option[GuessNumberGameFeedback]]]](GameSessionState.empty)
       .flatMap[Nothing] { implicit stateful =>
         EmberServerBuilder
           .default[F]

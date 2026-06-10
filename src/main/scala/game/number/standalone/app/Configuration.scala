@@ -89,7 +89,6 @@ object Configuration {
     )(implicit fbShow: Show[FB]): GenericGuessGameAppWithSpecificContext[F] = new GenericGuessGameAppWithSpecificContext[F] {
       type Settings = baseApp.Settings
       type Guess = baseApp.Guess
-      // type Context     = baseApp.Context
       type GuessResult = GuessResultWithFeedback[baseApp.GuessResult, FB]
 
       implicit val F: Monad[F] = implicitly
