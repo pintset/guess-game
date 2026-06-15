@@ -59,6 +59,9 @@ object Http {
 
   final case class GuessRequest[A](gameId: GameId, guess: A)
 
+  // TODO Можно добавлять дополнительный endpoint feedback и хранить для него последнее значение, которое с сервера можно
+  // TODO В чём проблема? Проблема в том что мне неудобно будет удалять интанс игры. Его нужно удалять только после того как заберут feedback
+  // TODO А его в некоторых случаях вообще могут никогда не забрать.
   def make[F[_]: Async: Stateful[*[_], GameSessionState[GameAppQueues[F, G, domain.GuessResult[G]]]], S: Decoder, G: Eq: Decoder](secretGenerator: GameSecretGenerator[F, S, G])(implicit resultEncoder: Encoder[domain.GuessResult[G]]): HttpRoutes[F] = {
     val dsl = new Http4sDsl[F] {}
     import dsl._

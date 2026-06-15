@@ -3,6 +3,7 @@ package engine.service.core
 import cats._
 import cats.effect.std._
 import cats.implicits._
+import engine.core.GuessGameApp
 
 trait GameTerminal[F[_], G, R] {
   def getNextGuess: F[G]
@@ -10,12 +11,17 @@ trait GameTerminal[F[_], G, R] {
 }
 
 object GameTerminal {
-  def make[F[_]: FlatMap: Console, Guess, GuessResult](implicit guessParser: GuessParser[Guess], guessResultShow: Show[GuessResult]): GameTerminal[F, Guess, GuessResult] = new GameTerminal[F, Guess, GuessResult] {
-    override def getNextGuess: F[Guess] =
+  def make[F[_]: FlatMap: Console, G, R](guessParser: GuessParser[G])(implicit guessResultShow: Show[R]): GameTerminal[F, G, R] = new GameTerminal[F, G, R] {
+    override def getNextGuess: F[G] =
       Console[F].print("Enter your next guess: ") >>
         Console[F].readLine.map(guessParser.parse)
 
-    override def showGuessResult(guessResult: GuessResult): F[Unit] =
+    override def showGuessResult(guessResult: R): F[Unit] =
       Console[F].println(guessResult.show)
+  }
+
+  def makeFromApp[F[_]:  FlatMap: Console, G, R](app: GuessGameApp[F] { type Guess = G; type GuessResult = R })(parser: String => G)(implicit guessResultShow: Show[R]) = {
+    val guessParser: GuessParser[G] = parser(_)
+    GameTerminal.make[F, G, R](guessParser)
   }
 }

@@ -14,17 +14,16 @@ abstract class GuessGameApp[F[_]] {
 
   def gameSettings: GameSettings[F, Settings]
   def gameService: GameService[F, Settings, Guess, GuessResult]
-  def terminal: GameTerminal[F, Guess, GuessResult]
 
   implicit val gameStatus: GameStatus[GuessResult]
 
-  private def play(game: GamePlay[F, Guess, GuessResult]): F[GuessResult] =
+  private def play(game: GamePlay[F, Guess, GuessResult])(implicit terminal: GameTerminal[F, Guess, GuessResult]): F[GuessResult] =
     terminal.getNextGuess
       .flatMap(game.makeGuess)
       .flatTap(terminal.showGuessResult)
       .iterateUntil(_.gameIsFinished)
 
-  def run: F[GuessResult] =
+  def run(implicit terminal: GameTerminal[F, Guess, GuessResult]): F[GuessResult] =
     gameSettings.getSettings >>= gameService.createGame >>= play
 }
 
