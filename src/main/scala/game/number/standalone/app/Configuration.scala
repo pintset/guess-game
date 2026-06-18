@@ -16,7 +16,7 @@ import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GamePlayB
 import engine.service.core.GameSession.GameSessionState
 import engine.service.feedback.GuessAnalyzer
 import game.number.standalone.app.config.GameShowInstances
-import game.number.standalone.model.domain.GuessNumberGameFeedback
+import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
 
 object Configuration {
@@ -44,6 +44,11 @@ object Configuration {
   }
 
   object GenericGuessGameApp {
+    type Aux[F[_], G] = GenericGuessGameAppWithSpecificContext[F] {
+      type Guess = G
+      type GuessResult = domain.GuessResult[G]
+    }
+
     def make[F[_]: Stateful[*[_], GamePlayState[G]] : Sync, S, G: Eq](
       settings: GameSettings[F, S],
       secretGenerator: GameSecretGenerator[F, S, G]
@@ -73,8 +78,10 @@ object Configuration {
   // TODO Guess нужен для analyzer ниже (Feedback) а GuessResult — для Show. Если я найду возможность это как-то переупаковать,
   // TODO чтобы входных параметров было меньше. То можно будет убрать type Guess и type GuessResult
   // TODO Убирать их нужно в том числе выше в make.
-  val numberGuessGameApp: GenericGuessGameAppWithSpecificContext[MyF[Int, *]] { type Guess = Int; type GuessResult = domain.GuessResult[Guess] } =
-    GenericGuessGameApp.make(NumberGameSettings.make, NumberGameSecretGenerator.make)
+//  val numberGuessGameApp: GenericGuessGameAppWithSpecificContext[MyF[Int, *]] { type Guess = Int; type GuessResult = domain.GuessResult[Guess] } =
+//    GenericGuessGameApp.make(NumberGameSettings.make, NumberGameSecretGenerator.make)
+  val numberGuessGameApp =
+    GenericGuessGameApp.make[MyF[Int, *], GuessNumberGameSettings, Int](NumberGameSettings.make, NumberGameSecretGenerator.make)
 
   object GenericGuessGameWithFeedbackApp {
     // TODO .withFeedback
@@ -121,7 +128,8 @@ object Configuration {
     GenericGuessGameWithFeedbackApp.make(numberGuessGameApp)(NumberGameGuessAnalyzer.make)
 
   val guessParser: GuessParser[Int] = _.toInt
-  val terminal: GameTerminal[MyF[Int, *], app.Guess, app.GuessResult] = GameTerminal.make(guessParser)
+  // val terminal: GameTerminal[MyF[Int, *], app.Guess, app.GuessResult] = GameTerminal.make(guessParser)
+  val terminal = GameTerminal.make[MyF[app.Guess, *], app.Guess, app.GuessResult](guessParser)
 
   // val terminal = GameTerminal.makeFromApp(numberGuessGameWithFeedbackApp)(_.toInt)
   //  val numberGuessGameWithFeedbackApp =
