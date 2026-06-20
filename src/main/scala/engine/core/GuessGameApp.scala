@@ -2,19 +2,19 @@ package engine.core
 
 import cats._
 import cats.implicits._
-import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal}
+import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal, GameTerminal2}
 import engine.core.syntax._
 
-trait GameModule {
+trait GameProtocol {
   type Settings
   type Guess
   type GuessResult
 }
 
-abstract class GuessGameApp[F[_], M <: GameModule] {
-  type Settings = M#Settings
-  type Guess = M#Guess
-  type GuessResult = M#GuessResult
+abstract class GuessGameApp[F[_], P <: GameProtocol] {
+  type Settings = P#Settings
+  type Guess = P#Guess
+  type GuessResult = P#GuessResult
 
   implicit def F: Monad[F]
 
@@ -23,25 +23,21 @@ abstract class GuessGameApp[F[_], M <: GameModule] {
 
   implicit val gameStatus: GameStatus[GuessResult]
 
-  private def play(game: GamePlay[F, Guess, GuessResult])(implicit terminal: GameTerminal[F, Guess, GuessResult]): F[GuessResult] =
+  private def play(game: GamePlay[F, Guess, GuessResult])(implicit terminal: GameTerminal2[F, P]): F[GuessResult] =
     terminal.getNextGuess
       .flatMap(game.makeGuess)
       .flatTap(terminal.showGuessResult)
       .iterateUntil(_.gameIsFinished)
 
-  def run(implicit terminal: GameTerminal[F, Guess, GuessResult]): F[GuessResult] =
+  def run(implicit terminal: GameTerminal2[F, P]): F[GuessResult] =
     gameSettings.getSettings >>= gameService.createGame >>= play
 }
 
-trait GameModuleWithContext extends GameModule {
-  type Context
-}
-
 // TODO Вот это можно сделать трейтом, и подмешивать. Оно не везде будет.
-abstract class GuessGameWithContextApp[F[_], M <: GameModuleWithContext] extends GuessGameApp[F, M] {
-  type Context = M#Context
-
+abstract class GuessGameWithContextApp[F[_], P <: GameProtocol] extends GuessGameApp[F, P] {
   implicit def F: Monad[F]
+
+  type Context
 
   def gameContextBuilder: GameContextBuilder[F, Settings, Context]
   def gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, Context]
