@@ -5,10 +5,16 @@ import cats.implicits._
 import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
-abstract class GuessGameApp[F[_]] {
+trait GameModule {
   type Settings
   type Guess
   type GuessResult
+}
+
+abstract class GuessGameApp[F[_], M <: GameModule] {
+  type Settings = M#Settings
+  type Guess = M#Guess
+  type GuessResult = M#GuessResult
 
   implicit def F: Monad[F]
 
@@ -27,9 +33,13 @@ abstract class GuessGameApp[F[_]] {
     gameSettings.getSettings >>= gameService.createGame >>= play
 }
 
-// TODO Вот это можно сделать трейтом, и подмешивать. Оно не везде будет.
-abstract class GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
+trait GameModuleWithContext extends GameModule {
   type Context
+}
+
+// TODO Вот это можно сделать трейтом, и подмешивать. Оно не везде будет.
+abstract class GuessGameWithContextApp[F[_], M <: GameModuleWithContext] extends GuessGameApp[F, M] {
+  type Context = M#Context
 
   implicit def F: Monad[F]
 
