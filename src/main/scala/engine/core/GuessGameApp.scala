@@ -11,7 +11,9 @@ trait GameProtocol {
   type GuessResult
 }
 
-abstract class GuessGameApp[F[_], P <: GameProtocol] {
+abstract class GuessGameApp[F[_]] {
+  type P <: GameProtocol
+
   type Settings = P#Settings
   type Guess = P#Guess
   type GuessResult = P#GuessResult
@@ -34,7 +36,7 @@ abstract class GuessGameApp[F[_], P <: GameProtocol] {
 }
 
 // TODO Вот это можно сделать трейтом, и подмешивать. Оно не везде будет.
-abstract class GuessGameWithContextApp[F[_], P <: GameProtocol] extends GuessGameApp[F, P] {
+abstract class GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
   implicit def F: Monad[F]
 
   type Context
