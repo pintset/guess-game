@@ -95,24 +95,24 @@ object Configuration {
   val numberGuessGameApp =
     GenericGuessGameApp.make(NumberGameSettings.make[MyF[Int, *]], NumberGameSecretGenerator.make[MyF[Int, *]])
 
-
-  object GuessGameWithSpecificContextApp {
-    type Aux[F[_], G] = GuessGameWithContextApp[F] {
-      type Guess = G
-      type Context = GameContext[Guess]
-    }
-  }
+//  object GuessGameWithSpecificContextApp {
+//    type Aux[F[_]] = GuessGameWithContextApp[F] {
+//      type Context = GameContext[Guess]
+//    }
+//  }
 
   object GenericGuessGameWithFeedbackApp {
     // TODO .withFeedback
-    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Sync, S, G, R, FB](
-      baseApp: GuessGameWithContextApp.Aux[F, S, G, R, GameContext[G]],
-      guessAnalyzer: GuessAnalyzer[G, FB]
-    ): GuessGameWithContextApp.Aux[F, S, G, GuessResultWithFeedback[R, FB], GameContext[G]] = new GuessGameWithContextApp[F] {
-      type Settings = S
-      type Guess = G
-      type GuessResult = GuessResultWithFeedback[R, FB]
-      type Context = GameContext[G]
+    // И вот это работает
+    // def make[F[_]: Stateful[*[_], GamePlayState[baseApp.Guess]]: Sync, FB](baseApp: GuessGameWithSpecificContextApp.Aux[F])(
+    // И вот это работает
+    def make[F[_]: Stateful[*[_], GamePlayState[baseApp.Guess]]: Sync, FB](baseApp: GuessGameWithContextApp[F] { type Context = GameContext[Guess] })(
+      guessAnalyzer: GuessAnalyzer[baseApp.Guess, FB]
+    ): GuessGameWithContextApp.Aux[F, baseApp.Settings, baseApp.Guess, GuessResultWithFeedback[baseApp.GuessResult, FB], GameContext[baseApp.Guess]] = new GuessGameWithContextApp[F] {
+      type Settings = baseApp.Settings
+      type Guess = baseApp.Guess
+      type GuessResult = GuessResultWithFeedback[baseApp.GuessResult, FB]
+      type Context = GameContext[baseApp.Guess]
 
       implicit val F: Monad[F] = implicitly
 
@@ -152,8 +152,8 @@ object Configuration {
 //  val app =
 //    GenericGuessGameWithFeedbackApp.make[MyF[Int, *], NumberGameProtocol, Option[GuessNumberGameFeedback]](numberGuessGameApp, NumberGameGuessAnalyzer.make)
 
-    val app: GuessGameApp.Aux[MyF[Int, *], GuessNumberGameSettings, Int, GuessResultWithFeedback[GuessResult[Int], Option[GuessNumberGameFeedback]]] =
-      GenericGuessGameWithFeedbackApp.make(numberGuessGameApp, NumberGameGuessAnalyzer.make)
+  val app =
+    GenericGuessGameWithFeedbackApp.make(numberGuessGameApp)(NumberGameGuessAnalyzer.make)
 
   val guessParser: GuessParser[Int] = _.toInt
   // Так тоже можно
