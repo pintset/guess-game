@@ -38,7 +38,7 @@ object NumberGameGuessAnalyzer {
         None
       else {
         val feedback =
-          if (answer < guess) GuessNumberGameFeedback.Lower
+          if (guess < answer) GuessNumberGameFeedback.Lower
           else GuessNumberGameFeedback.Greater
 
         Some(feedback)

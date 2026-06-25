@@ -2,21 +2,13 @@ package engine.core
 
 import cats._
 import cats.implicits._
-import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal, GameTerminal2}
+import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
-trait GameProtocol {
+trait GuessGameApp[F[_]] {
   type Settings
   type Guess
   type GuessResult
-}
-
-abstract class GuessGameApp[F[_]] {
-  type P <: GameProtocol
-
-  type Settings = P#Settings
-  type Guess = P#Guess
-  type GuessResult = P#GuessResult
 
   implicit def F: Monad[F]
 
@@ -25,18 +17,26 @@ abstract class GuessGameApp[F[_]] {
 
   implicit val gameStatus: GameStatus[GuessResult]
 
-  private def play(game: GamePlay[F, Guess, GuessResult])(implicit terminal: GameTerminal2[F, P]): F[GuessResult] =
+  private def play(game: GamePlay[F, Guess, GuessResult])(implicit terminal: GameTerminal[F, Guess, GuessResult]): F[GuessResult] =
     terminal.getNextGuess
       .flatMap(game.makeGuess)
       .flatTap(terminal.showGuessResult)
       .iterateUntil(_.gameIsFinished)
 
-  def run(implicit terminal: GameTerminal2[F, P]): F[GuessResult] =
+  def run(implicit terminal: GameTerminal[F, Guess, GuessResult]): F[GuessResult] =
     gameSettings.getSettings >>= gameService.createGame >>= play
 }
 
+object GuessGameApp {
+  type Aux[F[_], S, G, R] = GuessGameApp[F] {
+    type Settings = S
+    type Guess = G
+    type GuessResult = R
+  }
+}
+
 // TODO Вот это можно сделать трейтом, и подмешивать. Оно не везде будет.
-abstract class GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
+trait GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
   implicit def F: Monad[F]
 
   type Context
@@ -48,5 +48,14 @@ abstract class GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
     override def createGame(gameSettings: Settings): F[GamePlay[F, Guess, GuessResult]] = {
       gameContextBuilder.buildContext(gameSettings) >>= gamePlayBuilder.buildGamePlay
     }
+  }
+}
+
+object GuessGameWithContextApp {
+  type Aux[F[_], S, G, R, C] = GuessGameWithContextApp[F] {
+    type Settings = S
+    type Guess = G
+    type GuessResult = R
+    type Context = C
   }
 }

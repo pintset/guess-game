@@ -4,15 +4,16 @@ import cats.{Eq, Monad, Show}
 import cats.effect._
 import cats.data.StateT
 import cats.effect.std.Console
-import cats.implicits.{catsStdShowForOption, catsSyntaxFlatMapOps, toShow}
+import cats.implicits.toShow
 import cats.mtl.{Ask, Stateful}
+import engine.core.GuessGameWithContextApp.Aux
 import engine.core.domain.GuessResult
 import engine.core.syntax.StatefulOps
-import engine.core.{GameProtocol, GuessGameApp, GuessGameWithContextApp, domain}
+import engine.core.{GuessGameApp, GuessGameWithContextApp, domain}
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GamePlayBuilder, GameSecretGenerator, GameSettings, GameStatus, GameTerminal, GameTerminal2, GuessParser}
+import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GamePlayBuilder, GameSecretGenerator, GameSettings, GameStatus, GameTerminal, GuessParser}
 import engine.service.core.GameSession.GameSessionState
 import engine.service.feedback.GuessAnalyzer
 import game.number.standalone.app.config.GameShowInstances
@@ -51,36 +52,15 @@ object Configuration {
 //    type Context = GameContext[M#Guess]
 //  }
 
-  implicit def guessResultShow[A]: Show[GuessResult[A]] = Show.show {
-    case GuessResult.AttemptsAvailable => ""
-    case GuessResult.GameFinished(gameResultShow) => gameResultShow.show
-  }
-
-  implicit def optionShow[A](implicit s: Show[A]): Show[Option[A]] = Show.show {
-    case None => ""
-    case Some(a) => s.show(a)
-  }
-
-  trait GameProtocolWithSpecificContext[F[_]] extends GuessGameWithContextApp[F] {
-    type Context = GameContext[P#Guess]
-  }
-
-//  trait GameProtocolWithSpecificContext extends GameProtocolWithContext {
-//    type Context = GameContext[Guess]
-//  }
-
-  trait GameProtocolWithSpecificResult[S, G] extends GameProtocol {
-    type Settings = S
-    type Guess = G
-    type GuessResult = domain.GuessResult[Guess]
-  }
-
   object GenericGuessGameApp {
     def make[F[_] : Stateful[*[_], GamePlayState[G]]: Sync, S, G](
       settings: GameSettings[F, S],
       secretGenerator: GameSecretGenerator[F, S, G]
-    )(implicit guessEq: Eq[G]): GameProtocolWithSpecificContext[F] = new GameProtocolWithSpecificContext[F] {
-      type P <: GameProtocolWithSpecificResult[S, G]
+    )(implicit guessEq: Eq[G]): GuessGameWithContextApp.Aux[F, S, G, domain.GuessResult[G], GameContext[G]] = new GuessGameWithContextApp[F] {
+      type Settings = S
+      type Guess = G
+      type GuessResult = domain.GuessResult[Guess]
+      type Context = GameContext[Guess]
 
       implicit def F: Monad[F] = implicitly
 
@@ -112,121 +92,39 @@ object Configuration {
 //    GenericGuessGameApp.make[MyF[Int, *], GuessNumberGameSettings, Int](NumberGameSettings.make, NumberGameSecretGenerator.make)
 
   // Можно вот так а не так как выше
-  val numberGuessGameApp: GameProtocolWithSpecificContext[MyF[Int, *]] =
-    GenericGuessGameApp.make(NumberGameSettings.make, NumberGameSecretGenerator.make)
-
-//  trait FeedbackModule[M <: GameModuleWithContext, FB] extends GameModuleWithContext {
-//    type Settings = M#Settings
-//    type Guess = M#Guess
-//
-//    type GuessResult =
-//      GuessResultWithFeedback[M#GuessResult, FB]
-//
-//    type Context = M#Context
-//  }
-
-//  // --- 1. Интересный вариант, который компилируйтся
-//  trait GameProtocolWithFeedback[P <: GameProtocol, FB] extends GameProtocol {
-//    type Settings = P#Settings
-//    type Guess = P#Guess
-//    type GuessResult =
-//      GuessResultWithFeedback[P#GuessResult, FB]
-//  }
-//
-//  object GenericGuessGameWithFeedbackApp {
-//    // TODO .withFeedback
-//    def make[F[_]: Stateful[*[_], GamePlayState[baseApp.Guess]]: Sync, P0 <: GameProtocol, FB](baseApp: GameProtocolWithSpecificContext[F] { type P = P0 })(
-//      guessAnalyzer: GuessAnalyzer[baseApp.Guess, FB]
-//    ): GameProtocolWithSpecificContext[F] = new GameProtocolWithSpecificContext[F] {
-//      type P <: GameProtocolWithFeedback[P0, FB]
-//
-//      implicit val F: Monad[F] = implicitly
-//
-//      val gameSettings: GameSettings[F, Settings] =
-//        baseApp.gameSettings
-//
-//      val gameContextBuilder: GameContextBuilder[F, Settings, GameContext[P#Guess]] =
-//        baseApp.gameContextBuilder
-//
-//      val gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, GameContext[P#Guess]] = {
-//        implicit val gamePlayState: Ask[F, GamePlayState[Guess]] = Stateful[F, GamePlayState[Guess]].toAsk
-//        engine.service.feedback.GamePlayBuilder.make[F, Guess, P0#GuessResult, FB](baseApp.gamePlayBuilder, guessAnalyzer)
-//      }
-//
-//      implicit val gameStatus: GameStatus[GuessResult] = new GameStatus[GuessResult] {
-//        override def gameIsFinished(guessResult: GuessResult): Boolean =
-//          baseApp.gameStatus.gameIsFinished(guessResult.guessResult)
-//      }
-//    }
-//  }
-//
-//  // ---1. END
+  val numberGuessGameApp =
+    GenericGuessGameApp.make(NumberGameSettings.make[MyF[Int, *]], NumberGameSecretGenerator.make[MyF[Int, *]])
 
 
-//  // ---2. Ещё один интересный вариант, который компилируется
-//  trait GameProtocolWithFeedback[P <: GameProtocol, FB] extends GameProtocol {
-//    type Settings = P#Settings
-//    type Guess = P#Guess
-//    type BaseGuessResult = P#GuessResult
-//    type GuessResult =
-//      GuessResultWithFeedback[P#GuessResult, FB]
-//  }
-//
-//  object GenericGuessGameWithFeedbackApp {
-//    // TODO .withFeedback
-//    def make[F[_]: Stateful[*[_], GamePlayState[baseApp.Guess]]: Sync, FB](baseApp: GameProtocolWithSpecificContext[F])(
-//      guessAnalyzer: GuessAnalyzer[baseApp.Guess, FB]
-//    ): GameProtocolWithSpecificContext[F] = new GameProtocolWithSpecificContext[F] {
-//      type P <: GameProtocolWithFeedback[baseApp.P, FB]
-//
-//      implicit val F: Monad[F] = implicitly
-//
-//      val gameSettings: GameSettings[F, Settings] =
-//        baseApp.gameSettings
-//
-//      val gameContextBuilder: GameContextBuilder[F, Settings, GameContext[P#Guess]] =
-//        baseApp.gameContextBuilder
-//
-//      val gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, GameContext[P#Guess]] = {
-//        implicit val gamePlayState: Ask[F, GamePlayState[Guess]] = Stateful[F, GamePlayState[Guess]].toAsk
-//        engine.service.feedback.GamePlayBuilder.make[F, Guess, P#BaseGuessResult, FB](baseApp.gamePlayBuilder, guessAnalyzer)
-//      }
-//
-//      implicit val gameStatus: GameStatus[GuessResult] = new GameStatus[GuessResult] {
-//        override def gameIsFinished(guessResult: GuessResult): Boolean =
-//          baseApp.gameStatus.gameIsFinished(guessResult.guessResult)
-//      }
-//    }
-//  }
-//  // --- 2. END
-
-  trait GameProtocolWithFeedback[P <: GameProtocol, FB] extends GameProtocol {
-    type Settings = P#Settings
-    type Guess = P#Guess
-    type BaseGuessResult = P#GuessResult
-    type GuessResult =
-      GuessResultWithFeedback[P#GuessResult, FB]
+  object GuessGameWithSpecificContextApp {
+    type Aux[F[_], G] = GuessGameWithContextApp[F] {
+      type Guess = G
+      type Context = GameContext[Guess]
+    }
   }
 
   object GenericGuessGameWithFeedbackApp {
     // TODO .withFeedback
-    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Sync, G, FB](
-      baseApp: GameProtocolWithSpecificContext[F] { type Guess = G },
+    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Sync, S, G, R, FB](
+      baseApp: GuessGameWithContextApp.Aux[F, S, G, R, GameContext[G]],
       guessAnalyzer: GuessAnalyzer[G, FB]
-    ): GameProtocolWithSpecificContext[F] = new GameProtocolWithSpecificContext[F] {
-      type P <: GameProtocolWithFeedback[baseApp.P, FB]
+    ): GuessGameWithContextApp.Aux[F, S, G, GuessResultWithFeedback[R, FB], GameContext[G]] = new GuessGameWithContextApp[F] {
+      type Settings = S
+      type Guess = G
+      type GuessResult = GuessResultWithFeedback[R, FB]
+      type Context = GameContext[G]
 
       implicit val F: Monad[F] = implicitly
 
       val gameSettings: GameSettings[F, Settings] =
         baseApp.gameSettings
 
-      val gameContextBuilder: GameContextBuilder[F, Settings, GameContext[P#Guess]] =
+      val gameContextBuilder: GameContextBuilder[F, Settings, Context] =
         baseApp.gameContextBuilder
 
-      val gamePlayBuilder: GamePlayBuilder[F, G, GuessResult, GameContext[P#Guess]] = {
-        implicit val gamePlayState: Ask[F, GamePlayState[G]] = Stateful[F, GamePlayState[G]].toAsk
-        engine.service.feedback.GamePlayBuilder.make[F, G, P#BaseGuessResult, FB](baseApp.gamePlayBuilder, guessAnalyzer)
+      val gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, Context] = {
+        implicit val gamePlayState: Ask[F, GamePlayState[Guess]] = Stateful[F, GamePlayState[Guess]].toAsk
+        engine.service.feedback.GamePlayBuilder.make[F, Guess, baseApp.GuessResult, FB](baseApp.gamePlayBuilder, guessAnalyzer)
       }
 
       implicit val gameStatus: GameStatus[GuessResult] = new GameStatus[GuessResult] {
@@ -244,22 +142,44 @@ object Configuration {
 
   import GameShowInstances._
 
-  implicit def guessResultShow[G, FB](implicit guessResult: Show[domain.GuessResult[G]], fbShow: Show[FB]): Show[GuessResultWithFeedback[domain.GuessResult[G], FB]] = Show.show { result =>
+//  implicit def guessResultShow[G, FB](implicit guessResult: Show[domain.GuessResult[G]], fbShow: Show[FB]): Show[GuessResultWithFeedback[domain.GuessResult[G], FB]] = Show.show { result =>
+//    val feedback = fbShow.show(result.feedback)
+//    if (feedback == "") result.guessResult.show
+//    else feedback
+//  }
+
+
+//  val app =
+//    GenericGuessGameWithFeedbackApp.make[MyF[Int, *], NumberGameProtocol, Option[GuessNumberGameFeedback]](numberGuessGameApp, NumberGameGuessAnalyzer.make)
+
+    val app: GuessGameApp.Aux[MyF[Int, *], GuessNumberGameSettings, Int, GuessResultWithFeedback[GuessResult[Int], Option[GuessNumberGameFeedback]]] =
+      GenericGuessGameWithFeedbackApp.make(numberGuessGameApp, NumberGameGuessAnalyzer.make)
+
+  val guessParser: GuessParser[Int] = _.toInt
+  // Так тоже можно
+  // val terminal: GameTerminal[MyF[Int, *], app.Guess, app.GuessResult] = GameTerminal.make(guessParser)
+  // val terminal = GameTerminal2.make[MyF[Int, *], GameProtocolWithFeedback[NumberGameProtocol, Option[GuessNumberGameFeedback]]](guessParser)
+
+  // Тут идея в том, что на вход должен поступить обычный Show (Show[GuessNumberGameFeedback]) а выйти на выход должен
+  // Show[Option[GuessNumberGameFeedback]]
+  implicit def optionShow[A](implicit s: Show[A]): Show[Option[A]] = Show.show {
+    case None => ""
+    case Some(a) => s.show(a)
+  }
+
+  implicit def guessResultShow[A]: Show[GuessResult[A]] = Show.show {
+    case GuessResult.AttemptsAvailable => ""
+    case GuessResult.GameFinished(gameResultShow) => gameResultShow.show
+  }
+
+  implicit def guessResultShowWithFB[G, FB](implicit guessResult: Show[domain.GuessResult[G]], fbShow: Show[FB]): Show[GuessResultWithFeedback[domain.GuessResult[G], FB]] = Show.show { result =>
     val feedback = fbShow.show(result.feedback)
     if (feedback == "") result.guessResult.show
     else feedback
   }
 
-//  val app =
-//    GenericGuessGameWithFeedbackApp.make[MyF[Int, *], NumberGameProtocol, Option[GuessNumberGameFeedback]](numberGuessGameApp, NumberGameGuessAnalyzer.make)
-
-    val app =
-      GenericGuessGameWithFeedbackApp.make[MyF[Int, *], Option[GuessNumberGameFeedback]](numberGuessGameApp)(NumberGameGuessAnalyzer.make)
-
-  val guessParser: GuessParser[Int] = _.toInt
-  // Так тоже можно
-  // val terminal: GameTerminal[MyF[Int, *], app.Guess, app.GuessResult] = GameTerminal.make(guessParser)
-  val terminal = GameTerminal2.make[MyF[Int, *], GameProtocolWithFeedback[NumberGameProtocol, Option[GuessNumberGameFeedback]]](guessParser)
+  // Show[GuessResultWithFeedback[domain.GuessResult[app.Guess], Option[GuessNumberGameFeedback]]]
+  val terminal: GameTerminal[MyF[Int, *], Int, GuessResultWithFeedback[GuessResult[Int], Option[GuessNumberGameFeedback]]] = GameTerminal.make(guessParser)
 
   // val terminal = GameTerminal.makeFromApp(numberGuessGameWithFeedbackApp)(_.toInt)
   //  val numberGuessGameWithFeedbackApp =
