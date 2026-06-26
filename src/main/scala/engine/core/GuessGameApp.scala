@@ -5,26 +5,28 @@ import cats.implicits._
 import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
+trait GameModule[F[_], S, G, R] {
+  def gameService: GameService[F, S, G, R]
+  def gameStatus: GameStatus[R]
+}
+
 trait GuessGameApp[F[_]] {
   type Settings
   type Guess
   type GuessResult
 
-  implicit def F: Monad[F]
-
   def gameSettings: GameSettings[F, Settings]
-  def gameService: GameService[F, Settings, Guess, GuessResult]
+  def module: GameModule[F, Settings, Guess, GuessResult]
+  def terminal: GameTerminal[F, Guess, GuessResult]
 
-  implicit val gameStatus: GameStatus[GuessResult]
-
-  private def play(game: GamePlay[F, Guess, GuessResult])(implicit terminal: GameTerminal[F, Guess, GuessResult]): F[GuessResult] =
+  private def play(game: GamePlay[F, Guess, GuessResult])(implicit F: Monad[F]): F[GuessResult] =
     terminal.getNextGuess
       .flatMap(game.makeGuess)
       .flatTap(terminal.showGuessResult)
-      .iterateUntil(_.gameIsFinished)
+      .iterateUntil(module.gameStatus.gameIsFinished)
 
-  def run(implicit terminal: GameTerminal[F, Guess, GuessResult]): F[GuessResult] =
-    gameSettings.getSettings >>= gameService.createGame >>= play
+  def run(implicit F: Monad[F]): F[GuessResult] =
+    gameSettings.getSettings >>= module.gameService.createGame >>= play
 }
 
 object GuessGameApp {
@@ -36,26 +38,22 @@ object GuessGameApp {
 }
 
 // TODO Вот это можно сделать трейтом, и подмешивать. Оно не везде будет.
-trait GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {
-  implicit def F: Monad[F]
+abstract class GameModuleWithContext[F[_]: Monad, S, G, R, C] extends GameModule[F, S, G, R] {
+  def gameContextBuilder: GameContextBuilder[F, S, C]
+  def gamePlayBuilder: GamePlayBuilder[F, G, R, C]
 
-  type Context
-
-  def gameContextBuilder: GameContextBuilder[F, Settings, Context]
-  def gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, Context]
-
-  val gameService: GameService[F, Settings, Guess, GuessResult] = new GameService[F, Settings, Guess, GuessResult] {
-    override def createGame(gameSettings: Settings): F[GamePlay[F, Guess, GuessResult]] = {
+  val gameService: GameService[F, S, G, R] = new GameService[F, S, G, R] {
+    override def createGame(gameSettings: S): F[GamePlay[F, G, R]] = {
       gameContextBuilder.buildContext(gameSettings) >>= gamePlayBuilder.buildGamePlay
     }
   }
 }
 
-object GuessGameWithContextApp {
-  type Aux[F[_], S, G, R, C] = GuessGameWithContextApp[F] {
-    type Settings = S
-    type Guess = G
-    type GuessResult = R
-    type Context = C
-  }
-}
+//object GuessGameWithContextApp {
+//  type Aux[F[_], S, G, R, C] = GuessGameWithContextApp[F] {
+//    type Settings = S
+//    type Guess = G
+//    type GuessResult = R
+//    type Context = C
+//  }
+//}
