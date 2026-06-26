@@ -8,7 +8,7 @@ import cats.implicits.toShow
 import cats.mtl.{Ask, Stateful}
 import engine.core.domain.GuessResult
 import engine.core.syntax.StatefulOps
-import engine.core.{GameModule, GameModuleWithContext, GuessGameApp, domain}
+import engine.core.{GameEngine, GameEngineWithContext, GuessGameApp, domain}
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.GamePlay.GamePlayState
@@ -20,8 +20,8 @@ import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumber
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
 
 object Configuration {
-  object GenericGameModule {
-    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Sync, S, G: Eq](secretGenerator: GameSecretGenerator[F, S, G]): GameModuleWithContext[F, S, G, GuessResult[G], GameContext[G]] = new GameModuleWithContext[F, S, G, GuessResult[G], GameContext[G]] {
+  object DefaultGameEngine {
+    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Sync, S, G: Eq](secretGenerator: GameSecretGenerator[F, S, G]): GameEngineWithContext[F, S, G, GuessResult[G], GameContext[G]] = new GameEngineWithContext[F, S, G, GuessResult[G], GameContext[G]] {
       val gameContextBuilder: GameContextBuilder[F, S, GameContext[G]] =
         GameContextBuilder.make(secretGenerator)
 
@@ -35,19 +35,19 @@ object Configuration {
     }
   }
 
-  object GenericGameWithFeedbackModule {
-    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G, R, FB](module: GameModuleWithContext[F, S, G, R, GameContext[G]], guessAnalyzer: GuessAnalyzer[G, FB]): GameModuleWithContext[F, S, G, GuessResultWithFeedback[R, FB], GameContext[G]] = new GameModuleWithContext[F, S, G, GuessResultWithFeedback[R, FB], GameContext[G]] {
+  object DefaultGameEngineWithFeedback {
+    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G, R, FB](gameEngine: GameEngineWithContext[F, S, G, R, GameContext[G]], guessAnalyzer: GuessAnalyzer[G, FB]): GameEngineWithContext[F, S, G, GuessResultWithFeedback[R, FB], GameContext[G]] = new GameEngineWithContext[F, S, G, GuessResultWithFeedback[R, FB], GameContext[G]] {
       val gameContextBuilder: GameContextBuilder[F, S, GameContext[G]] =
-        module.gameContextBuilder
+        gameEngine.gameContextBuilder
 
       val gamePlayBuilder: GamePlayBuilder[F, G, GuessResultWithFeedback[R, FB], GameContext[G]] = {
         implicit val gamePlayState: Ask[F, GamePlayState[G]] = Stateful[F, GamePlayState[G]].toAsk
-        engine.service.feedback.GamePlayBuilder.make[F, G, R, FB](module.gamePlayBuilder, guessAnalyzer)
+        engine.service.feedback.GamePlayBuilder.make[F, G, R, FB](gameEngine.gamePlayBuilder, guessAnalyzer)
       }
 
       val gameStatus: GameStatus[GuessResultWithFeedback[R, FB]] = new GameStatus[GuessResultWithFeedback[R, FB]] {
         def gameIsFinished(guessResult: GuessResultWithFeedback[R, FB]): Boolean =
-          module.gameStatus.gameIsFinished(guessResult.guessResult)
+          gameEngine.gameStatus.gameIsFinished(guessResult.guessResult)
       }
     }
   }
@@ -55,7 +55,7 @@ object Configuration {
   object ConsoleGuessGameApp {
     def make[F[_]: Console: FlatMap, S, G, R: Show](
       settings: GameSettings[F, S],
-      m: GameModule[F, S, G, R],
+      m: GameEngine[F, S, G, R],
       guessParser: GuessParser[G]
     ) = new GuessGameApp[F] {
       type Settings = S
@@ -63,7 +63,7 @@ object Configuration {
       type GuessResult = R
 
       val gameSettings: GameSettings[F, Settings] = settings
-      val module: GameModule[F, Settings, Guess, GuessResult] = m
+      val engine: GameEngine[F, Settings, Guess, GuessResult] = m
 
       val terminal: GameTerminal[F, Guess, GuessResult] =
         GameTerminal.make(guessParser)
@@ -72,9 +72,8 @@ object Configuration {
 
   type MyF[G, A] = StateT[IO, GamePlayState[G], A]
 
-  val numberGuessGameModule = GenericGameModule.make(NumberGameSecretGenerator.make[MyF[Int, *]])
-  val numberGuessWithFeedbackGameModule = GenericGameWithFeedbackModule.make(numberGuessGameModule, NumberGameGuessAnalyzer.make)
-
+  val numberGuessGameModule = DefaultGameEngine.make(NumberGameSecretGenerator.make[MyF[Int, *]])
+  val numberGuessWithFeedbackGameModule = DefaultGameEngineWithFeedback.make(numberGuessGameModule, NumberGameGuessAnalyzer.make)
 
   implicit def optionShow[A](implicit s: Show[A]): Show[Option[A]] = Show.show {
     case None => ""

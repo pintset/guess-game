@@ -5,7 +5,8 @@ import cats.implicits._
 import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
-trait GameModule[F[_], S, G, R] {
+// Headless Game
+trait GameEngine[F[_], S, G, R] {
   def gameService: GameService[F, S, G, R]
   def gameStatus: GameStatus[R]
 }
@@ -16,17 +17,17 @@ trait GuessGameApp[F[_]] {
   type GuessResult
 
   def gameSettings: GameSettings[F, Settings]
-  def module: GameModule[F, Settings, Guess, GuessResult]
+  def engine: GameEngine[F, Settings, Guess, GuessResult]
   def terminal: GameTerminal[F, Guess, GuessResult]
 
   private def play(game: GamePlay[F, Guess, GuessResult])(implicit F: Monad[F]): F[GuessResult] =
     terminal.getNextGuess
       .flatMap(game.makeGuess)
       .flatTap(terminal.showGuessResult)
-      .iterateUntil(module.gameStatus.gameIsFinished)
+      .iterateUntil(engine.gameStatus.gameIsFinished)
 
   def run(implicit F: Monad[F]): F[GuessResult] =
-    gameSettings.getSettings >>= module.gameService.createGame >>= play
+    gameSettings.getSettings >>= engine.gameService.createGame >>= play
 }
 
 object GuessGameApp {
@@ -38,7 +39,7 @@ object GuessGameApp {
 }
 
 // TODO Вот это можно сделать трейтом, и подмешивать. Оно не везде будет.
-abstract class GameModuleWithContext[F[_]: Monad, S, G, R, C] extends GameModule[F, S, G, R] {
+abstract class GameEngineWithContext[F[_]: Monad, S, G, R, C] extends GameEngine[F, S, G, R] {
   def gameContextBuilder: GameContextBuilder[F, S, C]
   def gamePlayBuilder: GamePlayBuilder[F, G, R, C]
 
