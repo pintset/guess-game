@@ -1,8 +1,9 @@
 package game.number.distributed.client
 
 import cats._
+import cats.effect.implicits.genConcurrentOps_
 import cats.implicits._
-import cats.effect.Sync
+import cats.effect.{Concurrent, Sync}
 import cats.effect.std.Console
 import engine.core.{GameEngine, GameEngineWithContext, GuessGameApp, domain}
 import engine.core.domain.GameId
@@ -15,13 +16,6 @@ import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumber
 import game.number.standalone.service.NumberGameSettings
 
 case class GameContext(gameId: GameId)
-
-object GameContextBuilder {
-  def make[F[_]: Functor, S, G, R](client: GuessGameHttpApiClient[F, S, G, R]): GameContextBuilder[F, S, GameContext] = new GameContextBuilder[F, S, GameContext] {
-    def buildContext(gameSettings: S): F[GameContext] =
-      client.startGame(gameSettings).map(GameContext)
-  }
-}
 
 object GamePlay {
   // TODO Запихнуть GameId как-нибудь в клиента?
@@ -81,12 +75,27 @@ object GamePlayBuilder {
 // Либо вообще из client сделать сразу ClientGameEngine. И эта штука полностью судя по всему может быть generic относительно Result
 // Если исключить gameStatus
 object HttpClientGameEngine {
-  def make[F[_]: Monad, S, G, FB](client: GuessGameHttpApiClient[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]]) = new GameEngineWithContext[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB], GameContext] {
-    val gameContextBuilder: GameContextBuilder[F, S, GameContext] =
-      GameContextBuilder.make(client)
+//  def make[F[_]: Monad, S, G, FB](client: GuessGameHttpApiClient[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]]) = new GameEngineWithContext[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB], GameContext] {
+//    val gameContextBuilder: GameContextBuilder[F, S, GameContext] =
+//      gameSettings => client.startGame(gameSettings).map(GameContext)
+//
+//    val gamePlayBuilder: GamePlayBuilder[F, G, GuessResultWithFeedback[domain.GuessResult[G], FB], GameContext] =
+//      GamePlayBuilder.make(client)
+//
+//    implicit val gameStatus: core.GameStatus[GuessResultWithFeedback[domain.GuessResult[G], FB]] = new core.GameStatus[GuessResultWithFeedback[domain.GuessResult[G], FB]] {
+//      override def gameIsFinished(guessResult: GuessResultWithFeedback[domain.GuessResult[G], FB]): Boolean =
+//        guessResult.guessResult.gameIsFinished
+//    }
+//  }
 
-    val gamePlayBuilder: GamePlayBuilder[F, G, GuessResultWithFeedback[domain.GuessResult[G], FB], GameContext] =
-      GamePlayBuilder.make(client)
+  def make[F[_]: Concurrent, S, G, FB](client: GuessGameHttpApiClient[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]]) = new GameEngine[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]] {
+    val gameService: core.GameService[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]] = gameSettings =>
+      client
+        .startGame(gameSettings)
+        .memoize
+        .map { gameIdF =>
+          guess => gameIdF >>= { gameId => client.guess(gameId, guess) }
+        }
 
     implicit val gameStatus: core.GameStatus[GuessResultWithFeedback[domain.GuessResult[G], FB]] = new core.GameStatus[GuessResultWithFeedback[domain.GuessResult[G], FB]] {
       override def gameIsFinished(guessResult: GuessResultWithFeedback[domain.GuessResult[G], FB]): Boolean =
