@@ -4,23 +4,19 @@ import cats.effect.{Async, Concurrent, Resource}
 import io.circe.{Decoder, Encoder}
 import org.http4s.client.dsl.Http4sClientDsl
 import org.http4s.{Method, Request, Uri}
-import cats.syntax.bifunctor._
-import engine.core.domain
 import engine.core.domain.GameId
-import engine.feedback.domain.GuessResultWithFeedback
 import game.number.distributed.server.Http.GuessRequest
-import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.generic.auto._
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.ember.client.EmberClientBuilder
 
-trait GuessGameHttpApiClient[F[_], Guess, GuessResult] {
-  def startGame(settings: GuessNumberGameSettings): F[GameId]
-  def guess(gameId: GameId, guess: Guess): F[GuessResult]
+trait GuessGameHttpApiClient[F[_], S, G, R] {
+  def startGame(settings: S): F[GameId]
+  def guess(gameId: GameId, guess: G): F[R]
 }
 
 object Http {
-  def make[F[_]: Concurrent](client: org.http4s.client.Client[F], host: Uri): GuessGameHttpApiClient[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]] = {
+  def make[F[_]: Concurrent, S: Encoder, G: Encoder, R: Decoder](client: org.http4s.client.Client[F], host: Uri): GuessGameHttpApiClient[F, S, G, R] = {
     val dsl = new Http4sClientDsl[F] {}
     import dsl._
 
@@ -32,9 +28,9 @@ object Http {
 //        }.rethrowT
 //      }
 
-    def expect[R: Decoder](request: Request[F]): F[R] =
+    def expect[Response: Decoder](request: Request[F]): F[Response] =
       client.run(request).use { response =>
-        response.attemptAs[R].rethrowT
+        response.attemptAs[Response].rethrowT
       }
 
 //          .leftWiden[Throwable].leftSemiflatMap { failure =>
@@ -43,16 +39,16 @@ object Http {
 //        }.rethrowT
 //      }
 
-    new GuessGameHttpApiClient[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]] {
-      def startGame(settings: GuessNumberGameSettings): F[GameId] =
+    new GuessGameHttpApiClient[F, S, G, R] {
+      def startGame(settings: S): F[GameId] =
         expect[GameId](Method.POST(settings, host / "start"))
 
-      def guess(gameId: GameId, guess: Int): F[GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]] =
-        expect[GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]](Method.POST(GuessRequest(gameId, guess), host / "guess"))
+      def guess(gameId: GameId, guess: G): F[R] =
+        expect[R](Method.POST(GuessRequest(gameId, guess), host / "guess"))
     }
   }
 
-  def resource[F[_]: Async](host: Uri): Resource[F, GuessGameHttpApiClient[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]]] =
+  def resource[F[_]: Async, S: Encoder, G: Encoder, R: Decoder](host: Uri): Resource[F, GuessGameHttpApiClient[F, S, G, R]] =
     EmberClientBuilder.default[F].build
       // .map { org.http4s.client.middleware.Logger(logHeaders = false, logBody = true) }
       .map { client => make(client, host) }

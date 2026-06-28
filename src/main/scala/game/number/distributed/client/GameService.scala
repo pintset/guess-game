@@ -4,8 +4,9 @@ import cats._
 import cats.implicits._
 import cats.effect.Sync
 import cats.effect.std.Console
-import engine.core.{GuessGameWithContextApp, domain}
+import engine.core.{GameEngine, GameEngineWithContext, GuessGameApp, domain}
 import engine.core.domain.GameId
+import engine.core.syntax.GuessResultOps
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameSettings, GuessParser}
@@ -16,55 +17,112 @@ import game.number.standalone.service.NumberGameSettings
 case class GameContext(gameId: GameId)
 
 object GameContextBuilder {
-  def make[F[_]: Functor](client: GuessGameHttpApiClient[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]]): GameContextBuilder[F, GuessNumberGameSettings, GameContext] = new GameContextBuilder[F, GuessNumberGameSettings, GameContext] {
-    def buildContext(gameSettings: GuessNumberGameSettings): F[GameContext] =
+  def make[F[_]: Functor, S, G, R](client: GuessGameHttpApiClient[F, S, G, R]): GameContextBuilder[F, S, GameContext] = new GameContextBuilder[F, S, GameContext] {
+    def buildContext(gameSettings: S): F[GameContext] =
       client.startGame(gameSettings).map(GameContext)
   }
 }
 
 object GamePlay {
   // TODO Запихнуть GameId как-нибудь в клиента?
-  def make[F[_]](gameId: GameId, client: GuessGameHttpApiClient[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]]) = new GamePlay[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]] {
-    override def makeGuess(guess: Int): F[GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]] =
+  def make[F[_], S, G, R](gameId: GameId, client: GuessGameHttpApiClient[F, S, G, R]) = new GamePlay[F, G, R] {
+    def makeGuess(guess: G): F[R] =
       client.guess(gameId, guess)
   }
 }
 
 object GamePlayBuilder {
-  def make[F[_]: Applicative](client: GuessGameHttpApiClient[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]]) = new GamePlayBuilder[F, GameContext, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]] {
-    override def buildGamePlay(gameContext: GameContext): F[GamePlay[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]]] =
+  def make[F[_]: Applicative, S, G, R](client: GuessGameHttpApiClient[F, S, G, R]) = new GamePlayBuilder[F, G, R, GameContext] {
+    def buildGamePlay(gameContext: GameContext): F[GamePlay[F, G, R]] =
       GamePlay.make(gameContext.gameId, client).pure[F]
   }
 }
 
-object GameApp {
-  class HttpClientGuessGameWithFeedbackApp[F[_]: Sync: Console](client: GuessGameHttpApiClient[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]]) extends GuessGameWithContextApp[F] {
-    override implicit def F: Monad[F] = implicitly
+//object ConsoleGuessGameApp {
+//  def make[F[_]: Console: FlatMap, S, G, R: Show](
+//    settings: GameSettings[F, S],
+//    m: GameEngine[F, S, G, R],
+//    guessParser: GuessParser[G]
+//  ) = new GuessGameApp[F] {
+//    type Settings = S
+//    type Guess = G
+//    type GuessResult = R
+//
+//    val gameSettings: GameSettings[F, Settings] = settings
+//    val engine: GameEngine[F, Settings, Guess, GuessResult] = m
+//
+//    val terminal: GameTerminal[F, Guess, GuessResult] =
+//      GameTerminal.make(guessParser)
+//  }
+//}
 
-    override type Settings = GuessNumberGameSettings
-    override type Guess = Int
-    override type GuessResult = GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]
-    override type Context = GameContext
+//object HttpServerGameApp {
+//  def make[F[_]: Applicative, S, G, R](
+//    settings: S,
+//    gameEngine: GameEngine[F, S, G, R],
+//    guessQueue: Queue[F, G],
+//    guessResultQueue: Queue[F, R]) = new GuessGameApp[F] {
+//
+//    type Settings = S
+//    type Guess = G
+//    type GuessResult = R
+//
+//    val gameSettings: GameSettings[F, Settings] =
+//      GameSettings.make(settings)
+//
+//    val engine: GameEngine[F, Settings, Guess, GuessResult] = gameEngine
+//
+//    val terminal: GameTerminal[F, Guess, GuessResult] =
+//      GameTerminal.make(guessQueue, guessResultQueue)
+//  }
+//}
 
-    override val gameSettings: GameSettings[F, Settings] =
-      NumberGameSettings.make
-
-    override val gameContextBuilder: GameContextBuilder[F, Settings, Context] =
+// TODO У меня тут клиент аж у в несколько слоёв оборачивается. Я думаю их можно убрать. Один как минимум
+// Либо вообще из client сделать сразу ClientGameEngine. И эта штука полностью судя по всему может быть generic относительно Result
+// Если исключить gameStatus
+object HttpClientGameEngine {
+  def make[F[_]: Monad, S, G, FB](client: GuessGameHttpApiClient[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]]) = new GameEngineWithContext[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB], GameContext] {
+    val gameContextBuilder: GameContextBuilder[F, S, GameContext] =
       GameContextBuilder.make(client)
 
-    override val gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult] =
+    val gamePlayBuilder: GamePlayBuilder[F, G, GuessResultWithFeedback[domain.GuessResult[G], FB], GameContext] =
       GamePlayBuilder.make(client)
 
-    implicit val guessParser: GuessParser[Guess] = _.toInt
-
-    override val terminal: core.GameTerminal[F, Guess, GuessResult] = {
-      import GameShowInstances._
-      core.GameTerminal.make[F, Guess, GuessResult]
-    }
-
-    override implicit val gameStatus: core.GameStatus[GuessResult] = new core.GameStatus[GuessResult] {
-      override def gameIsFinished(guessResult: GuessResult): Boolean =
+    implicit val gameStatus: core.GameStatus[GuessResultWithFeedback[domain.GuessResult[G], FB]] = new core.GameStatus[GuessResultWithFeedback[domain.GuessResult[G], FB]] {
+      override def gameIsFinished(guessResult: GuessResultWithFeedback[domain.GuessResult[G], FB]): Boolean =
         guessResult.guessResult.gameIsFinished
     }
   }
 }
+
+//object GameApp {
+//  class HttpClientGuessGameWithFeedbackApp[F[_]: Sync: Console](client: GuessGameHttpApiClient[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]]) extends GuessGameWithContextApp[F] {
+//    override implicit def F: Monad[F] = implicitly
+//
+//    override type Settings = GuessNumberGameSettings
+//    override type Guess = Int
+//    override type GuessResult = GuessResultWithFeedback[domain.GuessResult[Int], GuessNumberGameFeedback]
+//    override type Context = GameContext
+//
+//    override val gameSettings: GameSettings[F, Settings] =
+//      NumberGameSettings.make
+//
+//    override val gameContextBuilder: GameContextBuilder[F, Settings, Context] =
+//      GameContextBuilder.make(client)
+//
+//    override val gamePlayBuilder: GamePlayBuilder[F, Context, Guess, GuessResult] =
+//      GamePlayBuilder.make(client)
+//
+//    implicit val guessParser: GuessParser[Guess] = _.toInt
+//
+//    override val terminal: core.GameTerminal[F, Guess, GuessResult] = {
+//      import GameShowInstances._
+//      core.GameTerminal.make[F, Guess, GuessResult]
+//    }
+//
+//    override implicit val gameStatus: core.GameStatus[GuessResult] = new core.GameStatus[GuessResult] {
+//      override def gameIsFinished(guessResult: GuessResult): Boolean =
+//        guessResult.guessResult.gameIsFinished
+//    }
+//  }
+//}
