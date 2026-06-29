@@ -19,14 +19,14 @@ case class GameContext(gameId: GameId)
 
 object GamePlay {
   // TODO Запихнуть GameId как-нибудь в клиента?
-  def make[F[_], S, G, R](gameId: GameId, client: GuessGameHttpApiClient[F, S, G, R]) = new GamePlay[F, G, R] {
+  def make[F[_], S, G, R](gameId: GameId, client: GuessGameRemoteClient[F, S, G, R]) = new GamePlay[F, G, R] {
     def makeGuess(guess: G): F[R] =
       client.guess(gameId, guess)
   }
 }
 
 object GamePlayBuilder {
-  def make[F[_]: Applicative, S, G, R](client: GuessGameHttpApiClient[F, S, G, R]) = new GamePlayBuilder[F, G, R, GameContext] {
+  def make[F[_]: Applicative, S, G, R](client: GuessGameRemoteClient[F, S, G, R]) = new GamePlayBuilder[F, G, R, GameContext] {
     def buildGamePlay(gameContext: GameContext): F[GamePlay[F, G, R]] =
       GamePlay.make(gameContext.gameId, client).pure[F]
   }
@@ -88,7 +88,7 @@ object HttpClientGameEngine {
 //    }
 //  }
 
-  def make[F[_]: Concurrent, S, G, FB](client: GuessGameHttpApiClient[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]]) = new GameEngine[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]] {
+  def make[F[_]: Concurrent, S, G, FB](client: GuessGameRemoteClient[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]]) = new GameEngine[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]] {
     val gameService: core.GameService[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]] = gameSettings =>
       client
         .startGame(gameSettings)
@@ -97,6 +97,7 @@ object HttpClientGameEngine {
           guess => gameIdF >>= { gameId => client.guess(gameId, guess) }
         }
 
+    // TODO Вот тут есть duplication. А GameService выше можно к примеру в make вынести отдельный. Нужно подумать.
     implicit val gameStatus: core.GameStatus[GuessResultWithFeedback[domain.GuessResult[G], FB]] = new core.GameStatus[GuessResultWithFeedback[domain.GuessResult[G], FB]] {
       override def gameIsFinished(guessResult: GuessResultWithFeedback[domain.GuessResult[G], FB]): Boolean =
         guessResult.guessResult.gameIsFinished
