@@ -5,7 +5,7 @@ import cats.effect.implicits.genConcurrentOps_
 import cats.implicits._
 import cats.effect.{Concurrent, Sync}
 import cats.effect.std.Console
-import engine.core.{GameEngine, GameEngineWithContext, GuessGameApp, domain}
+import engine.core.{GuessGameApp, domain}
 import engine.core.domain.GameId
 import engine.core.syntax.GuessResultOps
 import engine.feedback.domain.GuessResultWithFeedback
@@ -74,7 +74,7 @@ object GamePlayBuilder {
 // TODO У меня тут клиент аж у в несколько слоёв оборачивается. Я думаю их можно убрать. Один как минимум
 // Либо вообще из client сделать сразу ClientGameEngine. И эта штука полностью судя по всему может быть generic относительно Result
 // Если исключить gameStatus
-object HttpClientGameEngine {
+object HttpClientGameService {
 //  def make[F[_]: Monad, S, G, FB](client: GuessGameHttpApiClient[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]]) = new GameEngineWithContext[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB], GameContext] {
 //    val gameContextBuilder: GameContextBuilder[F, S, GameContext] =
 //      gameSettings => client.startGame(gameSettings).map(GameContext)
@@ -88,21 +88,14 @@ object HttpClientGameEngine {
 //    }
 //  }
 
-  def make[F[_]: Concurrent, S, G, FB](client: GuessGameRemoteClient[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]]) = new GameEngine[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]] {
-    val gameService: core.GameService[F, S, G, GuessResultWithFeedback[domain.GuessResult[G], FB]] = gameSettings =>
+  def make[F[_]: Concurrent, S, G, R](client: GuessGameRemoteClient[F, S, G, R]): core.GameService[F, S, G, R] =
+    gameSettings =>
       client
         .startGame(gameSettings)
         .memoize
         .map { gameIdF =>
           guess => gameIdF >>= { gameId => client.guess(gameId, guess) }
         }
-
-    // TODO Вот тут есть duplication. А GameService выше можно к примеру в make вынести отдельный. Нужно подумать.
-    implicit val gameStatus: core.GameStatus[GuessResultWithFeedback[domain.GuessResult[G], FB]] = new core.GameStatus[GuessResultWithFeedback[domain.GuessResult[G], FB]] {
-      override def gameIsFinished(guessResult: GuessResultWithFeedback[domain.GuessResult[G], FB]): Boolean =
-        guessResult.guessResult.gameIsFinished
-    }
-  }
 }
 
 //object GameApp {

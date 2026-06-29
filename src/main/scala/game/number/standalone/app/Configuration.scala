@@ -42,7 +42,7 @@ object Configuration {
     }
   }
 
-  object ConsoleGuessGameApp {
+  object ConsoleHost {
     def make[F[_]: Console: FlatMap, S, G, R: Show](
       settings: GameSettings[F, S],
       service: GameService[F, S, G, R],
@@ -83,5 +83,5 @@ object Configuration {
 
   import GameShowInstances._
 
-  val app = ConsoleGuessGameApp.make(NumberGameSettings.make[MyF[Int, *]], numberGameWithFeedbackService, _.toInt)
+  val app = ConsoleHost.make(NumberGameSettings.make[MyF[Int, *]], numberGameWithFeedbackService, _.toInt)
 }

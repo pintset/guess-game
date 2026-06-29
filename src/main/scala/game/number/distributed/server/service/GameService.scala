@@ -5,8 +5,8 @@ import cats.implicits._
 import cats.effect._
 import cats.effect.std.Queue
 import cats.mtl.Stateful
-import engine.core.{GameEngine, GuessGameApp}
-import engine.service.core.{GameSettings, GameTerminal}
+import engine.core.GuessGameApp
+import engine.service.core.{GameService, GameSettings, GameTerminal}
 
 object StatefulRef {
   def of[F[_]: Ref.Make: Monad, A](initialState: A): F[Stateful[F, A]] = Ref.of[F, A](initialState).map { ref =>
@@ -59,7 +59,7 @@ object GameSettings {
 object HttpServerGameApp {
   def make[F[_]: Applicative, S, G, R](
     settings: S,
-    gameEngine: GameEngine[F, S, G, R],
+    service: GameService[F, S, G, R],
     guessQueue: Queue[F, G],
     guessResultQueue: Queue[F, R]) = new GuessGameApp[F] {
 
@@ -70,7 +70,7 @@ object HttpServerGameApp {
     val gameSettings: GameSettings[F, Settings] =
       GameSettings.make(settings)
 
-    val engine: GameEngine[F, Settings, Guess, GuessResult] = gameEngine
+    val gameService: GameService[F, Settings, Guess, GuessResult] = service
 
     val terminal: GameTerminal[F, Guess, GuessResult] =
       GameTerminal.make(guessQueue, guessResultQueue)

@@ -10,7 +10,6 @@ import engine.core.domain
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GameSession.GameSessionState
 import game.number.distributed.server.service.StatefulRef
-import game.number.standalone.app.Configuration.{DefaultGameEngine, DefaultGameWithFeedbackEngine}
 import game.number.standalone.model.domain.GuessNumberGameFeedback
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 import org.http4s.HttpApp

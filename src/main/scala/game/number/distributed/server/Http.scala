@@ -8,7 +8,7 @@ import cats.effect._
 import cats.effect.implicits._
 import cats.effect.std.Queue
 import cats.mtl.Stateful
-import engine.core.{GameEngine, GameEngineWithContext, GuessGameApp, domain}
+import engine.core.{GuessGameApp, domain}
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.GameSession.GameSessionState
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
@@ -22,7 +22,7 @@ import engine.service.core.{GameContext, GamePlay, GameSecretGenerator}
 import engine.service.feedback.GuessAnalyzer
 import game.number.distributed.server.service._
 import game.number.standalone.app.Configuration
-import game.number.standalone.app.Configuration.{DefaultGameEngine, DefaultGameWithFeedbackEngine}
+import game.number.standalone.app.Configuration.{DefaultGameService, DefaultGameWithFeedbackService}
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 import org.http4s.circe.CirceEntityCodec._
 import io.circe.generic.auto._
@@ -52,16 +52,16 @@ object Http {
 
     // Вот эта штука сразу же порождает domain.GuessResult[G]. Поэтому в чистом R, к сожалению, смысла нет
     // чтобы был тут чистый какой-то тип, оно должно порождать R (добавь type annotation чтобы это увидеть)
-    val guessGameEngine = DefaultGameEngine.make(secretGeneratorS)
+    val gameService = DefaultGameService.make(secretGeneratorS)
 
     // 2. guessGameEngineWithFeedback (здесь ещё подключается GameContext. Тоже фиксированный)
-    val guessGameWithFeedbackEngine = DefaultGameWithFeedbackEngine.make(guessGameEngine, guessAnalyzer)
+    val gameWithFeedbackService = DefaultGameWithFeedbackService.make(gameService, guessAnalyzer)
 
     // 3. app
     val guessQueueS: Queue[StateT[F, GamePlayState[G], *], G] = guessQueue.mapK(functionK)
     val guessResultQueueS: Queue[StateT[F, GamePlayState[G], *], GuessResultWithFeedback[domain.GuessResult[G], FB]] = guessResultQueue.mapK(functionK)
 
-    HttpServerGameApp.make(settings, guessGameWithFeedbackEngine, guessQueueS, guessResultQueueS)
+    HttpServerGameApp.make(settings, gameWithFeedbackService, guessQueueS, guessResultQueueS)
   }
 
   final case class GuessRequest[A](gameId: GameId, guess: A)
