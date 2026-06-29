@@ -45,6 +45,14 @@ trait GameService[F[_], S, G, R] {
   def createGame(gameSettings: S): F[GamePlay[F, G, R]]
 }
 
+abstract class GameServiceWithContext[F[_]: FlatMap, S, G, R, C] extends GameService[F, S, G, R] {
+  def gameContextBuilder: GameContextBuilder[F, S, C]
+  def gamePlayBuilder: GamePlayBuilder[F, G, R, C]
+
+  def createGame(gameSettings: S): F[GamePlay[F, G, R]] =
+    gameContextBuilder.buildContext(gameSettings) >>= gamePlayBuilder.buildGamePlay
+}
+
 //// Программа
 //case class GameService[F[_]: FlatMap, Settings, Context, Guess, GuessResult](
 //    gameContextBuilder: GameContextBuilder[F, Settings, Context],
