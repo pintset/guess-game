@@ -1,12 +1,15 @@
 package game.number.distributed.server.service
 
 import cats._
+import cats.arrow.FunctionK
+import cats.data.StateT
 import cats.implicits._
 import cats.effect._
 import cats.effect.std.Queue
 import cats.mtl.Stateful
 import engine.core.GuessGameApp
-import engine.service.core.{GameService, GameSettings, GameTerminal}
+import engine.service.core.GamePlay.GamePlayState
+import engine.service.core.{GameService, GameSettings, GameStatus, GameTerminal}
 
 object StatefulRef {
   def of[F[_]: Ref.Make: Monad, A](initialState: A): F[Stateful[F, A]] = Ref.of[F, A](initialState).map { ref =>
@@ -56,6 +59,14 @@ object GameSettings {
 // Стейт пока сам хранить не будем, только очереди
 // StatefulRef.of[F, GamePlayState[Int]](GamePlayState.initial[Int]).map { implicit stateful =>
 
+//trait ServerGuessGameApp[F[_], G, R] {
+//  def guessQueue: Queue[F, G]
+//  def guessResultQueue: Queue[F, R]
+//  def run: F[R]
+//}
+
+final case class ServerGuessGameApp[F[_], G, R](guessQueue: Queue[F, G], guessResultQueue: Queue[F, R], run: F[R])
+
 object HttpServerGameApp {
   def make[F[_]: Applicative, S, G, R](
     settings: S,
@@ -74,5 +85,30 @@ object HttpServerGameApp {
 
     val terminal: GameTerminal[F, Guess, GuessResult] =
       GameTerminal.make(guessQueue, guessResultQueue)
+  }
+}
+
+trait GameAppBuilder[F[_], S, G, R] {
+  def creatGameApp(settings: S): F[ServerGuessGameApp[F, G, R]]
+}
+
+object ServerGameAppBuilder {
+  def functionK[F[_]: Applicative, G] = new FunctionK[F, StateT[F, GamePlayState[G], *]] {
+    def apply[A](fa: F[A]): StateT[F, GamePlayState[G], A] =
+      StateT.liftF(fa)
+  }
+
+  def make[F[_]: Async, S, G, R: GameStatus](service: GameService[StateT[F, GamePlayState[G], *], S, G, R]) = new GameAppBuilder[F, S, G, R] {
+    def creatGameApp(settings: S): F[ServerGuessGameApp[F, G, R]] =
+        for {
+          guessQueue <- Queue.synchronous[F, G]
+          guessQueueS: Queue[StateT[F, GamePlayState[G], *], G] = guessQueue.mapK(functionK)
+          guessResultQueue <- Queue.synchronous[F, R]
+          guessResultQueueS: Queue[StateT[F, GamePlayState[G], *], R] = guessResultQueue.mapK(functionK)
+        } yield ServerGuessGameApp(
+          guessQueue,
+          guessResultQueue,
+          HttpServerGameApp.make(settings, service, guessQueueS, guessResultQueueS).run.runA(GamePlayState.initial)
+        )
   }
 }

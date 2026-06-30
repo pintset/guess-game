@@ -2,7 +2,7 @@ package engine.core
 
 import cats._
 import cats.implicits._
-import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal}
+import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameServiceNew, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
 trait GuessGameApp[F[_]] {
@@ -10,8 +10,11 @@ trait GuessGameApp[F[_]] {
   type Guess
   type GuessResult
 
-  def gameSettings: GameSettings[F, Settings]
-  def gameService: GameService[F, Settings, Guess, GuessResult] // Headless Game
+  def gameSettings: GameSettings[F, Settings] // Settings можно сделать частью gameService – иногда они есть, иногда их нет.
+                                              // Тогда всё что будет делать GameService, это создавать GamePlay: F[GamePlay[F, G, R]]
+                                              // И вот к нему нужно где-то добавлять терминал и цикл, а где-то не нужно.
+                                              // По идее, к GamePlay ты сможешь добавить и терминал с очередями
+  def gameService: GameService[F, Settings, Guess, GuessResult] // Headless Game Builder
   def terminal: GameTerminal[F, Guess, GuessResult]
 
   def run(implicit F: Monad[F], gameStatus: GameStatus[GuessResult]): F[GuessResult] = {
@@ -24,6 +27,24 @@ trait GuessGameApp[F[_]] {
     gameSettings.getSettings >>= gameService.createGame >>= play
   }
 }
+
+//trait GuessGameAppNoSettings[F[_]] {
+//  type Guess
+//  type GuessResult
+//
+//  def gameService: GameServiceNew[F, Guess, GuessResult] // Headless Game Builder
+//  def terminal: GameTerminal[F, Guess, GuessResult]
+//
+//  def run(implicit F: Monad[F], gameStatus: GameStatus[GuessResult]): F[GuessResult] = {
+//    def play(game: GamePlay[F, Guess, GuessResult]): F[GuessResult] =
+//      terminal.getNextGuess
+//        .flatMap(game.makeGuess)
+//        .flatTap(terminal.showGuessResult)
+//        .iterateUntil(gameStatus.gameIsFinished)
+//
+//    gameService.createGame >>= play
+//  }
+// }
 
 object GuessGameApp {
   type Aux[F[_], S, G, R] = GuessGameApp[F] {
