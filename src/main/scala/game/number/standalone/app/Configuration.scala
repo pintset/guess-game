@@ -21,11 +21,9 @@ import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecret
 
 object Configuration {
   object DefaultGameService {
-    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Sync, S, G: Eq](settings: GameSettings[F, S], secretGenerator: GameSecretGenerator[F, S, G]): GameServiceWithContext[F, S, G, GuessResult[G], GameContext[G]] = new GameServiceWithContext[F, S, G, GuessResult[G], GameContext[G]] {
-      val gameSettings: GameSettings[F, S] = settings
-
+    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Sync, S, G: Eq](gameSettings: GameSettings[F, S], secretGenerator: GameSecretGenerator[F, S, G]): GameServiceWithContext[F, S, G, GuessResult[G], GameContext[G]] = new GameServiceWithContext[F, S, G, GuessResult[G], GameContext[G]] {
       val gameContextBuilder: GameContextBuilder[F, S, GameContext[G]] =
-        GameContextBuilder.make(secretGenerator)
+        GameContextBuilder.make(gameSettings, secretGenerator)
 
       val gamePlayBuilder: GamePlayBuilder[F, G, GuessResult[G], GameContext[G]] =
         core.GamePlayBuilder.make
@@ -34,8 +32,6 @@ object Configuration {
 
   object DefaultGameWithFeedbackService {
     def make[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G, R, FB](gameService: GameServiceWithContext[F, S, G, R, GameContext[G]], guessAnalyzer: GuessAnalyzer[G, FB]): GameServiceWithContext[F, S, G, GuessResultWithFeedback[R, FB], GameContext[G]] = new GameServiceWithContext[F, S, G, GuessResultWithFeedback[R, FB], GameContext[G]] {
-      val gameSettings: GameSettings[F, S] = gameService.gameSettings
-
       val gameContextBuilder: GameContextBuilder[F, S, GameContext[G]] =
         gameService.gameContextBuilder
 
@@ -47,11 +43,10 @@ object Configuration {
   }
 
   object ConsoleHost {
-    def make[F[_]: Console: FlatMap, S, G, R: Show](
+    def make[F[_]: Console: FlatMap, G, R: Show](
       service: GameService[F, G, R],
       guessParser: GuessParser[G]
     ) = new GuessGameApp[F] {
-      type Settings = S
       type Guess = G
       type GuessResult = R
 

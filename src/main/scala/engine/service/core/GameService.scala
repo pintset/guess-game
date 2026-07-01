@@ -13,16 +13,17 @@ import engine.service.core.GameSession.GameSessionState
 import java.util.UUID
 
 trait GameContextBuilder[F[_], S, C] {
-  def buildContext(gameSettings: S): F[C]
+  def buildContext: F[C]
 }
 
 case class GameContext[A](answer: A)
 
 // Конкретная серверная реализация
 object GameContextBuilder {
-  def make[F[_]: Sync, S, G](secretGenerator: GameSecretGenerator[F, S, G]): GameContextBuilder[F, S, GameContext[G]] = new GameContextBuilder[F, S, GameContext[G]] {
-    override def buildContext(gameSettings: S): F[GameContext[G]] =
-      secretGenerator.generateSecret(gameSettings).map(GameContext)
+  def make[F[_]: Sync, S, G](gameSettings: GameSettings[F, S], secretGenerator: GameSecretGenerator[F, S, G]): GameContextBuilder[F, S, GameContext[G]] = new GameContextBuilder[F, S, GameContext[G]] {
+    override def buildContext: F[GameContext[G]] = {
+      (gameSettings.getSettings >>= secretGenerator.generateSecret).map(GameContext)
+    }
   }
 }
 
@@ -46,12 +47,11 @@ trait GameService[F[_], G, R] {
 }
 
 abstract class GameServiceWithContext[F[_]: FlatMap, S, G, R, C] extends GameService[F, G, R] {
-  def gameSettings: GameSettings[F, S]
   def gameContextBuilder: GameContextBuilder[F, S, C]
   def gamePlayBuilder: GamePlayBuilder[F, G, R, C]
 
   def createGame: F[GamePlay[F, G, R]] =
-    gameSettings.getSettings >>= gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
+    gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
 }
 
 //// Программа
@@ -78,10 +78,9 @@ abstract class GameServiceWithContext[F[_]: FlatMap, S, G, R, C] extends GameSer
 
 object GameService {
   def make[F[_]: FlatMap, S, G, R, C](
-      gameSettings: GameSettings[F, S],
       gameContextBuilder: GameContextBuilder[F, S, C],
       gamePlayBuilder: GamePlayBuilder[F, G, R, C]): GameService[F, G, R] = new GameService[F, G, R] {
     def createGame: F[GamePlay[F, G, R]] =
-      gameSettings.getSettings >>= gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
+      gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
   }
 }
