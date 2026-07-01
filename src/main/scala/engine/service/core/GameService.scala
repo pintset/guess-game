@@ -41,20 +41,17 @@ object GamePlayBuilder {
   }
 }
 
-trait GameService[F[_], S, G, R] {
-  def createGame(gameSettings: S): F[GamePlay[F, G, R]]
-}
-
-trait GameServiceNew[F[_], G, R] {
+trait GameService[F[_], G, R] {
   def createGame: F[GamePlay[F, G, R]]
 }
 
-abstract class GameServiceWithContext[F[_]: FlatMap, S, G, R, C] extends GameService[F, S, G, R] {
+abstract class GameServiceWithContext[F[_]: FlatMap, S, G, R, C] extends GameService[F, G, R] {
+  def gameSettings: GameSettings[F, S]
   def gameContextBuilder: GameContextBuilder[F, S, C]
   def gamePlayBuilder: GamePlayBuilder[F, G, R, C]
 
-  def createGame(gameSettings: S): F[GamePlay[F, G, R]] =
-    gameContextBuilder.buildContext(gameSettings) >>= gamePlayBuilder.buildGamePlay
+  def createGame: F[GamePlay[F, G, R]] =
+    gameSettings.getSettings >>= gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
 }
 
 //// Программа
@@ -80,10 +77,11 @@ abstract class GameServiceWithContext[F[_]: FlatMap, S, G, R, C] extends GameSer
 //}
 
 object GameService {
-  def make[F[_]: FlatMap, Settings, Guess, GuessResult, Context](
-      gameContextBuilder: GameContextBuilder[F, Settings, Context],
-      gamePlayBuilder: GamePlayBuilder[F, Guess, GuessResult, Context]): GameService[F, Settings, Guess, GuessResult] = new GameService[F, Settings, Guess, GuessResult] {
-    def createGame(gameSettings: Settings): F[GamePlay[F, Guess, GuessResult]] =
-      gameContextBuilder.buildContext(gameSettings) >>= gamePlayBuilder.buildGamePlay
+  def make[F[_]: FlatMap, S, G, R, C](
+      gameSettings: GameSettings[F, S],
+      gameContextBuilder: GameContextBuilder[F, S, C],
+      gamePlayBuilder: GamePlayBuilder[F, G, R, C]): GameService[F, G, R] = new GameService[F, G, R] {
+    def createGame: F[GamePlay[F, G, R]] =
+      gameSettings.getSettings >>= gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
   }
 }

@@ -2,19 +2,18 @@ package engine.core
 
 import cats._
 import cats.implicits._
-import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameServiceNew, GameSettings, GameStatus, GameTerminal}
+import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
 trait GuessGameApp[F[_]] {
-  type Settings
   type Guess
   type GuessResult
 
-  def gameSettings: GameSettings[F, Settings] // Settings можно сделать частью gameService – иногда они есть, иногда их нет.
+  // def gameSettings: GameSettings[F, Settings] // Settings можно сделать частью gameService – иногда они есть, иногда их нет.
                                               // Тогда всё что будет делать GameService, это создавать GamePlay: F[GamePlay[F, G, R]]
                                               // И вот к нему нужно где-то добавлять терминал и цикл, а где-то не нужно.
                                               // По идее, к GamePlay ты сможешь добавить и терминал с очередями
-  def gameService: GameService[F, Settings, Guess, GuessResult] // Headless Game Builder
+  def gameService: GameService[F, Guess, GuessResult] // Headless Game Builder
   def terminal: GameTerminal[F, Guess, GuessResult]
 
   def run(implicit F: Monad[F], gameStatus: GameStatus[GuessResult]): F[GuessResult] = {
@@ -24,7 +23,7 @@ trait GuessGameApp[F[_]] {
         .flatTap(terminal.showGuessResult)
         .iterateUntil(gameStatus.gameIsFinished)
 
-    gameSettings.getSettings >>= gameService.createGame >>= play
+    gameService.createGame >>= play
   }
 }
 
