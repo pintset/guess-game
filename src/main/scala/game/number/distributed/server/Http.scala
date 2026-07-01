@@ -150,7 +150,6 @@ object Http {
         for {
           settings <- req.as[S]
 
-
           gameId <- Async[F].delay(GameId(UUID.randomUUID()))
           app <- appBuilder.creatGameApp(settings)
 

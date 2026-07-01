@@ -88,14 +88,17 @@ object HttpClientGameService {
 //    }
 //  }
 
-  def make[F[_]: Concurrent, S, G, R](client: GuessGameRemoteClient[F, S, G, R]): core.GameService[F, S, G, R] =
-    gameSettings =>
-      client
-        .startGame(gameSettings)
-        .memoize
-        .map { gameIdF =>
-          guess => gameIdF >>= { gameId => client.guess(gameId, guess) }
-        }
+  def make[F[_]: Concurrent, S, G, R](client: GuessGameRemoteClient[F, S, G, R], gameSettings: GameSettings[F, S]): core.GameService[F, G, R] = new core.GameService[F, G, R] {
+    def createGame: F[GamePlay[F, G, R]] =
+      gameSettings.getSettings >>= { settings =>
+        client
+          .startGame(settings)
+          .memoize
+          .map { gameIdF =>
+            guess => gameIdF >>= { gameId => client.guess(gameId, guess) }
+          }
+      }
+  }
 }
 
 //object GameApp {

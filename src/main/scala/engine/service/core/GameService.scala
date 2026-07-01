@@ -21,7 +21,7 @@ case class GameContext[A](answer: A)
 // Конкретная серверная реализация
 object GameContextBuilder {
   def make[F[_]: Sync, S, G](gameSettings: GameSettings[F, S], secretGenerator: GameSecretGenerator[F, S, G]): GameContextBuilder[F, S, GameContext[G]] = new GameContextBuilder[F, S, GameContext[G]] {
-    override def buildContext: F[GameContext[G]] = {
+    def buildContext: F[GameContext[G]] = {
       (gameSettings.getSettings >>= secretGenerator.generateSecret).map(GameContext)
     }
   }

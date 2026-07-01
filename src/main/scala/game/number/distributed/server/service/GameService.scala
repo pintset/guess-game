@@ -68,20 +68,15 @@ object GameSettings {
 final case class ServerGuessGameApp[F[_], G, R](guessQueue: Queue[F, G], guessResultQueue: Queue[F, R], run: F[R])
 
 object HttpServerGameApp {
-  def make[F[_]: Applicative, S, G, R](
-    settings: S,
-    service: GameService[F, S, G, R],
+  def make[F[_]: Applicative, G, R](
+    service: GameService[F, G, R],
     guessQueue: Queue[F, G],
     guessResultQueue: Queue[F, R]) = new GuessGameApp[F] {
 
-    type Settings = S
     type Guess = G
     type GuessResult = R
 
-    val gameSettings: GameSettings[F, Settings] =
-      GameSettings.make(settings)
-
-    val gameService: GameService[F, Settings, Guess, GuessResult] = service
+    val gameService: GameService[F, Guess, GuessResult] = service
 
     val terminal: GameTerminal[F, Guess, GuessResult] =
       GameTerminal.make(guessQueue, guessResultQueue)
@@ -98,7 +93,7 @@ object ServerGameAppBuilder {
       StateT.liftF(fa)
   }
 
-  def make[F[_]: Async, S, G, R: GameStatus](service: GameService[StateT[F, GamePlayState[G], *], S, G, R]) = new GameAppBuilder[F, S, G, R] {
+  def make[F[_]: Async, S, G, R: GameStatus](serviceBuilder: S => GameService[StateT[F, GamePlayState[G], *], G, R]) = new GameAppBuilder[F, S, G, R] {
     def creatGameApp(settings: S): F[ServerGuessGameApp[F, G, R]] =
         for {
           guessQueue <- Queue.synchronous[F, G]
@@ -108,7 +103,7 @@ object ServerGameAppBuilder {
         } yield ServerGuessGameApp(
           guessQueue,
           guessResultQueue,
-          HttpServerGameApp.make(settings, service, guessQueueS, guessResultQueueS).run.runA(GamePlayState.initial)
+          HttpServerGameApp.make(serviceBuilder(settings), guessQueueS, guessResultQueueS).run.runA(GamePlayState.initial)
         )
   }
 }

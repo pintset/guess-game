@@ -22,8 +22,8 @@ object ClientApp extends IOApp.Simple {
   def program[F[_]: Async: Console, S: Encoder, G: Encoder, R: Decoder: Show: GameStatus](settings: GameSettings[F, S], parser: GuessParser[G]): F[Unit] = {
     Http.resource[F, S, G, R](uri"http://localhost:9001")
       .map { client =>
-        val gameService = HttpClientGameService.make[F, S, G, R](client)
-        ConsoleHost.make(settings, gameService, parser)
+        val gameService = HttpClientGameService.make[F, S, G, R](client, settings)
+        ConsoleHost.make(gameService, parser)
       }
       .use { app => app.run }
       .void
