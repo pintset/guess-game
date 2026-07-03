@@ -9,7 +9,7 @@ import cats.effect.std.Queue
 import cats.mtl.Stateful
 import engine.core.GuessGameApp
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GameService, GameSettings, GameStatus, GameTerminal}
+import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus, GameTerminal}
 
 object StatefulRef {
   def of[F[_]: Ref.Make: Monad, A](initialState: A): F[Stateful[F, A]] = Ref.of[F, A](initialState).map { ref =>
@@ -81,6 +81,13 @@ object HttpServerGameApp {
     val terminal: GameTerminal[F, Guess, GuessResult] =
       GameTerminal.make(guessQueue, guessResultQueue)
   }
+}
+
+// Мне нужен только GamePlay. Отвечать нужно только результатом. А потом ещё нужно будет сделать опцию удаления игры
+// из стейта, если она была завершена
+
+trait ServerGameService[F[_], S, G, R] {
+  def createGame(settings: S): F[GamePlay[F, G, R]]
 }
 
 trait GameAppBuilder[F[_], S, G, R] {
