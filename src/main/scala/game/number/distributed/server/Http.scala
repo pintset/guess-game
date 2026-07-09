@@ -126,17 +126,22 @@ object Http {
   // инстанс игры исключительно ради того, что в ней хранятся сеттинги. А так, мне бы хватило лишь
   // одного инстанса для всех игр.
   final case class GameAppState[F[_], G, R](
-    gamePlayState: GamePlayState[G],
-    gamePlay: GamePlay[StateT[F, GamePlayState[G], *], G, R]
+    gamePlay: GamePlay[F, G, R]
   )
 
   final case class GuessRequest[A](gameId: GameId, guess: A)
+
+//  type HasGameSession[F[_]] = Stateful[F, GameSessionState[GamePlay[F, G, R]]]
+//  object HasGameSession {
+//    def apply[F[_]: Stateful[*[_], GameSessionState[GamePlay[F, G, R]]], G, R]: HasGameSession[F, G, R] = implicitly
+//  }
 
   // TODO Можно добавлять дополнительный endpoint feedback и хранить для него последнее значение, которое с сервера можно
   // TODO В чём проблема? Проблема в том что мне неудобно будет удалять интанс игры. Его нужно удалять только после того как заберут feedback
   // TODO А его в некоторых случаях вообще могут никогда не забрать.
   // Routes, по идее, нужно переписать на R. Чтобы вместо GuessResultWithFeedback[domain.GuessResult[G], FB] был R
-  def make[F[_]: Async: Stateful[*[_], GameSessionState[GameAppState[F, G, R]]], S: Decoder, G: Decoder, R: Encoder](gameService: ServerGameService[StateT[F, GamePlayState[G], *], S, G, R]): HttpRoutes[F] = {
+  // Здесь мне нужен только GameSession. Но получается что в будущем к F присоединиться ещё и GamePlayState.
+  def make[F[_]: Async: Stateful[*[_], GameSessionState[GamePlay[F, G, R]]], S: Decoder, G: Decoder, R: Encoder, ST](gameService: ServerGameService[F, S, G, R]): HttpRoutes[F] = {
     val dsl = new Http4sDsl[F] {}
     import dsl._
 
@@ -144,19 +149,14 @@ object Http {
       case req @ POST -> Root / "guess" =>
         for {
           guessRequestBody <- req.as[GuessRequest[G]]
-          gamePlays <- Stateful[F, GameSessionState[GameAppState[F, G, R]]].get // modify/update
 
-          gamePlayWithState = gamePlays.getGame(guessRequestBody.gameId)
-          gamePlay = gamePlayWithState.gamePlay
-          gameState = gamePlayWithState.gamePlayState
+          gamePlays <- Stateful[F, GameSessionState[GamePlay[F, G, R]]].get
+          gamePlay = gamePlays.getGame(guessRequestBody.gameId)
 
-          guessResult <- gamePlay.makeGuess(guessRequestBody.guess).run(gameState)
+          // Что такое здесь GamePlay?
+          guessResult <- gamePlay.makeGuess(guessRequestBody.guess)
 
-          _ <- Stateful[F, GameSessionState[GameAppState[F, G, R]]].modify(games =>
-            games.updateGame(guessRequestBody.gameId, gamePlayWithState.copy(gamePlayState = guessResult._1))
-          )
-
-          response <- Ok(guessResult._2)
+          response <- Ok(guessResult)
         } yield response
 
       case req @ POST -> Root / "start" =>
@@ -164,12 +164,12 @@ object Http {
           settings <- req.as[S]
 
           gameId <- Async[F].delay(GameId(UUID.randomUUID()))
-          gamePlay <- gameService.createGame(settings).runA(GamePlayState.initial) // Ugly
+          gamePlay <- gameService.createGame(settings)
 
           // Вот это стейтфул отношения к игре не имеет. Он нужен исключительно для того, чтобы хранить сами очереди
           // тут можно вместо очередей, хранить ref на саму игру. Это если очереди будут внутри игры.
-          _ <- Stateful[F, GameSessionState[GameAppState[F, G, R]]].modify(games =>
-            games.updateGame(gameId, GameAppState(GamePlayState.initial, gamePlay))
+          _ <- Stateful[F, GameSessionState[GamePlay[F, G, R]]].modify(games =>
+            games.updateGame(gameId, gamePlay)
           )
 
           response <- Created(gameId)

@@ -10,6 +10,7 @@ import cats.mtl.Stateful
 import engine.core.GuessGameApp
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus, GameTerminal}
+import game.number.standalone.app.Configuration.HasGamePlayState
 
 object StatefulRef {
   def of[F[_]: Ref.Make: Monad, A](initialState: A): F[Stateful[F, A]] = Ref.of[F, A](initialState).map { ref =>
@@ -95,7 +96,7 @@ trait GameAppBuilder[F[_], S, G, R] {
 }
 
 object ServerGameAppBuilder {
-  def functionK[F[_]: Applicative, G] = new FunctionK[F, StateT[F, GamePlayState[G], *]] {
+  def functionK[F[_]: Applicative, G] = new FunctionK[F, HasGamePlayState[F, G, *]] {
     def apply[A](fa: F[A]): StateT[F, GamePlayState[G], A] =
       StateT.liftF(fa)
   }

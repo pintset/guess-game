@@ -20,6 +20,12 @@ import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumber
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
 
 object Configuration {
+  type HasGamePlayState[F[_], G, A] = StateT[F, GamePlayState[G], A]
+
+  object HasGamePlayState {
+    def apply[F[_]: StateT[*[_], GamePlayState[G], A], G, A]: HasGamePlayState[F, G, A] = implicitly
+  }
+
   object DefaultGameService {
     def make[F[_]: Stateful[*[_], GamePlayState[G]]: Sync, S, G: Eq](gameSettings: GameSettings[F, S], secretGenerator: GameSecretGenerator[F, S, G]): GameServiceWithContext[F, S, G, GuessResult[G], GameContext[G]] = new GameServiceWithContext[F, S, G, GuessResult[G], GameContext[G]] {
       val gameContextBuilder: GameContextBuilder[F, S, GameContext[G]] =
@@ -59,7 +65,7 @@ object Configuration {
 
   type MyF[G, A] = StateT[IO, GamePlayState[G], A]
 
-  // Оказывается, можно указывать не все generic параметры! :)
+  // Оказывается, можно указывать не все generic параметры! :) ??? Наверное нет, всётаки нужно. Там всё остальное указано
   val numberGameService = DefaultGameService.make(NumberGameSettings.make[MyF[Int, *]], NumberGameSecretGenerator.make[MyF[Int, *]])
   val numberGameWithFeedbackService = DefaultGameWithFeedbackService.make(numberGameService, NumberGameGuessAnalyzer.make)
 
