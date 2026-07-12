@@ -18,6 +18,13 @@ object GameTerminal {
     override def showGuessResult(guessResult: R): F[Unit] =
       Console[F].println(guessResult.show)
   }
+
+  class PartiallyApplied[F[_]: FlatMap: Console] {
+    def apply[G, R: Show](guessParser: GuessParser[G]): GameTerminal[F, G, R] =
+      make[F, G, R](guessParser)
+  }
+
+  def makeF[F[_]: FlatMap: Console] = new PartiallyApplied[F]
 }
 
 //trait GameTerminal2[F[_], P <: GameProtocol] {

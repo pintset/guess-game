@@ -15,6 +15,7 @@ import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.{DefaultGameContextBuilder, DefaultGamePlayBuilder, GameContext, GameContextBuilder, GamePlay, GamePlayBuilder, GameSecretGenerator, GameService, GameServiceWithContext, GameSettings, GameStatus, GameTerminal, GuessParser}
 import engine.service.core.GameSession.GameSessionState
 import engine.service.feedback.GuessAnalyzer
+import game.number.standalone.app.Configuration.DefaultGuessGameWithFeedbackService
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
@@ -40,17 +41,38 @@ object Configuration {
 
 
   // Создать сущность которая передаёт все зависимости
-  object DefaultGuessGameWithFeedbackApp {
-    def program[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G: Eq, FB](
+  object DefaultGuessGameWithFeedbackService {
+//    def program[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G: Eq, FB](
+//      gameSettings: GameSettings[F, S], // Basic service dependency
+//      secretGenerator: GameSecretGenerator[F, S, G], // Basic service dependency
+//
+//      guessAnalyzer: GuessAnalyzer[G, FB], // Feedback dependency
+//
+//      gameTerminal: GameTerminal[F, G, GuessResultWithFeedback[GuessResult[G], FB]] // Basic dep, но зависит от R (GuessResult), т.е. от сервиса, или от GamePlayBuilder. Именно на основе его типа строиться терминал. Попробовать написать общий консольный
+//    )(
+//      implicit gameStatus: GameStatus[GuessResultWithFeedback[GuessResult[G], FB]]
+//    ): GuessGameApp[F, G, GuessResultWithFeedback[GuessResult[G], FB]] = { // Статус должен как бы исходить от типа, и автоматически подтяшивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
+//      // 1 Подходит для дефолтной игры
+//      val gameContextBuilder = DefaultGameContextBuilder.make(gameSettings, secretGenerator)
+//
+//      // 2.1 Подходит для дефолтной игры
+//      val gamePlayBuilder = DefaultGamePlayBuilder.make
+//
+//      // 2.2 Для игры с feedback (можно сделать Ops withFeedback)
+//      val gamePlayWithFeedbackBuilder = DefaultGamePlayWithFeedbackBuilder.make(gamePlayBuilder, guessAnalyzer)
+//
+//      // 3. Теперь только получаем сервис
+//      val gameService = GameServiceWithContext.make(gameContextBuilder, gamePlayWithFeedbackBuilder)
+//
+//      GuessGameApp(gameService, gameTerminal)
+//    }
+
+    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G: Eq, FB](
       gameSettings: GameSettings[F, S], // Basic service dependency
       secretGenerator: GameSecretGenerator[F, S, G], // Basic service dependency
 
       guessAnalyzer: GuessAnalyzer[G, FB], // Feedback dependency
-
-      gameTerminal: GameTerminal[F, G, GuessResultWithFeedback[GuessResult[G], FB]] // Basic dep, но зависит от R (GuessResult), т.е. от сервиса, или от GamePlayBuilder. Именно на основе его типа строиться терминал. Попробовать написать общий консольный
-    )(
-      implicit gameStatus: GameStatus[GuessResultWithFeedback[GuessResult[G], FB]]
-    ): GuessGameApp[F, G, GuessResultWithFeedback[GuessResult[G], FB]] = { // Статус должен как бы исходить от типа, и автоматически подтяшивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
+    ): GameService[F, G, GuessResultWithFeedback[GuessResult[G], FB]] = { // Статус должен как бы исходить от типа, и автоматически подтяшивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
       // 1 Подходит для дефолтной игры
       val gameContextBuilder = DefaultGameContextBuilder.make(gameSettings, secretGenerator)
 
@@ -61,24 +83,71 @@ object Configuration {
       val gamePlayWithFeedbackBuilder = DefaultGamePlayWithFeedbackBuilder.make(gamePlayBuilder, guessAnalyzer)
 
       // 3. Теперь только получаем сервис
-      val gameService = GameServiceWithContext.make(gameContextBuilder, gamePlayWithFeedbackBuilder)
-
-      GuessGameApp(gameService, gameTerminal)
+      GameServiceWithContext.make(gameContextBuilder, gamePlayWithFeedbackBuilder)
     }
+
+    class PartiallyApplied[F[_]: Monad] {
+      def apply[S, G, FB](
+        gameSettings: GameSettings[F, S],
+        secretGenerator: GameSecretGenerator[F, S, G],
+        guessAnalyzer: GuessAnalyzer[G, FB]
+      )(
+        implicit s: Stateful[F, GamePlayState[G]],
+        eq: Eq[G]
+      ) = make[F, S, G, FB](gameSettings, secretGenerator, guessAnalyzer)
+    }
+
+    def makeF[F[_]: Monad] = new PartiallyApplied[F]
+
+//    class PartiallyApplied[F[_]: Monad]{
+//      def apply[S, G, FB](
+//        gameSettings: GameSettings[F, S], // Basic service dependency
+//        secretGenerator: GameSecretGenerator[F, S, G], // Basic service dependency
+//
+//        guessAnalyzer: GuessAnalyzer[G, FB], // Feedback dependency
+//
+//        gameTerminal: GameTerminal[F, G, GuessResultWithFeedback[GuessResult[G], FB]] // Basic dep, но зависит от R (GuessResult), т.е. от сервиса, или от GamePlayBuilder. Именно на основе его типа строиться терминал. Попробовать написать общий консольный
+//      )(
+//        implicit gameStatus: GameStatus[GuessResultWithFeedback[GuessResult[G], FB]],
+//        s: Stateful[F, GamePlayState[G]],
+//        eq: Eq[G]
+//      ) = program(gameSettings, secretGenerator, guessAnalyzer, gameTerminal)
+//    }
+
+  //  def makeF[F[_]: Monad] = new PartiallyApplied[F]
   }
 
   // type MyF[G, A] = StateT[IO, GamePlayState[G], A]
 
   import GameShowInstances._
 
-  val terminal = GameTerminal.make[StateT[IO, GamePlayState[Int], *], Int, GuessResultWithFeedback[GuessResult[Int], Option[GuessNumberGameFeedback]]](guessParser = _.toInt) // Ещё GuessParser. Его тоже нужно добавить в цепочку (pipeline)
+  object ConsoleGuessGameApp {
+    def make[F[_]: Monad: Console, G, R: Show: GameStatus](parser: GuessParser[G], gameService: GameService[F, G, R]) = {
+      val terminal = GameTerminal.make[F, G, R](parser)
+      GuessGameApp(gameService, terminal)
+    }
+  }
 
-  val app = DefaultGuessGameWithFeedbackApp.program[StateT[IO, GamePlayState[Int], *], GuessNumberGameSettings, Int, Option[GuessNumberGameFeedback]](
+  // val terminal = GameTerminal.make[StateT[IO, GamePlayState[Int], *], Int, GuessResultWithFeedback[GuessResult[Int], Option[GuessNumberGameFeedback]]](guessParser = _.toInt) // Ещё GuessParser. Его тоже нужно добавить в цепочку (pipeline)
+  // val terminal = GameTerminal.makeF[StateT[IO, GamePlayState[Int], *]].apply(guessParser = _.toInt)
+
+  val service = DefaultGuessGameWithFeedbackService.makeF[StateT[IO, GamePlayState[Int], *]].apply(
     NumberGameSettings.make,
     NumberGameSecretGenerator.make,
-    NumberGameGuessAnalyzer.make,
-    terminal
+    NumberGameGuessAnalyzer.make
   )
+
+//  val terminal: GameTerminal[StateT[IO, GamePlayState[Int], *], Int, GuessResultWithFeedback[GuessResult[Int], Option[GuessNumberGameFeedback]]] =
+//    GameTerminal.makeF[StateT[IO, GamePlayState[Int], *]].apply(_.toInt)
+
+  val app = ConsoleGuessGameApp.make(_.toInt, service)
+
+//  val app = DefaultGuessGameWithFeedbackApp.makeF[StateT[IO, GamePlayState[Int], *]].apply(
+//    NumberGameSettings.make,
+//    NumberGameSecretGenerator.make,
+//    NumberGameGuessAnalyzer.make,
+//    terminal
+//  )
 
 //  object DefaultGameService {
 //    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Sync, S, G: Eq](gameSettings: GameSettings[F, S], secretGenerator: GameSecretGenerator[F, S, G]): GameServiceWithContext[F, S, G, GuessResult[G], GameContext[G]] = new GameServiceWithContext[F, S, G, GuessResult[G], GameContext[G]] {
