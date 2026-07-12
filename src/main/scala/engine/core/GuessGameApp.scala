@@ -2,30 +2,39 @@ package engine.core
 
 import cats._
 import cats.implicits._
-import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus, GameTerminal}
+import engine.core.domain.GuessResult.AttemptsAvailable.gameIsFinished
+import engine.service.core.{GameService, GameStatus, GameTerminal}
 import engine.core.syntax._
 
-trait GuessGameApp[F[_]] {
-  type Guess
-  type GuessResult
-
-  // def gameSettings: GameSettings[F, Settings] // Settings можно сделать частью gameService – иногда они есть, иногда их нет.
-                                              // Тогда всё что будет делать GameService, это создавать GamePlay: F[GamePlay[F, G, R]]
-                                              // И вот к нему нужно где-то добавлять терминал и цикл, а где-то не нужно.
-                                              // По идее, к GamePlay ты сможешь добавить и терминал с очередями
-  def gameService: GameService[F, Guess, GuessResult] // Headless Game Builder
-  def terminal: GameTerminal[F, Guess, GuessResult]
-
-  def run(implicit F: Monad[F], gameStatus: GameStatus[GuessResult]): F[GuessResult] = {
-    def play(game: GamePlay[F, Guess, GuessResult]): F[GuessResult] =
-      terminal.getNextGuess
-        .flatMap(game.makeGuess)
-        .flatTap(terminal.showGuessResult)
-        .iterateUntil(gameStatus.gameIsFinished)
-
-    gameService.createGame >>= play
-  }
+final case class GuessGameApp[F[_]: Monad, G, R: GameStatus](
+  gameService: GameService[F, G, R],
+  gameTerminal: GameTerminal[F, G, R]
+) {
+  def run: F[R] =
+    gameService.createGame >>= { game => game.play(gameTerminal) }
 }
+
+//trait GuessGameApp[F[_]] {
+//  type Guess
+//  type GuessResult
+//
+//  // def gameSettings: GameSettings[F, Settings] // Settings можно сделать частью gameService – иногда они есть, иногда их нет.
+//                                              // Тогда всё что будет делать GameService, это создавать GamePlay: F[GamePlay[F, G, R]]
+//                                              // И вот к нему нужно где-то добавлять терминал и цикл, а где-то не нужно.
+//                                              // По идее, к GamePlay ты сможешь добавить и терминал с очередями
+//  def gameService: GameService[F, Guess, GuessResult] // Headless Game Builder
+//  def terminal: GameTerminal[F, Guess, GuessResult]
+//
+//  def run(implicit F: Monad[F], gameStatus: GameStatus[GuessResult]): F[GuessResult] = {
+//    def play(game: GamePlay[F, Guess, GuessResult]): F[GuessResult] =
+//      terminal.getNextGuess
+//        .flatMap(game.makeGuess)
+//        .flatTap(terminal.showGuessResult)
+//        .iterateUntil(gameStatus.gameIsFinished)
+//
+//    gameService.createGame >>= play
+//  }
+// }
 
 //trait GuessGameAppNoSettings[F[_]] {
 //  type Guess
@@ -45,13 +54,13 @@ trait GuessGameApp[F[_]] {
 //  }
 // }
 
-object GuessGameApp {
-  type Aux[F[_], S, G, R] = GuessGameApp[F] {
-    type Settings = S
-    type Guess = G
-    type GuessResult = R
-  }
-}
+//object GuessGameApp {
+//  type Aux[F[_], S, G, R] = GuessGameApp[F] {
+//    type Settings = S
+//    type Guess = G
+//    type GuessResult = R
+//  }
+//}
 
 //// TODO Вот это можно сделать трейтом, и подмешивать. Оно не везде будет.
 //trait GuessGameWithContextApp[F[_]] extends GuessGameApp[F] {

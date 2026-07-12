@@ -4,6 +4,8 @@ import cats._
 import cats.implicits._
 import cats.mtl._
 import engine.core.domain.{GameResult, GuessResult}
+import engine.core.syntax.GuessResultOps
+import engine.service.core.GamePlay.GamePlayState
 
 // TODO данному сервису, через имплиститы, можено присоединить gameLoop
 // И добавить функцию play. Получится условно:
@@ -16,6 +18,20 @@ trait GamePlay[F[_], G, R] {
 // Реализация GamePlay здесь будет СЕРВЕРНАЯ. Но указания на этого никакого не будет. Это будет
 // как-бы обычная реализация. Просто потом сделаем сверху клиент-серверный слой. Тоже общий.
 object GamePlay {
+  // User Story (Program)
+  def playGame[F[_]: Monad, G, R: GameStatus](game: GamePlay[F, G, R], terminal: GameTerminal[F, G, R]): F[R] =
+    terminal.getNextGuess
+      .flatMap(game.makeGuess)
+      .flatTap(terminal.showGuessResult)
+      .iterateUntil(_.gameIsFinished)
+
+  implicit class GamePlayOps[F[_]: Monad, G, R: GameStatus](val game: GamePlay[F, G, R]) {
+    def play(terminal: GameTerminal[F, G, R]): F[R] =
+      playGame(game, terminal)
+  }
+
+  // Ниже у нас идёт интерпретатор.
+
   // TODO attemptsLeft as setting
   // Серверный GamePlayState.
   // Храним его извне, как внешнюю варку (Stateful), т.к. используем ФП.
@@ -30,23 +46,23 @@ object GamePlay {
   object GamePlayState {
     def initial[A] = GamePlayState[A](4, List.empty)
   }
+}
 
+object DefaultGamePlay {
   // TODO Тут (в Stateful) доступны всякие inspect и прочее. Подумай чтобы использовать
   // TODO. Rename: StepResult ???
-  def make[F[_]: FlatMap: Stateful[*[_], GamePlayState[Guess]], Guess: Eq](answer: Guess): GamePlay[F, Guess, GuessResult[Guess]] = new GamePlay[F, Guess, GuessResult[Guess]] {
-    def makeGuess(guess: Guess): F[GuessResult[Guess]] = {
-      def evalGuessResult(gamePlayState: GamePlayState[Guess]): GuessResult[Guess] =
-        if (answer === guess)
-          GuessResult.GameFinished(GameResult.Won)
-        else if (gamePlayState.attemptsLeft == 0)
-          GuessResult.GameFinished(GameResult.Lost(answer))
-        else
-          GuessResult.AttemptsAvailable
+  def make[F[_]: FlatMap, G: Eq](answer: G)(implicit S: Stateful[F, GamePlayState[G]]): GamePlay[F, G, GuessResult[G]] = guess => {
+    def evalGuessResult(gamePlayState: GamePlayState[G]): GuessResult[G] =
+      if (answer === guess)
+        GuessResult.GameFinished(GameResult.Won)
+      else if (gamePlayState.attemptsLeft == 0)
+        GuessResult.GameFinished(GameResult.Lost(answer))
+      else
+        GuessResult.AttemptsAvailable
 
-      for {
-        guessResult <- Stateful.inspect(evalGuessResult)
-        _ <- Stateful.modify[F, GamePlayState[Guess]](_.addGuess(guess))
-      } yield guessResult
-    }
+    for {
+      guessResult <- S.inspect(evalGuessResult)
+      _ <- S.modify(_.addGuess(guess))
+    } yield guessResult
   }
 }

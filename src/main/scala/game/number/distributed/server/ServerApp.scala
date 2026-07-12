@@ -13,7 +13,7 @@ import engine.core.domain
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.GameSession.GameSessionState
-import engine.service.core.{GamePlay, GameSettings}
+import engine.service.core.{GameContext, GamePlay, GameService, GameServiceWithContext, GameSettings}
 import game.number.distributed.server.service.{GameAppBuilder, GameSettings, HttpServerGameApp, ServerGameAppBuilder, ServerGameService, ServerGuessGameApp, StatefulRef}
 import game.number.standalone.app.Configuration.{DefaultGameService, DefaultGameWithFeedbackService}
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
@@ -24,6 +24,14 @@ import io.circe.generic.auto._
 
 object ServerApp extends IOApp.Simple {
   type ServerState[F[_]] = Stateful[F, GameSessionState[GamePlay[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], Option[GuessNumberGameFeedback]]]]]
+
+  object Test {
+    def createService[F[_]: Async: Stateful[*[_], GamePlayState[Int]]](settings: GuessNumberGameSettings): GameService[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], Option[GuessNumberGameFeedback]]] = {
+      val gameSettings = GameSettings.make[F, GuessNumberGameSettings](settings)
+      val gameService = DefaultGameService.make(gameSettings, NumberGameSecretGenerator.make)
+      DefaultGameWithFeedbackService.make(gameService, NumberGameGuessAnalyzer.make)
+    }
+  }
 
   def httpApp[F[_]: Async: ServerState]: HttpApp[F] = {
     val gameService =

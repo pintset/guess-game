@@ -7,7 +7,7 @@ import cats.effect._
 import engine.core.domain.GameId
 import engine.service.core.GamePlay.GamePlayState
 import engine.core.syntax.StatefulOps
-import engine.core.domain
+import engine.core.domain._
 import engine.service.core.GameSession.GameSessionState
 
 import java.util.UUID
@@ -19,8 +19,11 @@ trait GameContextBuilder[F[_], S, C] {
 case class GameContext[A](answer: A)
 
 // Конкретная серверная реализация
-object GameContextBuilder {
-  def make[F[_]: Sync, S, G](gameSettings: GameSettings[F, S], secretGenerator: GameSecretGenerator[F, S, G]): GameContextBuilder[F, S, GameContext[G]] = new GameContextBuilder[F, S, GameContext[G]] {
+object DefaultGameContextBuilder {
+  def make[F[_]: FlatMap, S, G](
+    gameSettings: GameSettings[F, S],
+    secretGenerator: GameSecretGenerator[F, S, G]
+  ): GameContextBuilder[F, S, GameContext[G]] = new GameContextBuilder[F, S, GameContext[G]] {
     def buildContext: F[GameContext[G]] = {
       (gameSettings.getSettings >>= secretGenerator.generateSecret).map(GameContext)
     }
@@ -33,11 +36,11 @@ trait GamePlayBuilder[F[_], G, R, C] {
 
 // Конкретная СЕРВЕРНАЯ реализация
 // Как её сделать не серверной? Нужно убрать GamePlayState
-object GamePlayBuilder {
+object DefaultGamePlayBuilder {
   // TODO GameContext сразу передаётся в GamePlay. GamePlayBuilder как бы не нужен получается.
-  def make[F[_]: Monad: Stateful[*[_], GamePlayState[Guess]], Guess: Eq]: GamePlayBuilder[F, Guess, domain.GuessResult[Guess], GameContext[Guess]] = new GamePlayBuilder[F, Guess, domain.GuessResult[Guess], GameContext[Guess]] {
-    override def buildGamePlay(gameContext: GameContext[Guess]): F[GamePlay[F, Guess, domain.GuessResult[Guess]]] = {
-      GamePlay.make[F, Guess](gameContext.answer).pure[F]
+  def make[F[_]: Monad: Stateful[*[_], GamePlayState[G]], G: Eq]: GamePlayBuilder[F, G, GuessResult[G], GameContext[G]] = new GamePlayBuilder[F, G, GuessResult[G], GameContext[G]] {
+    override def buildGamePlay(gameContext: GameContext[G]): F[GamePlay[F, G, GuessResult[G]]] = {
+      DefaultGamePlay.make[F, G](gameContext.answer).pure[F]
     }
   }
 }
@@ -46,13 +49,24 @@ trait GameService[F[_], G, R] {
   def createGame: F[GamePlay[F, G, R]]
 }
 
-abstract class GameServiceWithContext[F[_]: FlatMap, S, G, R, C] extends GameService[F, G, R] {
-  def gameContextBuilder: GameContextBuilder[F, S, C]
-  def gamePlayBuilder: GamePlayBuilder[F, G, R, C]
-
-  def createGame: F[GamePlay[F, G, R]] =
-    gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
+// Этот не зависит от типов. Поэтому default добавлять не нужно
+object GameServiceWithContext {
+  def make[F[_]: FlatMap, S, G, R, C](
+    gameContextBuilder: GameContextBuilder[F, S, C],
+    gamePlayBuilder: GamePlayBuilder[F, G, R, C]
+  ): GameService[F, G, R] = new GameService[F, G, R] {
+    def createGame: F[GamePlay[F, G, R]] =
+      gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
+  }
 }
+
+//abstract class GameServiceWithContext[F[_]: FlatMap, S, G, R, C] extends GameService[F, G, R] {
+//  def gameContextBuilder: GameContextBuilder[F, S, C]
+//  def gamePlayBuilder: GamePlayBuilder[F, G, R, C]
+//
+//  def createGame: F[GamePlay[F, G, R]] =
+//    gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
+//}
 
 //// Программа
 //case class GameService[F[_]: FlatMap, Settings, Context, Guess, GuessResult](
@@ -76,11 +90,11 @@ abstract class GameServiceWithContext[F[_]: FlatMap, S, G, R, C] extends GameSer
 //  }
 //}
 
-object GameService {
-  def make[F[_]: FlatMap, S, G, R, C](
-      gameContextBuilder: GameContextBuilder[F, S, C],
-      gamePlayBuilder: GamePlayBuilder[F, G, R, C]): GameService[F, G, R] = new GameService[F, G, R] {
-    def createGame: F[GamePlay[F, G, R]] =
-      gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
-  }
-}
+//object GameService {
+//  def make[F[_]: FlatMap, S, G, R, C](
+//      gameContextBuilder: GameContextBuilder[F, S, C],
+//      gamePlayBuilder: GamePlayBuilder[F, G, R, C]): GameService[F, G, R] = new GameService[F, G, R] {
+//    def createGame: F[GamePlay[F, G, R]] =
+//      gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
+//  }
+//}
