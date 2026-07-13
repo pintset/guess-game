@@ -17,6 +17,5 @@ object Main extends IOApp {
 
   override def run(args: List[String]): effect.IO[ExitCode] =
     App.run()
-      .run(GamePlayState.initial)
       .as(ExitCode.Success)
 }

@@ -142,7 +142,7 @@ object Configuration {
 
   // Тут везде через Ops пайплайны можно построить. Не ясно только как лучше. Думаю что наоборот
   // СonsoleGuessGameApp.fromService(gameService)
-  val service = DefaultGuessGameWithFeedbackService.makeF[StateT[IO, GamePlayState[Int], *]](
+  val service = DefaultGuessGameWithFeedbackService.makeF[IO](
     NumberGameSettings.make,
     NumberGameSecretGenerator.make,
     NumberGameGuessAnalyzer.make
