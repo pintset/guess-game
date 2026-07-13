@@ -4,7 +4,7 @@ import cats.{Eq, FlatMap, Monad, Show}
 import cats.effect._
 import cats.data.StateT
 import cats.effect.std.Console
-import cats.implicits.toShow
+import cats.implicits.{toFunctorOps, toShow}
 import cats.mtl.{Ask, Stateful}
 import engine.core.domain.GuessResult
 import engine.core.syntax.StatefulOps
@@ -39,38 +39,70 @@ object Configuration {
     }
   }
 
-
-  // Создать сущность которая передаёт все зависимости
-  object DefaultGuessGameWithFeedbackService {
-//    def program[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G: Eq, FB](
-//      gameSettings: GameSettings[F, S], // Basic service dependency
-//      secretGenerator: GameSecretGenerator[F, S, G], // Basic service dependency
+//  object DefaultGuessGameService2 {
+//    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G: Eq, R, C](
+//      gameSettings: GameSettings[F, S],
+//      secretGenerator: GameSecretGenerator[F, S, G],
+//      gamePlayBuilder: GamePlayBuilder[F, G, R, C]
+//    ): GameService[F, G, GuessResult[G]] = { // Статус должен как бы исходить от типа, и автоматически подтягивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
+//      // Тут происходит создание параметров и больше ничего интересного
+//      // Если получиться к сервис именно дописать, т.е. просто т.к сказать присосаться к нему, то возможно
+//      // все эти билдеры можно будет убрать. Будет просто одна релизация сервиса с контекстом.
 //
-//      guessAnalyzer: GuessAnalyzer[G, FB], // Feedback dependency
-//
-//      gameTerminal: GameTerminal[F, G, GuessResultWithFeedback[GuessResult[G], FB]] // Basic dep, но зависит от R (GuessResult), т.е. от сервиса, или от GamePlayBuilder. Именно на основе его типа строиться терминал. Попробовать написать общий консольный
-//    )(
-//      implicit gameStatus: GameStatus[GuessResultWithFeedback[GuessResult[G], FB]]
-//    ): GuessGameApp[F, G, GuessResultWithFeedback[GuessResult[G], FB]] = { // Статус должен как бы исходить от типа, и автоматически подтяшивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
 //      // 1 Подходит для дефолтной игры
 //      val gameContextBuilder = DefaultGameContextBuilder.make(gameSettings, secretGenerator)
 //
-//      // 2.1 Подходит для дефолтной игры
-//      val gamePlayBuilder = DefaultGamePlayBuilder.make
+//      // 2 Подходит для дефолтной игры
+//      // val gamePlayBuilder = DefaultGamePlayBuilder.make
 //
-//      // 2.2 Для игры с feedback (можно сделать Ops withFeedback)
-//      val gamePlayWithFeedbackBuilder = DefaultGamePlayWithFeedbackBuilder.make(gamePlayBuilder, guessAnalyzer)
-//
-//      // 3. Теперь только получаем сервис
-//      val gameService = GameServiceWithContext.make(gameContextBuilder, gamePlayWithFeedbackBuilder)
-//
-//      GuessGameApp(gameService, gameTerminal)
+//      // 3 Теперь только получаем сервис
+//      GameServiceWithContext.make[F, S, G, R, C](gameContextBuilder, gamePlayBuilder)
 //    }
+//  }
+//
 
+
+  object DefaultGuessGameService {
     def make[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G: Eq, FB](
       gameSettings: GameSettings[F, S], // Basic service dependency
       secretGenerator: GameSecretGenerator[F, S, G], // Basic service dependency
+    ): GameService[F, G, GuessResult[G]] = { // Статус должен как бы исходить от типа, и автоматически подтягивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
+      // Тут происходит создание параметров и больше ничего интересного
+      // Если получиться к сервис именно дописать, т.е. просто т.к сказать присосаться к нему, то возможно
+      // все эти билдеры можно будет убрать. Будет просто одна релизация сервиса с контекстом.
 
+      // 1 Подходит для дефолтной игры
+      val gameContextBuilder = DefaultGameContextBuilder.make(gameSettings, secretGenerator)
+
+      // 2 Подходит для дефолтной игры
+      val gamePlayBuilder = DefaultGamePlayBuilder.make
+
+      // 3 Теперь только получаем сервис
+      GameServiceWithContext.make(gameContextBuilder, gamePlayBuilder)
+    }
+  }
+
+//  object ServiceWithFeedback2 {
+//    def make[F[_] : Stateful[*[_], GamePlayState[G]] : Monad, G: Eq, R, FB](
+//      gameService: GameService[F, G, R],
+//      guessAnalyzer: GuessAnalyzer[G, FB],
+//    ): GameService[F, G, GuessResultWithFeedback[GuessResult[G], FB]] = new GameService[F, G, GuessResultWithFeedback[GuessResult[G], FB]] {
+//      def createGame: F[GamePlay[F, G, GuessResultWithFeedback[GuessResult[G], FB]]] =
+//        gameService.createGame.map { gamePlay =>
+//          new GamePlay[F, G, GuessResultWithFeedback[GuessResult[G], FB]] {
+//            def makeGuess(guess: G): F[GuessResultWithFeedback[GuessResult[G], FB]] = {
+//              gamePlay.makeGuess(guess), guessAnalyzer.analyze(guess, )
+//            }
+//          }
+//        }
+//    }
+//  }
+
+  // Создать сущность которая передаёт все зависимости
+  object DefaultGuessGameWithFeedbackService {
+    def make[F[_] : Stateful[*[_], GamePlayState[G]] : Monad, S, G: Eq, FB](
+      gameSettings: GameSettings[F, S], // Basic service dependency
+      secretGenerator: GameSecretGenerator[F, S, G], // Basic service dependency
       guessAnalyzer: GuessAnalyzer[G, FB], // Feedback dependency
     ): GameService[F, G, GuessResultWithFeedback[GuessResult[G], FB]] = { // Статус должен как бы исходить от типа, и автоматически подтяшивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
       // 1 Подходит для дефолтной игры
@@ -86,38 +118,19 @@ object Configuration {
       GameServiceWithContext.make(gameContextBuilder, gamePlayWithFeedbackBuilder)
     }
 
-    class PartiallyApplied[F[_]: Monad] {
-      def apply[S, G, FB](
+    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
+      def apply[S, G: Eq, FB](
         gameSettings: GameSettings[F, S],
         secretGenerator: GameSecretGenerator[F, S, G],
         guessAnalyzer: GuessAnalyzer[G, FB]
       )(
-        implicit s: Stateful[F, GamePlayState[G]],
-        eq: Eq[G]
+        implicit S: Stateful[F, GamePlayState[G]],
+        M: Monad[F]
       ) = make[F, S, G, FB](gameSettings, secretGenerator, guessAnalyzer)
     }
 
-    def makeF[F[_]: Monad] = new PartiallyApplied[F]
-
-//    class PartiallyApplied[F[_]: Monad]{
-//      def apply[S, G, FB](
-//        gameSettings: GameSettings[F, S], // Basic service dependency
-//        secretGenerator: GameSecretGenerator[F, S, G], // Basic service dependency
-//
-//        guessAnalyzer: GuessAnalyzer[G, FB], // Feedback dependency
-//
-//        gameTerminal: GameTerminal[F, G, GuessResultWithFeedback[GuessResult[G], FB]] // Basic dep, но зависит от R (GuessResult), т.е. от сервиса, или от GamePlayBuilder. Именно на основе его типа строиться терминал. Попробовать написать общий консольный
-//      )(
-//        implicit gameStatus: GameStatus[GuessResultWithFeedback[GuessResult[G], FB]],
-//        s: Stateful[F, GamePlayState[G]],
-//        eq: Eq[G]
-//      ) = program(gameSettings, secretGenerator, guessAnalyzer, gameTerminal)
-//    }
-
-  //  def makeF[F[_]: Monad] = new PartiallyApplied[F]
+    def makeF[F[_]] = new PartiallyApplied[F]
   }
-
-  // type MyF[G, A] = StateT[IO, GamePlayState[G], A]
 
   import GameShowInstances._
 
@@ -128,17 +141,13 @@ object Configuration {
     }
   }
 
-  // val terminal = GameTerminal.make[StateT[IO, GamePlayState[Int], *], Int, GuessResultWithFeedback[GuessResult[Int], Option[GuessNumberGameFeedback]]](guessParser = _.toInt) // Ещё GuessParser. Его тоже нужно добавить в цепочку (pipeline)
-  // val terminal = GameTerminal.makeF[StateT[IO, GamePlayState[Int], *]].apply(guessParser = _.toInt)
-
-  val service = DefaultGuessGameWithFeedbackService.makeF[StateT[IO, GamePlayState[Int], *]].apply(
+  // Тут везде через Ops пайплайны можно построить. Не ясно только как лучше. Думаю что наоборот
+  // СonsoleGuessGameApp.fromService(gameService)
+  val service = DefaultGuessGameWithFeedbackService.makeF[StateT[IO, GamePlayState[Int], *]](
     NumberGameSettings.make,
     NumberGameSecretGenerator.make,
     NumberGameGuessAnalyzer.make
   )
-
-//  val terminal: GameTerminal[StateT[IO, GamePlayState[Int], *], Int, GuessResultWithFeedback[GuessResult[Int], Option[GuessNumberGameFeedback]]] =
-//    GameTerminal.makeF[StateT[IO, GamePlayState[Int], *]].apply(_.toInt)
 
   val app = ConsoleGuessGameApp.make(_.toInt, service)
 
