@@ -30,11 +30,10 @@ object Configuration {
   // GamePlayWithFeedback
 
   object DefaultGamePlayWithFeedbackBuilder {
-    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G, R, FB](
-      gamePlayBuilder: GamePlayBuilder[F, G, R, GameContext[G]],
-      guessAnalyzer: GuessAnalyzer[G, FB]): GamePlayBuilder[F, G, GuessResultWithFeedback[R, FB], GameContext[G]] = {
+    def make[F[_]: Monad, S, G, R, FB](
+      gamePlayBuilder: GamePlayBuilder[F, G, R, GamePlayState[G], GameContext[G]],
+      guessAnalyzer: GuessAnalyzer[G, FB]): GamePlayBuilder[F, G, GuessResultWithFeedback[R, FB], GamePlayState[G], GameContext[G]] = {
 
-      implicit val gamePlayState: Ask[F, GamePlayState[G]] = Stateful[F, GamePlayState[G]].toAsk
       engine.service.feedback.GamePlayBuilder.make[F, G, R, FB](gamePlayBuilder, guessAnalyzer)
     }
   }
@@ -63,10 +62,10 @@ object Configuration {
 
 
   object DefaultGuessGameService {
-    def make[F[_]: Stateful[*[_], GamePlayState[G]]: Monad, S, G: Eq, FB](
+    def make[F[_]: Monad: Ref.Make, S, G: Eq, FB](
       gameSettings: GameSettings[F, S], // Basic service dependency
       secretGenerator: GameSecretGenerator[F, S, G], // Basic service dependency
-    ): GameService[F, G, GuessResult[G]] = { // Статус должен как бы исходить от типа, и автоматически подтягивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
+    ): GameService[F, G, GuessResult[G], GamePlayState[G]] = { // Статус должен как бы исходить от типа, и автоматически подтягивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
       // Тут происходит создание параметров и больше ничего интересного
       // Если получиться к сервис именно дописать, т.е. просто т.к сказать присосаться к нему, то возможно
       // все эти билдеры можно будет убрать. Будет просто одна релизация сервиса с контекстом.
@@ -100,11 +99,11 @@ object Configuration {
 
   // Создать сущность которая передаёт все зависимости
   object DefaultGuessGameWithFeedbackService {
-    def make[F[_] : Stateful[*[_], GamePlayState[G]] : Monad, S, G: Eq, FB](
+    def make[F[_]: Monad: Ref.Make, S, G: Eq, FB](
       gameSettings: GameSettings[F, S], // Basic service dependency
       secretGenerator: GameSecretGenerator[F, S, G], // Basic service dependency
       guessAnalyzer: GuessAnalyzer[G, FB], // Feedback dependency
-    ): GameService[F, G, GuessResultWithFeedback[GuessResult[G], FB]] = { // Статус должен как бы исходить от типа, и автоматически подтяшивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
+    ): GameService[F, G, GuessResultWithFeedback[GuessResult[G], FB], GamePlayState[G]] = { // Статус должен как бы исходить от типа, и автоматически подтяшивать из Companion Object. Но он у меня здесь привязан к GuessResultWithFeedback[G, FB]] а не к общему R
       // 1 Подходит для дефолтной игры
       val gameContextBuilder = DefaultGameContextBuilder.make(gameSettings, secretGenerator)
 
@@ -124,7 +123,7 @@ object Configuration {
         secretGenerator: GameSecretGenerator[F, S, G],
         guessAnalyzer: GuessAnalyzer[G, FB]
       )(
-        implicit S: Stateful[F, GamePlayState[G]],
+        implicit R: Ref.Make[F],
         M: Monad[F]
       ) = make[F, S, G, FB](gameSettings, secretGenerator, guessAnalyzer)
     }
@@ -135,7 +134,7 @@ object Configuration {
   import GameShowInstances._
 
   object ConsoleGuessGameApp {
-    def make[F[_]: Monad: Console, G, R: Show: GameStatus](parser: GuessParser[G], gameService: GameService[F, G, R]) = {
+    def make[F[_]: Monad: Console, G, R: Show: GameStatus, S](parser: GuessParser[G], gameService: GameService[F, G, R, S]) = {
       val terminal = GameTerminal.make[F, G, R](parser)
       GuessGameApp(gameService, terminal)
     }

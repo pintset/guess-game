@@ -4,6 +4,7 @@ import cats._
 import cats.implicits._
 import cats.mtl._
 import cats.effect._
+import engine.core.StatefulRef
 import engine.core.domain.GameId
 import engine.service.core.GamePlay.GamePlayState
 import engine.core.syntax.StatefulOps
@@ -30,32 +31,32 @@ object DefaultGameContextBuilder {
   }
 }
 
-trait GamePlayBuilder[F[_], G, R, C] {
-  def buildGamePlay(gameContext: C): F[GamePlay[F, G, R]]
+trait GamePlayBuilder[F[_], G, R, S, C] {
+  def buildGamePlay(gameContext: C): F[GamePlay[F, G, R, S]]
 }
 
 // Конкретная СЕРВЕРНАЯ реализация
-// Как её сделать не серверной? Нужно убрать GamePlayState
 object DefaultGamePlayBuilder {
   // TODO GameContext сразу передаётся в GamePlay. GamePlayBuilder как бы не нужен получается.
-  def make[F[_]: Monad: Stateful[*[_], GamePlayState[G]], G: Eq]: GamePlayBuilder[F, G, GuessResult[G], GameContext[G]] = new GamePlayBuilder[F, G, GuessResult[G], GameContext[G]] {
-    override def buildGamePlay(gameContext: GameContext[G]): F[GamePlay[F, G, GuessResult[G]]] = {
-      DefaultGamePlay.make[F, G](gameContext.answer).pure[F]
-    }
+  def make[F[_]: Monad: Ref.Make, G: Eq]: GamePlayBuilder[F, G, GuessResult[G], GamePlayState[G], GameContext[G]] = new GamePlayBuilder[F, G, GuessResult[G], GamePlayState[G], GameContext[G]] {
+    def buildGamePlay(gameContext: GameContext[G]): F[GamePlay[F, G, GuessResult[G], GamePlayState[G]]] =
+      StatefulRef.of(GamePlayState.initial[G]).map { implicit gamePlayState =>
+        DefaultGamePlay.make[F, G](gameContext.answer)
+      }
   }
 }
 
-trait GameService[F[_], G, R] {
-  def createGame: F[GamePlay[F, G, R]]
+trait GameService[F[_], G, R, S] {
+  def createGame: F[GamePlay[F, G, R, S]]
 }
 
 // Этот не зависит от типов. Поэтому default добавлять не нужно
 object GameServiceWithContext {
-  def make[F[_]: FlatMap, S, G, R, C](
+  def make[F[_]: FlatMap, S, G, R, SN, C](
     gameContextBuilder: GameContextBuilder[F, S, C],
-    gamePlayBuilder: GamePlayBuilder[F, G, R, C]
-  ): GameService[F, G, R] = new GameService[F, G, R] {
-    def createGame: F[GamePlay[F, G, R]] =
+    gamePlayBuilder: GamePlayBuilder[F, G, R, SN, C]
+  ): GameService[F, G, R, SN] = new GameService[F, G, R, SN] {
+    def createGame: F[GamePlay[F, G, R, SN]] =
       gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
   }
 }

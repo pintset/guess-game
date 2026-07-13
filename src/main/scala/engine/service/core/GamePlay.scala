@@ -11,21 +11,22 @@ import engine.service.core.GamePlay.GamePlayState
 // И добавить функцию play. Получится условно:
 // val game = createGame(gameSettings)
 // val gameResult = game.play() (play запускает этот самый gameLoop)
-trait GamePlay[F[_], G, R] {
+trait GamePlay[F[_], G, R, S] {
   def makeGuess(guess: G): F[R]
+  def snapshot: F[S]
 }
 
 // Реализация GamePlay здесь будет СЕРВЕРНАЯ. Но указания на этого никакого не будет. Это будет
 // как-бы обычная реализация. Просто потом сделаем сверху клиент-серверный слой. Тоже общий.
 object GamePlay {
   // User Story (Program)
-  def playGame[F[_]: Monad, G, R: GameStatus](game: GamePlay[F, G, R], terminal: GameTerminal[F, G, R]): F[R] =
+  def playGame[F[_]: Monad, G, R: GameStatus, S](game: GamePlay[F, G, R, S], terminal: GameTerminal[F, G, R]): F[R] =
     terminal.getNextGuess
       .flatMap(game.makeGuess)
       .flatTap(terminal.showGuessResult)
       .iterateUntil(_.gameIsFinished)
 
-  implicit class GamePlayOps[F[_]: Monad, G, R: GameStatus](val game: GamePlay[F, G, R]) {
+  implicit class GamePlayOps[F[_]: Monad, G, R: GameStatus, S](val game: GamePlay[F, G, R, S]) {
     def play(terminal: GameTerminal[F, G, R]): F[R] =
       playGame(game, terminal)
   }
@@ -48,21 +49,28 @@ object GamePlay {
   }
 }
 
+// Единственное что у меня требует стейт в текущей реализации. Это вот эта штука.
+// Вот этот интерпретатор. Больше — ничего. Она вызывает S.modify
 object DefaultGamePlay {
   // TODO Тут (в Stateful) доступны всякие inspect и прочее. Подумай чтобы использовать
   // TODO. Rename: StepResult ???
-  def make[F[_]: FlatMap, G: Eq](answer: G)(implicit S: Stateful[F, GamePlayState[G]]): GamePlay[F, G, GuessResult[G]] = guess => {
-    def evalGuessResult(gamePlayState: GamePlayState[G]): GuessResult[G] =
-      if (answer === guess)
-        GuessResult.GameFinished(GameResult.Won)
-      else if (gamePlayState.attemptsLeft == 0)
-        GuessResult.GameFinished(GameResult.Lost(answer))
-      else
-        GuessResult.AttemptsAvailable
+  def make[F[_]: FlatMap, G: Eq](answer: G)(implicit S: Stateful[F, GamePlayState[G]]): GamePlay[F, G, GuessResult[G], GamePlayState[G]] = new GamePlay[F, G, GuessResult[G], GamePlayState[G]] {
+    def makeGuess(guess: G): F[GuessResult[G]] = {
+      def evalGuessResult(gamePlayState: GamePlayState[G]): GuessResult[G] =
+        if (answer === guess)
+          GuessResult.GameFinished(GameResult.Won)
+        else if (gamePlayState.attemptsLeft == 0)
+          GuessResult.GameFinished(GameResult.Lost(answer))
+        else
+          GuessResult.AttemptsAvailable
 
-    for {
-      guessResult <- S.inspect(evalGuessResult)
-      _ <- S.modify(_.addGuess(guess))
-    } yield guessResult
+      for {
+        guessResult <- S.inspect(evalGuessResult)
+        _ <- S.modify(_.addGuess(guess))
+      } yield guessResult
+    }
+
+    def snapshot: F[GamePlayState[G]] =
+      S.get
   }
 }

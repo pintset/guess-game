@@ -12,16 +12,6 @@ import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus, GameTerminal}
 import game.number.standalone.app.Configuration.HasGamePlayState
 
-object StatefulRef {
-  def of[F[_]: Ref.Make: Monad, A](initialState: A): F[Stateful[F, A]] = Ref.of[F, A](initialState).map { ref =>
-    new Stateful[F, A] {
-      def monad: Monad[F] = implicitly
-      def get: F[A] = ref.get
-      def set(s: A): F[Unit] = ref.set(s)
-    }
-  }
-}
-
 // Эта штука должна отрабатывать на старт гейм. Можно добавить в терминал, для автоматикки?
 //object GameContextBuilder {
 //  def make[F[_]]
