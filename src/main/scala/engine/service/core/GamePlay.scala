@@ -54,18 +54,18 @@ object GamePlay {
 object DefaultGamePlay {
   // TODO Тут (в Stateful) доступны всякие inspect и прочее. Подумай чтобы использовать
   // TODO. Rename: StepResult ???
-  def make[F[_]: FlatMap, G: Eq](answer: G)(implicit S: Stateful[F, GamePlayState[G]]): GamePlay[F, G, GuessResult[G], GamePlayState[G]] = new GamePlay[F, G, GuessResult[G], GamePlayState[G]] {
+  def make[F[_]: FlatMap, G: Eq](secret: G)(implicit S: Stateful[F, GamePlayState[G]]): GamePlay[F, G, GuessResult[G], GamePlayState[G]] = new GamePlay[F, G, GuessResult[G], GamePlayState[G]] {
     def makeGuess(guess: G): F[GuessResult[G]] = {
       def evalGuessResult(gamePlayState: GamePlayState[G]): GuessResult[G] =
-        if (answer === guess)
+        if (secret === guess)
           GuessResult.GameFinished(GameResult.Won)
         else if (gamePlayState.attemptsLeft == 0)
-          GuessResult.GameFinished(GameResult.Lost(answer))
+          GuessResult.GameFinished(GameResult.Lost(secret))
         else
           GuessResult.AttemptsAvailable
 
       for {
-        guessResult <- S.inspect(evalGuessResult)
+        guessResult <- S.inspect(state => evalGuessResult(state))
         _ <- S.modify(_.addGuess(guess))
       } yield guessResult
     }

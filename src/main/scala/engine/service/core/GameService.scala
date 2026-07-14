@@ -17,34 +17,34 @@ trait GameContextBuilder[F[_], S, C] {
   def buildContext: F[C]
 }
 
-case class GameContext[A](answer: A)
+// case class GameContext[A](answer: A)
 
 // Конкретная серверная реализация
-object DefaultGameContextBuilder {
-  def make[F[_]: FlatMap, S, G](
-    gameSettings: GameSettings[F, S],
-    secretGenerator: GameSecretGenerator[F, S, G]
-  ): GameContextBuilder[F, S, GameContext[G]] = new GameContextBuilder[F, S, GameContext[G]] {
-    def buildContext: F[GameContext[G]] = {
-      (gameSettings.getSettings >>= secretGenerator.generateSecret).map(GameContext)
-    }
-  }
-}
+//object DefaultGameContextBuilder {
+//  def make[F[_]: FlatMap, S, G](
+//    gameSettings: GameSettings[F, S],
+//    secretGenerator: GameSecretGenerator[F, S, G]
+//  ): GameContextBuilder[F, S, GameContext[G]] = new GameContextBuilder[F, S, GameContext[G]] {
+//    def buildContext: F[GameContext[G]] = {
+//      (gameSettings.getSettings >>= secretGenerator.generateSecret).map(GameContext)
+//    }
+//  }
+//}
 
 trait GamePlayBuilder[F[_], G, R, S, C] {
   def buildGamePlay(gameContext: C): F[GamePlay[F, G, R, S]]
 }
 
 // Конкретная СЕРВЕРНАЯ реализация
-object DefaultGamePlayBuilder {
-  // TODO GameContext сразу передаётся в GamePlay. GamePlayBuilder как бы не нужен получается.
-  def make[F[_]: Monad: Ref.Make, G: Eq]: GamePlayBuilder[F, G, GuessResult[G], GamePlayState[G], GameContext[G]] = new GamePlayBuilder[F, G, GuessResult[G], GamePlayState[G], GameContext[G]] {
-    def buildGamePlay(gameContext: GameContext[G]): F[GamePlay[F, G, GuessResult[G], GamePlayState[G]]] =
-      StatefulRef.of(GamePlayState.initial[G]).map { implicit gamePlayState =>
-        DefaultGamePlay.make[F, G](gameContext.answer)
-      }
-  }
-}
+//object DefaultGamePlayBuilder {
+//  // TODO GameContext сразу передаётся в GamePlay. GamePlayBuilder как бы не нужен получается.
+//  def make[F[_]: Monad: Ref.Make, G: Eq]: GamePlayBuilder[F, G, GuessResult[G], GamePlayState[G], GameContext[G]] = new GamePlayBuilder[F, G, GuessResult[G], GamePlayState[G], GameContext[G]] {
+//    def buildGamePlay(gameContext: GameContext[G]): F[GamePlay[F, G, GuessResult[G], GamePlayState[G]]] =
+//      StatefulRef.of(GamePlayState.initial[G]).map { implicit gamePlayState =>
+//        DefaultGamePlay.make[F, G](gameContext.answer)
+//      }
+//  }
+//}
 
 trait GameService[F[_], G, R, S] {
   def createGame: F[GamePlay[F, G, R, S]]

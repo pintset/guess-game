@@ -8,7 +8,7 @@ object App {
   //  def run() =
   //    Configuration.numberGuessGameWithFeedbackApp.run
   def run() =
-    Configuration.app.run
+    Configuration.app.flatMap(_.run)
 
   //  def run(): MyF[Int, numberGuessGameApp.GuessResult] =
   //    Configuration.numberGuessGameApp.run
