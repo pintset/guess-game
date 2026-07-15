@@ -18,11 +18,9 @@ import org.http4s.dsl.Http4sDsl
 import cats.effect.kernel.Concurrent
 import engine.core.domain.GameId
 import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core.{GameContext, GamePlay, GameSecretGenerator, GameStatus}
+import engine.service.core.{GamePlay, GameSecretGenerator, GameStatus}
 import engine.service.feedback.GuessAnalyzer
 import game.number.distributed.server.service._
-import game.number.standalone.app.Configuration
-import game.number.standalone.app.Configuration.{DefaultGameService, DefaultGameWithFeedbackService}
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 import org.http4s.circe.CirceEntityCodec._
 import io.circe.generic.auto._
@@ -125,9 +123,6 @@ object Http {
   // TODO По хорошему сеттинги тоже нужно сделать частью стейта, только она read only. Сейчас я просто храню
   // инстанс игры исключительно ради того, что в ней хранятся сеттинги. А так, мне бы хватило лишь
   // одного инстанса для всех игр.
-  final case class GameAppState[F[_], G, R](
-    gamePlay: GamePlay[F, G, R]
-  )
 
   final case class GuessRequest[A](gameId: GameId, guess: A)
 
@@ -141,7 +136,9 @@ object Http {
   // TODO А его в некоторых случаях вообще могут никогда не забрать.
   // Routes, по идее, нужно переписать на R. Чтобы вместо GuessResultWithFeedback[domain.GuessResult[G], FB] был R
   // Здесь мне нужен только GameSession. Но получается что в будущем к F присоединиться ещё и GamePlayState.
-  def make[F[_]: Async: Stateful[*[_], GameSessionState[GamePlay[F, G, R]]], S: Decoder, G: Decoder, R: Encoder, ST](gameService: ServerGameService[F, S, G, R]): HttpRoutes[F] = {
+  // TODO Можно вынести хранилище игр отсюда, менеджить всё там (стейт), генерировать гейм айди и прочее.
+  // И получать готовые сеттинги. Т.е. Http слой выполнит роль парсера с большей степени, как и WS (ну или консоли)
+  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder, V](gameServiceFactory: ServerGameServiceFactory[F, S, G, R, V])(implicit S: Stateful[F, GameSessionState[GamePlay[F, G, R, V]]]): HttpRoutes[F] = {
     val dsl = new Http4sDsl[F] {}
     import dsl._
 
@@ -150,7 +147,7 @@ object Http {
         for {
           guessRequestBody <- req.as[GuessRequest[G]]
 
-          gamePlays <- Stateful[F, GameSessionState[GamePlay[F, G, R]]].get
+          gamePlays <- S.get
           gamePlay = gamePlays.getGame(guessRequestBody.gameId)
 
           // Что такое здесь GamePlay?
@@ -164,11 +161,11 @@ object Http {
           settings <- req.as[S]
 
           gameId <- Async[F].delay(GameId(UUID.randomUUID()))
-          gamePlay <- gameService.createGame(settings)
+          gamePlay <- gameServiceFactory.createGameService(settings).createGame
 
           // Вот это стейтфул отношения к игре не имеет. Он нужен исключительно для того, чтобы хранить сами очереди
           // тут можно вместо очередей, хранить ref на саму игру. Это если очереди будут внутри игры.
-          _ <- Stateful[F, GameSessionState[GamePlay[F, G, R]]].modify(games =>
+          _ <- S.modify(games =>
             games.updateGame(gameId, gamePlay)
           )
 

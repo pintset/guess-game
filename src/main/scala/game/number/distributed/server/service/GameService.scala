@@ -7,10 +7,14 @@ import cats.implicits._
 import cats.effect._
 import cats.effect.std.Queue
 import cats.mtl.Stateful
-import engine.core.GuessGameApp
+import engine.core.domain.GuessResult
+import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus, GameTerminal}
-import game.number.standalone.app.Configuration.HasGamePlayState
+import engine.service.core.{GamePlay, GameSecretGenerator, GameService, GameSettings, GameStatus, GameTerminal}
+import engine.service.feedback.GuessAnalyzer
+import game.number.standalone.app.Configuration.{DefaultGamePlayFactory, DefaultGamePlayWithFeedbackFactory, GameService}
+import game.number.standalone.model.domain.GuessNumberGameSettings
+import game.number.standalone.service.NumberGameSecretGenerator
 
 // Эта штука должна отрабатывать на старт гейм. Можно добавить в терминал, для автоматикки?
 //object GameContextBuilder {
@@ -58,50 +62,70 @@ object GameSettings {
 
 final case class ServerGuessGameApp[F[_], G, R](guessQueue: Queue[F, G], guessResultQueue: Queue[F, R], run: F[R])
 
-object HttpServerGameApp {
-  def make[F[_]: Applicative, G, R](
-    service: GameService[F, G, R],
-    guessQueue: Queue[F, G],
-    guessResultQueue: Queue[F, R]) = new GuessGameApp[F] {
-
-    type Guess = G
-    type GuessResult = R
-
-    val gameService: GameService[F, Guess, GuessResult] = service
-
-    val terminal: GameTerminal[F, Guess, GuessResult] =
-      GameTerminal.make(guessQueue, guessResultQueue)
-  }
-}
-
 // Мне нужен только GamePlay. Отвечать нужно только результатом. А потом ещё нужно будет сделать опцию удаления игры
 // из стейта, если она была завершена
 
-trait ServerGameService[F[_], S, G, R] {
-  def createGame(settings: S): F[GamePlay[F, G, R]]
+
+
+trait SecretGeneratorFactory[F[_], S, G] {
+  def createSecretGenerator(settings: S): GameSecretGenerator[F, G]
 }
 
-trait GameAppBuilder[F[_], S, G, R] {
-  def creatGameApp(settings: S): F[ServerGuessGameApp[F, G, R]]
+object NumberGameSecretGeneratorFactory {
+  def make[F[_]: Sync]: SecretGeneratorFactory[F, GuessNumberGameSettings, Int] =
+    settings => {
+      val gameSettings = GameSettings.make[F, GuessNumberGameSettings](settings)
+      NumberGameSecretGenerator.make(gameSettings)
+    }
 }
 
-object ServerGameAppBuilder {
-  def functionK[F[_]: Applicative, G] = new FunctionK[F, HasGamePlayState[F, G, *]] {
-    def apply[A](fa: F[A]): StateT[F, GamePlayState[G], A] =
-      StateT.liftF(fa)
-  }
+// TODO Перевести и основной GameService на версию с сеттингами?
+trait ServerGameServiceFactory[F[_], S, G, R, V] {
+  def createGameService(settings: S): GameService[F, G, R, V]
+}
 
-  def make[F[_]: Async, S, G, R: GameStatus](serviceBuilder: S => GameService[StateT[F, GamePlayState[G], *], G, R]) = new GameAppBuilder[F, S, G, R] {
-    def creatGameApp(settings: S): F[ServerGuessGameApp[F, G, R]] =
-        for {
-          guessQueue <- Queue.synchronous[F, G]
-          guessQueueS: Queue[StateT[F, GamePlayState[G], *], G] = guessQueue.mapK(functionK)
-          guessResultQueue <- Queue.synchronous[F, R]
-          guessResultQueueS: Queue[StateT[F, GamePlayState[G], *], R] = guessResultQueue.mapK(functionK)
-        } yield ServerGuessGameApp(
-          guessQueue,
-          guessResultQueue,
-          HttpServerGameApp.make(serviceBuilder(settings), guessQueueS, guessResultQueueS).run.runA(GamePlayState.initial)
+object ServerGameServiceFactory {
+  def make[F[_]: Concurrent, S, G: Eq, FB](
+    secretGeneratorFactory: SecretGeneratorFactory[F, S, G],
+    guessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB],
+  ): ServerGameServiceFactory[F, S, G, GuessResultWithFeedback[GuessResult[G], FB], GamePlayState[G]] =
+    settings => {
+      val secretGenerator = secretGeneratorFactory.createSecretGenerator(settings)
+
+      val gamePlayFactory =
+        DefaultGamePlayWithFeedbackFactory.make[F, G, GuessResult[G], GamePlayState[G], FB](
+          DefaultGamePlayFactory.make[F, G],
+          guessAnalyzer
         )
-  }
+
+      GameService.make[F, G, GuessResultWithFeedback[GuessResult[G], FB], GamePlayState[G]](
+        secretGenerator,
+        gamePlayFactory
+      )
+    }
 }
+
+//trait GameAppBuilder[F[_], S, G, R] {
+//  def creatGameApp(settings: S): F[ServerGuessGameApp[F, G, R]]
+//}
+//
+//object ServerGameAppBuilder {
+//  def functionK[F[_]: Applicative, G] = new FunctionK[F, HasGamePlayState[F, G, *]] {
+//    def apply[A](fa: F[A]): StateT[F, GamePlayState[G], A] =
+//      StateT.liftF(fa)
+//  }
+//
+//  def make[F[_]: Async, S, G, R: GameStatus](serviceBuilder: S => GameService[StateT[F, GamePlayState[G], *], G, R]) = new GameAppBuilder[F, S, G, R] {
+//    def creatGameApp(settings: S): F[ServerGuessGameApp[F, G, R]] =
+//        for {
+//          guessQueue <- Queue.synchronous[F, G]
+//          guessQueueS: Queue[StateT[F, GamePlayState[G], *], G] = guessQueue.mapK(functionK)
+//          guessResultQueue <- Queue.synchronous[F, R]
+//          guessResultQueueS: Queue[StateT[F, GamePlayState[G], *], R] = guessResultQueue.mapK(functionK)
+//        } yield ServerGuessGameApp(
+//          guessQueue,
+//          guessResultQueue,
+//          HttpServerGameApp.make(serviceBuilder(settings), guessQueueS, guessResultQueueS).run.runA(GamePlayState.initial)
+//        )
+//  }
+//}

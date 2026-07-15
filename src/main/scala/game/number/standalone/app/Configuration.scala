@@ -39,21 +39,20 @@ object Configuration {
     def make[F[_]: Monad, G, R, V, FB](
       gamePlayFactory: GamePlayFactory[F, G, R, V],
       guessAnalyzer: GuessAnalyzer[G, V, FB]
-    ) = new GamePlayFactory[F, G, GuessResultWithFeedback[R, FB], V] {
-      def buildGamePlay(secret: G): F[GamePlay[F, G, GuessResultWithFeedback[R, FB], V]] =
+    ): GamePlayFactory[F, G, GuessResultWithFeedback[R, FB], V] =
+      secret =>
         gamePlayFactory.buildGamePlay(secret).map { baseGamePlay =>
           new GamePlay[F, G, GuessResultWithFeedback[R, FB], V] {
             def makeGuess(guess: G): F[GuessResultWithFeedback[R, FB]] =
               for {
                 guessResult <- baseGamePlay.makeGuess(guess)
-                state       <- baseGamePlay.view // Read-only. Can be modified only by original GamePlay
+                state <- baseGamePlay.view // Read-only. Can be modified only by original GamePlay
               } yield GuessResultWithFeedback(guessResult, guessAnalyzer.analyze(guess, secret, state))
 
             def view: F[V] =
               baseGamePlay.view
           }
         }
-    }
 
 //    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
 //      def apply[G, R, V, FB](
