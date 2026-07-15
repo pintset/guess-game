@@ -6,7 +6,7 @@ import cats.mtl._
 import cats.effect._
 import engine.core.StatefulRef
 import engine.core.domain.GameId
-import engine.service.core.GamePlay.GamePlayState
+import engine.service.core.GamePlay.{GamePlayState, GamePlayWithView}
 import engine.core.syntax.StatefulOps
 import engine.core.domain._
 import engine.service.core.GameSession.GameSessionState
@@ -31,12 +31,16 @@ trait GameContextBuilder[F[_], S, C] {
 //  }
 //}
 
-trait GamePlayBuilder[F[_], G, R, C, V] {
-  def buildGamePlay(gameContext: C): F[GamePlay[F, G, R, V]]
+trait GamePlayBuilder[F[_], G, R, C] {
+  def buildGamePlay(gameContext: C): F[GamePlay[F, G, R]]
 }
 
-trait GamePlayFactory[F[_], G, R, V] {
-  def buildGamePlay(secret: G): F[GamePlay[F, G, R, V]]
+trait GamePlayFactory[F[_], G, R] {
+  def buildGamePlay(secret: G): F[GamePlay[F, G, R]]
+}
+
+trait GamePlayWithViewFactory[F[_], G, R, V] {
+  def buildGamePlay(secret: G): F[GamePlayWithView[F, G, R, V]]
 }
 
 // Конкретная СЕРВЕРНАЯ реализация
@@ -50,19 +54,8 @@ trait GamePlayFactory[F[_], G, R, V] {
 //  }
 //}
 
-trait GameService[F[_], G, R, V] {
-  def createGame: F[GamePlay[F, G, R, V]]
-}
-
-// Этот не зависит от типов. Поэтому default добавлять не нужно
-object GameServiceWithContext {
-  def make[F[_]: FlatMap, S, G, R, V, C](
-    gameContextBuilder: GameContextBuilder[F, S, C],
-    gamePlayBuilder: GamePlayBuilder[F, G, R, C, V]
-  ): GameService[F, G, R, V] = new GameService[F, G, R, V] {
-    def createGame: F[GamePlay[F, G, R, V]] =
-      gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
-  }
+trait GameService[F[_], G, R] {
+  def createGame: F[GamePlay[F, G, R]]
 }
 
 //abstract class GameServiceWithContext[F[_]: FlatMap, S, G, R, C] extends GameService[F, G, R] {

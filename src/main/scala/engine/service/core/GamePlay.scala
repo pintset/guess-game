@@ -5,14 +5,17 @@ import cats.implicits._
 import cats.mtl._
 import engine.core.domain.{GameResult, GuessResult}
 import engine.core.syntax.GuessResultOps
-import engine.service.core.GamePlay.GamePlayState
+import engine.service.core.GamePlay.{GamePlayState, GamePlayWithView}
 
 // TODO данному сервису, через имплиститы, можено присоединить gameLoop
 // И добавить функцию play. Получится условно:
 // val game = createGame(gameSettings)
 // val gameResult = game.play() (play запускает этот самый gameLoop)
-trait GamePlay[F[_], G, R, V] {
+trait GamePlay[F[_], G, R] {
   def makeGuess(guess: G): F[R]
+}
+
+trait GameView[F[_], V] {
   def view: F[V]
 }
 
@@ -20,13 +23,13 @@ trait GamePlay[F[_], G, R, V] {
 // как-бы обычная реализация. Просто потом сделаем сверху клиент-серверный слой. Тоже общий.
 object GamePlay {
   // User Story (Program)
-  def playGame[F[_]: Monad, G, R: GameStatus, S](game: GamePlay[F, G, R, S], terminal: GameTerminal[F, G, R]): F[R] =
+  def playGame[F[_]: Monad, G, R: GameStatus](game: GamePlay[F, G, R], terminal: GameTerminal[F, G, R]): F[R] =
     terminal.getNextGuess
       .flatMap(game.makeGuess)
       .flatTap(terminal.showGuessResult)
       .iterateUntil(_.gameIsFinished)
 
-  implicit class GamePlayOps[F[_]: Monad, G, R: GameStatus, S](val game: GamePlay[F, G, R, S]) {
+  implicit class GamePlayOps[F[_]: Monad, G, R: GameStatus, S](val game: GamePlay[F, G, R]) {
     def play(terminal: GameTerminal[F, G, R]): F[R] =
       playGame(game, terminal)
   }
@@ -47,6 +50,8 @@ object GamePlay {
   object GamePlayState {
     def initial[A] = GamePlayState[A](4, List.empty)
   }
+
+  type GamePlayWithView[F[_], G, R, V] = GamePlay[F, G, R] with GameView[F, V]
 }
 
 // Единственное что у меня требует стейт в текущей реализации. Это вот эта штука.
@@ -54,7 +59,7 @@ object GamePlay {
 object DefaultGamePlay {
   // TODO Тут (в Stateful) доступны всякие inspect и прочее. Подумай чтобы использовать
   // TODO. Rename: StepResult ???
-  def make[F[_]: FlatMap, G: Eq](secret: G)(implicit S: Stateful[F, GamePlayState[G]]): GamePlay[F, G, GuessResult[G], GamePlayState[G]] = new GamePlay[F, G, GuessResult[G], GamePlayState[G]] {
+  def make[F[_]: FlatMap, G: Eq](secret: G)(implicit S: Stateful[F, GamePlayState[G]]): GamePlay[F, G, GuessResult[G]] = new GamePlay[F, G, GuessResult[G]] {
     def makeGuess(guess: G): F[GuessResult[G]] = {
       def evalGuessResult(gamePlayState: GamePlayState[G]): GuessResult[G] =
         if (secret === guess)
@@ -70,7 +75,7 @@ object DefaultGamePlay {
       } yield guessResult
     }
 
-    def view: F[GamePlayState[G]] =
-      S.get
+//    def view: F[GamePlayState[G]] =
+//      S.get
   }
 }
