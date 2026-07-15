@@ -138,7 +138,7 @@ object Http {
   // Здесь мне нужен только GameSession. Но получается что в будущем к F присоединиться ещё и GamePlayState.
   // TODO Можно вынести хранилище игр отсюда, менеджить всё там (стейт), генерировать гейм айди и прочее.
   // И получать готовые сеттинги. Т.е. Http слой выполнит роль парсера с большей степени, как и WS (ну или консоли)
-  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder, V](gameServiceFactory: ServerGameServiceFactory[F, S, G, R, V])(implicit S: Stateful[F, GameSessionState[GamePlay[F, G, R, V]]]): HttpRoutes[F] = {
+  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder, V](gameServiceFactory: ServerGameServiceFactory[F, S, G, R])(implicit S: Stateful[F, GameSessionState[GamePlay[F, G, R]]]): HttpRoutes[F] = {
     val dsl = new Http4sDsl[F] {}
     import dsl._
 

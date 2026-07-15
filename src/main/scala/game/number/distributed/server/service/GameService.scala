@@ -80,15 +80,15 @@ object NumberGameSecretGeneratorFactory {
 }
 
 // TODO Перевести и основной GameService на версию с сеттингами?
-trait ServerGameServiceFactory[F[_], S, G, R, V] {
-  def createGameService(settings: S): GameService[F, G, R, V]
+trait ServerGameServiceFactory[F[_], S, G, R] {
+  def createGameService(settings: S): GameService[F, G, R]
 }
 
 object ServerGameServiceFactory {
   def make[F[_]: Concurrent, S, G: Eq, FB](
     secretGeneratorFactory: SecretGeneratorFactory[F, S, G],
     guessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB],
-  ): ServerGameServiceFactory[F, S, G, GuessResultWithFeedback[GuessResult[G], FB], GamePlayState[G]] =
+  ): ServerGameServiceFactory[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] =
     settings => {
       val secretGenerator = secretGeneratorFactory.createSecretGenerator(settings)
 
@@ -98,7 +98,7 @@ object ServerGameServiceFactory {
           guessAnalyzer
         )
 
-      GameService.make[F, G, GuessResultWithFeedback[GuessResult[G], FB], GamePlayState[G]](
+      GameService.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]](
         secretGenerator,
         gamePlayFactory
       )

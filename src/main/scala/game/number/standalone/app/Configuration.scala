@@ -159,6 +159,22 @@ object Configuration {
     _.toInt
   )
 
+  // Новый консоль хост. Разобраться, и всё унифицировать.
+  // Тут фишка чисто в том, что GameService приходит извне, порождается
+  object ConsoleHost {
+    def make[F[_]: Monad: Console: FlatMap, G, R: Show: GameStatus](
+      service: GameService[F, G, R],
+      guessParser: GuessParser[G]
+    ) = {
+      val gameService: GameService[F, G, R] = service
+
+      val terminal: GameTerminal[F, G, R] =
+        GameTerminal.make(guessParser)
+
+      GuessGameApp(gameService, terminal)
+    }
+  }
+
   //////
 //  val gamePlayFactory = DefaultGamePlayWithFeedbackFactory.make(
 //    DefaultGamePlayFactory.make[IO, Int],
