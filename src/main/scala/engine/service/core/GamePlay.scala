@@ -11,9 +11,9 @@ import engine.service.core.GamePlay.GamePlayState
 // И добавить функцию play. Получится условно:
 // val game = createGame(gameSettings)
 // val gameResult = game.play() (play запускает этот самый gameLoop)
-trait GamePlay[F[_], G, R, S] {
+trait GamePlay[F[_], G, R, V] {
   def makeGuess(guess: G): F[R]
-  def snapshot: F[S]
+  def view: F[V]
 }
 
 // Реализация GamePlay здесь будет СЕРВЕРНАЯ. Но указания на этого никакого не будет. Это будет
@@ -70,7 +70,7 @@ object DefaultGamePlay {
       } yield guessResult
     }
 
-    def snapshot: F[GamePlayState[G]] =
+    def view: F[GamePlayState[G]] =
       S.get
   }
 }

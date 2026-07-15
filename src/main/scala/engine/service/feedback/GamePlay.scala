@@ -41,14 +41,14 @@ object GamePlay {
   // Потому что я здесь получаю дополнительный тип R, и больше никаких профитов.
   // Ещё было можно было бы держать GameView или GameSnapshot глобальным. Т.е. он должен быть читаем всеми, но
   // писаться должен только GamePlay
-  def make[F[_]: Monad, G, R, FB](answer: G, analyzer: GuessAnalyzer[G, GamePlayState[G], FB], gamePlay: GamePlay[F, G, R, GamePlayState[G]]): GamePlay[F, G, FB, GamePlayState[G]] = new GamePlay[F, G, FB, GamePlayState[G]] {
-    def makeGuess(guess: G): F[FB] =
-      gamePlay.snapshot.map { snapshot =>
-        analyzer.analyze(guess, answer, snapshot)
-      }
-
-    // TODO Should not be empty
-    def snapshot: F[GamePlayState[G]] =
-      GamePlayState.initial[G].pure[F]
-  }
+//  def make[F[_]: Monad, G, R, FB](answer: G, analyzer: GuessAnalyzer[G, GamePlayState[G], FB], gamePlay: GamePlay[F, G, R, GamePlayState[G]]): GamePlay[F, G, FB, GamePlayState[G]] = new GamePlay[F, G, FB, GamePlayState[G]] {
+//    def makeGuess(guess: G): F[FB] =
+//      gamePlay.snapshot.map { snapshot =>
+//        analyzer.analyze(guess, answer, snapshot)
+//      }
+//
+//    // TODO Should not be empty
+//    def snapshot: F[GamePlayState[G]] =
+//      GamePlayState.initial[G].pure[F]
+//  }
 }

@@ -6,8 +6,8 @@ import engine.core.domain.GuessResult.AttemptsAvailable.gameIsFinished
 import engine.service.core.{GameService, GameStatus, GameTerminal}
 import engine.core.syntax._
 
-final case class GuessGameApp[F[_]: Monad, G, R: GameStatus, S](
-  gameService: GameService[F, G, R, S],
+final case class GuessGameApp[F[_]: Monad, G, R: GameStatus, V](
+  gameService: GameService[F, G, R, V],
   gameTerminal: GameTerminal[F, G, R]
 ) {
   def run: F[R] =

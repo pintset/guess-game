@@ -31,8 +31,12 @@ trait GameContextBuilder[F[_], S, C] {
 //  }
 //}
 
-trait GamePlayBuilder[F[_], G, R, S, C] {
-  def buildGamePlay(gameContext: C): F[GamePlay[F, G, R, S]]
+trait GamePlayBuilder[F[_], G, R, C, V] {
+  def buildGamePlay(gameContext: C): F[GamePlay[F, G, R, V]]
+}
+
+trait GamePlayFactory[F[_], G, R, V] {
+  def buildGamePlay(secret: G): F[GamePlay[F, G, R, V]]
 }
 
 // Конкретная СЕРВЕРНАЯ реализация
@@ -46,17 +50,17 @@ trait GamePlayBuilder[F[_], G, R, S, C] {
 //  }
 //}
 
-trait GameService[F[_], G, R, S] {
-  def createGame: F[GamePlay[F, G, R, S]]
+trait GameService[F[_], G, R, V] {
+  def createGame: F[GamePlay[F, G, R, V]]
 }
 
 // Этот не зависит от типов. Поэтому default добавлять не нужно
 object GameServiceWithContext {
-  def make[F[_]: FlatMap, S, G, R, SN, C](
+  def make[F[_]: FlatMap, S, G, R, V, C](
     gameContextBuilder: GameContextBuilder[F, S, C],
-    gamePlayBuilder: GamePlayBuilder[F, G, R, SN, C]
-  ): GameService[F, G, R, SN] = new GameService[F, G, R, SN] {
-    def createGame: F[GamePlay[F, G, R, SN]] =
+    gamePlayBuilder: GamePlayBuilder[F, G, R, C, V]
+  ): GameService[F, G, R, V] = new GameService[F, G, R, V] {
+    def createGame: F[GamePlay[F, G, R, V]] =
       gameContextBuilder.buildContext >>= gamePlayBuilder.buildGamePlay
   }
 }
