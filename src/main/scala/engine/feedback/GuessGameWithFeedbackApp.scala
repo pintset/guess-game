@@ -4,7 +4,7 @@ import cats.Monad
 import engine.core.{domain}
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
-import engine.service.core.{GameContext, GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus}
+import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameService, GameSettings, GameStatus}
 
 //trait WithFeedback[F[_]] extends engine.core.GuessGameApp[F] {
 //  type Feedback

@@ -5,7 +5,7 @@ import cats.effect.kernel.Sync
 import cats.effect.std.Console
 import cats.mtl.Stateful
 import engine.core.domain
-import engine.service.core.{GameContext, GameContextBuilder, GamePlayBuilder, GameSecretGenerator, GameService, GameStatus}
+import engine.service.core.{GameContextBuilder, GamePlayBuilder, GameSecretGenerator, GameService, GameStatus}
 import engine.core.syntax._
 import engine.service.core
 
