@@ -1,4 +1,4 @@
-package game.wordly.distributed.client
+package game.wordle.distributed.client
 
 import engine.service.core.GameSettings
 import cats.effect._
@@ -26,7 +26,7 @@ object ClientApp extends IOApp.Simple {
   def run: IO[Unit] = {
     // TODO Импорт ниже конфликтует с cats.implicits._
     // Меняем иморты Show
-    import game.wordly.standalone.app.GameShowInstances._
+    import game.wordle.standalone.app.GameShowInstances._
 
     // И Меняем сеттинги
     val settings: GameSettings[IO, Unit] = new GameSettings[IO, Unit] {

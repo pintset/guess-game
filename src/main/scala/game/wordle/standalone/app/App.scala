@@ -1,4 +1,4 @@
-package game.wordly.standalone.app
+package game.wordle.standalone.app
 
 object App {
   def run() =

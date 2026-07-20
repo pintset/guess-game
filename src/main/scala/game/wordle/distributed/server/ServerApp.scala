@@ -1,4 +1,4 @@
-package game.wordly.distributed.server
+package game.wordle.distributed.server
 
 import cats.effect.implicits.genConcurrentOps_
 import cats.effect.{Async, IO, IOApp}
@@ -13,7 +13,7 @@ import engine.service.core.GameSession.GameSessionState
 import engine.service.core.GamePlay
 import game.number.distributed.server.Http
 import game.number.distributed.server.service.{SecretGeneratorFactory, ServerGameServiceFactory}
-import game.wordly.standalone.service.{WordlyGameGuessAnalyzer, WordlyGameSecretGenerator, Words}
+import game.wordle.standalone.service.{WordlyGameGuessAnalyzer, WordlyGameSecretGenerator, Words}
 import org.http4s.HttpApp
 import org.http4s.circe.CirceEntityCodec._
 import io.circe.generic.auto._

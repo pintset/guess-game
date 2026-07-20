@@ -1,4 +1,4 @@
-package game.wordly.standalone.service
+package game.wordle.standalone.service
 
 import cats.effect.Sync
 import cats.implicits.{catsSyntaxFlatMapOps, toFunctorOps}

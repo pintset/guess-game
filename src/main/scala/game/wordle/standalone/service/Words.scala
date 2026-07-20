@@ -1,4 +1,4 @@
-package game.wordly.standalone.service
+package game.wordle.standalone.service
 
 import cats.effect.Async
 import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxTuple2Semigroupal}

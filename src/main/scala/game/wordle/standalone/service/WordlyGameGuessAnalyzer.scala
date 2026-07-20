@@ -1,8 +1,8 @@
-package game.wordly.standalone.service
+package game.wordle.standalone.service
 
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.feedback.GuessAnalyzer
-import game.wordly.standalone.model.domain.LetterPosition
+import game.wordle.standalone.model.domain.LetterPosition
 
 import scala.Console.{BLACK_B, BOLD, GREEN_B, RESET, YELLOW_B}
 

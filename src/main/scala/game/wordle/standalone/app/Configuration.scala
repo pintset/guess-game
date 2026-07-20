@@ -1,8 +1,8 @@
-package game.wordly.standalone.app
+package game.wordle.standalone.app
 
 import cats.effect.IO
 import game.number.standalone.app.Configuration.ConsoleApp
-import game.wordly.standalone.service.{WordlyGameGuessAnalyzer, WordlyGameSecretGenerator, Words}
+import game.wordle.standalone.service.{WordlyGameGuessAnalyzer, WordlyGameSecretGenerator, Words}
 
 object Configuration {
   import GameShowInstances._

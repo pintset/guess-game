@@ -1,4 +1,4 @@
-package game.wordly.standalone.model
+package game.wordle.standalone.model
 
 object domain {
   // Is the position of letter is valid/correct?
