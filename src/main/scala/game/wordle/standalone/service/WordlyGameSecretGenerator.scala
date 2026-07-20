@@ -7,7 +7,7 @@ import engine.service.core.GameSecretGenerator
 import scala.util.Random
 
 object WordlyGameSecretGenerator {
-  // Accept F[Words[F]] ???
+  // TODO Accept F[Words[F]] ???
   def make[F[_]: Sync](words: Words[F]): GameSecretGenerator[F, String] = new GameSecretGenerator[F, String] {
     def generateSecret: F[String] =
       words.allWords >>= { words =>
