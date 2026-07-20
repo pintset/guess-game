@@ -10,7 +10,6 @@ import cats.effect.std.Queue
 import cats.mtl.Stateful
 import engine.core.{GuessGameApp, domain}
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.GameSession.GameSessionState
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.{Decoder, Encoder}
 import org.http4s.HttpRoutes
@@ -18,6 +17,7 @@ import org.http4s.dsl.Http4sDsl
 import cats.effect.kernel.Concurrent
 import engine.core.domain.GameId
 import engine.feedback.domain.GuessResultWithFeedback
+import engine.service.core.GameSession.GameSessionState
 import engine.service.core.{GamePlay, GameSecretGenerator, GameStatus}
 import engine.service.feedback.GuessAnalyzer
 import game.number.distributed.server.service._

@@ -10,7 +10,7 @@ import engine.core.domain.GameId
 import engine.core.syntax.GuessResultOps
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
-import engine.service.core.{GameContextBuilder, GamePlay, GamePlayBuilder, GameSettings, GuessParser}
+import engine.service.core.{GamePlay, GamePlayBuilder, GameSettings}
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import game.number.standalone.service.NumberGameSettings

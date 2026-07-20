@@ -34,11 +34,8 @@ object GamePlay {
       playGame(game, terminal)
   }
 
-  // Ниже у нас идёт интерпретатор.
-
   // TODO attemptsLeft as setting
   // Серверный GamePlayState.
-  // Храним его извне, как внешнюю варку (Stateful), т.к. используем ФП.
   case class GamePlayState[A](attemptsLeft: Int, guesses: List[A]) {
     def addGuess(guess: A): GamePlayState[A] =
       // Number of attempts 5 - 1. Так проверка идет после первого хода
@@ -54,8 +51,6 @@ object GamePlay {
   type GamePlayWithView[F[_], G, R, V] = GamePlay[F, G, R] with GameView[F, V]
 }
 
-// Единственное что у меня требует стейт в текущей реализации. Это вот эта штука.
-// Вот этот интерпретатор. Больше — ничего. Она вызывает S.modify
 object DefaultGamePlay {
   // TODO Тут (в Stateful) доступны всякие inspect и прочее. Подумай чтобы использовать
   // TODO. Rename: StepResult ???
@@ -74,8 +69,5 @@ object DefaultGamePlay {
         _ <- S.modify(_.addGuess(guess))
       } yield guessResult
     }
-
-//    def view: F[GamePlayState[G]] =
-//      S.get
   }
 }
