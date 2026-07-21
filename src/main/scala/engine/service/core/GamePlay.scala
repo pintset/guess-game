@@ -45,7 +45,7 @@ object GamePlay {
   }
 
   object GamePlayState {
-    def initial[A] = GamePlayState[A](4, List.empty)
+    def initial[A](numberOfAttempts: Int) = GamePlayState[A](numberOfAttempts - 1, List.empty)
   }
 
   type GamePlayWithView[F[_], G, R, V] = GamePlay[F, G, R] with GameView[F, V]

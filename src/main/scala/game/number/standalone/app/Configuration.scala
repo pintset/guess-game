@@ -17,9 +17,9 @@ import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecret
 object Configuration {
   object DefaultGamePlayFactory {
     // Подсунуть сюда стейт в качестве параметра? Начальное значение?
-    def make[F[_]: Concurrent, G: Eq] = new GamePlayWithViewFactory[F, G, GuessResult[G], GamePlayState[G]] {
+    def make[F[_]: Concurrent, G: Eq](numberOfAttempts: Int) = new GamePlayWithViewFactory[F, G, GuessResult[G], GamePlayState[G]] {
       def buildGamePlay(secret: G): F[GamePlayWithView[F, G, GuessResult[G], GamePlayState[G]]] =
-        StatefulRef.of(GamePlayState.initial[G]).map { implicit gamePlayState =>
+        StatefulRef.of(GamePlayState.initial[G](numberOfAttempts)).map { implicit gamePlayState =>
           val gamePlay = DefaultGamePlay.make(secret)
 
           new GamePlay[F, G, GuessResult[G]] with GameView[F, GamePlayState[G]]{
@@ -91,12 +91,27 @@ object Configuration {
 //
 //    def make[F[_]] = new PartiallyApplied[F]
 
-    def make[F[_]: Concurrent, G, R](
-      secretGenerator: GameSecretGenerator[F, G],
+    // TODO Вот это можно описать как программу, наверное
+    // Просто на стороне клиента у тебя никаких настроек нет, с одной стороны, с другой — уже есть
+    // Ты будешь отправлять там количество попыток. Там для gamePlay не нужно ничего.
+    // Второй вариант — вынести сеттинги на уровень сервиса (createGame) и тогда они будут доступны тебе как замыкание
+    // И ты сможешь обращаться к ним в том числе из buildGamePlay
+    // Тут в целом всё норм, кроме того что это программа. Это не похоже на интерпретатор ни разу. Хочется просто функцию
+    // createGame написать, и всё.
+    // Если гейм плей у меня зависит от секрета, а он от него зависит, то он должен его принимать. Как создасть gamePlay без секрета?
+    def make[F[_]: Concurrent, S, G, R](
+      gameSettings: GameSettings[F, S],
+      secretGenerator: GameSecretGenerator[F, S, G],
       gamePlayFactory: GamePlayFactory[F, G, R]): GameService[F, G, R] =
       new GameService[F, G, R] {
-        def createGame: F[GamePlay[F, G, R]] =
-          secretGenerator.generateSecret >>= gamePlayFactory.buildGamePlay
+        def createGame: F[GamePlay[F, G, R]] = {
+          // Можно абстрагировать секрет. Ввести конкретный тип, GameContext[G]
+          // Тогда ты получаешь настройки. На основании их ты генерируешь Context. В целом, ты можешь это делать сразу в рамках GameSettings?
+          // Но ты тогда можешь спрятать SecretGenerator
+          // gameSettings.getSettings >>= gameContext.buildContext >>= gamePlayFactory.buildGamePlay
+
+          gameSettings.getSettings >>= secretGenerator.generateSecret >>= gamePlayFactory.buildGamePlay
+        }
       }
   }
 
@@ -129,18 +144,20 @@ object Configuration {
 
   object ConsoleApp {
     final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
-      def apply[G: Eq, FB](
-        secretGenerator: GameSecretGenerator[F, G],
+      def apply[S, G: Eq, FB](
+        gameSettings: GameSettings[F, S],
+        secretGenerator: GameSecretGenerator[F, S, G],
         guessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB],
         parser: GuessParser[G]
       )(implicit C: Concurrent[F], T: Console[F], S: Show[GuessResultWithFeedback[GuessResult[G], FB]]): GuessGameApp[F, G, GuessResultWithFeedback[GuessResult[G], FB]] = {
         val gamePlayFactory =
           DefaultGamePlayWithFeedbackFactory.make[F, G, GuessResult[G], GamePlayState[G], FB](
-            DefaultGamePlayFactory.make[F, G],
+            DefaultGamePlayFactory.make[F, G](5),
             guessAnalyzer
           )
 
-        val gameService = GameService.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]](
+        val gameService = GameService.make[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]](
+          gameSettings,
           secretGenerator,
           gamePlayFactory
         )
@@ -154,7 +171,8 @@ object Configuration {
 
   import GameShowInstances._
   val app = ConsoleApp.make[IO](
-    NumberGameSecretGenerator.make(NumberGameSettings.make),
+    NumberGameSettings.make,
+    NumberGameSecretGenerator.make,
     NumberGameGuessAnalyzer.make,
     _.toInt
   )

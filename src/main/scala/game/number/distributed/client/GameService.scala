@@ -10,7 +10,7 @@ import engine.core.domain.GameId
 import engine.core.syntax.GuessResultOps
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
-import engine.service.core.{GamePlay, GamePlayBuilder, GameSettings}
+import engine.service.core.{GamePlay, GameSettings}
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import game.number.standalone.service.NumberGameSettings
@@ -22,13 +22,6 @@ object GamePlay {
   def make[F[_], S, G, R](gameId: GameId, client: GuessGameRemoteClient[F, S, G, R]) = new GamePlay[F, G, R] {
     def makeGuess(guess: G): F[R] =
       client.guess(gameId, guess)
-  }
-}
-
-object GamePlayBuilder {
-  def make[F[_]: Applicative, S, G, R](client: GuessGameRemoteClient[F, S, G, R]) = new GamePlayBuilder[F, G, R, GameContext] {
-    def buildGamePlay(gameContext: GameContext): F[GamePlay[F, G, R]] =
-      GamePlay.make(gameContext.gameId, client).pure[F]
   }
 }
 
@@ -95,6 +88,12 @@ object HttpClientGameService {
           .startGame(settings)
           .memoize
           .map { gameIdF =>
+            // Вот здесь ниже возвращается GamePlay. Эта строчка — его инстанс, где он замкнут на gameIdF, который у тебя memoized.
+            // Что здесь контекст? Контекст здесь gameIdF. Он есть. Просто он здесь не обозначенн явно, как gameId
+            // А так у тебя здесь есть и получение сеттингов, и сервер тебе возвращает контекст в виде GameContext(gameId)
+            // И контекст этот ты потом передаёшь при создании GamePlay. Ты на него замыкаешься
+            // Кстати вот это всё, реально, может и быть программой. А чем не программа? Это не интерпретатор.
+            // GuessRemoteClient правда выполняет две роли — он тут и контекст билдер, он тут и gamePlay реализация.
             guess => gameIdF >>= { gameId => client.guess(gameId, guess) }
           }
       }
