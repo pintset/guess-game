@@ -1,7 +1,7 @@
 package game.number.standalone.model
 
 object domain {
-  case class GuessNumberGameSettings(minNumber: Int, maxNumber: Int)
+  case class GuessNumberGameSettings(minNumber: Int, maxNumber: Int, maxNumberOfAttempts: Int = 5)
   object GuessNumberGameSettings {
     val default = GuessNumberGameSettings(0, 50)
   }

@@ -8,51 +8,56 @@ import engine.core.domain.GuessResult
 import engine.core.{GuessGameApp, StatefulRef}
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.{GamePlayState, GamePlayWithView}
-import engine.service.core.{DefaultGamePlay, GamePlay, GamePlayFactory, GamePlayWithViewFactory, GameSecretGenerator, GameService, GameSettings, GameStatus, GameTerminal, GameView, GuessParser}
+import engine.service.core.{DefaultGamePlay, DefaultGuessGameAnalyzer, GamePlay, GameSecretGenerator, GameService, GameSettings, GameStatus, GameTerminal, GameView, GuessParser}
 import engine.service.feedback.GuessAnalyzer
+import game.number.standalone.app.Configuration.GamePlayFactory
 import game.number.standalone.app.config.GameShowInstances
-import game.number.standalone.model.domain.GuessNumberGameSettings
-import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
+import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
+import game.number.standalone.service.{GuessResultWithFeedbackAnalyzer, NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
 
 object Configuration {
-  object DefaultGamePlayFactory {
-    // Подсунуть сюда стейт в качестве параметра? Начальное значение?
-    def make[F[_]: Concurrent, G: Eq](numberOfAttempts: Int) = new GamePlayWithViewFactory[F, G, GuessResult[G], GamePlayState[G]] {
-      def buildGamePlay(secret: G): F[GamePlayWithView[F, G, GuessResult[G], GamePlayState[G]]] =
-        StatefulRef.of(GamePlayState.initial[G](numberOfAttempts)).map { implicit gamePlayState =>
-          val gamePlay = DefaultGamePlay.make(secret)
+  // TODO Просто сделай потом тип NumberOfAttempts, и будет всё понятно
+  type GamePlayFactory[F[_], G, R, V] = (G, Int, GuessAnalyzer[G, R, V]) => F[GamePlay[F, G, R]]
 
-          new GamePlay[F, G, GuessResult[G]] with GameView[F, GamePlayState[G]]{
-            def makeGuess(guess: G): F[GuessResult[G]] = gamePlay.makeGuess(guess)
-            def view: F[GamePlayState[G]] = gamePlayState.get
-          }
-        }
-    }
-
-//    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
-//      def apply[G: Eq](implicit C: Concurrent[F]): GamePlayFactory[F, G, GuessResult[G], GamePlayState[G]] =
-//        secret =>
-//          StatefulRef.of(GamePlayState.initial[G]).map { implicit gamePlayState => DefaultGamePlay.make(secret) }
+  // Содержимое фактори перехало прямо в GamePlayWithView
+//  object DefaultGamePlayFactory {
+//    // Подсунуть сюда стейт в качестве параметра? Начальное значение?
+//    def make[F[_]: Concurrent, G: Eq](numberOfAttempts: Int) = new GamePlayWithViewFactory[F, G, GuessResult[G], GamePlayState[G]] {
+//      def buildGamePlay(secret: G): F[GamePlayWithView[F, G, GuessResult[G], GamePlayState[G]]] =
+//        StatefulRef.of(GamePlayState.initial[G](numberOfAttempts)).map { implicit gamePlayState =>
+//          val gamePlay = DefaultGamePlay.make(secret)
+//
+//          new GamePlay[F, G, GuessResult[G]] with GameView[F, GamePlayState[G]]{
+//            def makeGuess(guess: G): F[GuessResult[G]] = gamePlay.makeGuess(guess)
+//            def view: F[GamePlayState[G]] = gamePlayState.get
+//          }
+//        }
 //    }
 //
-//    def make[F[_]] = new PartiallyApplied[F]
-  }
+////    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
+////      def apply[G: Eq](implicit C: Concurrent[F]): GamePlayFactory[F, G, GuessResult[G], GamePlayState[G]] =
+////        secret =>
+////          StatefulRef.of(GamePlayState.initial[G]).map { implicit gamePlayState => DefaultGamePlay.make(secret) }
+////    }
+////
+////    def make[F[_]] = new PartiallyApplied[F]
+//  }
 
   // Также отдельное V тебе позволит в FeedbackGamePlay иметь свой стейт отдельный инкапсулированный, к примеру.
   // Который может менять только он, но генерировать какое-то другое V можно в складчину так сказать с другим сервисом
-  object DefaultGamePlayWithFeedbackFactory {
-    def make[F[_]: Monad, G, R, V, FB](
-      gamePlayWithViewFactory: GamePlayWithViewFactory[F, G, R, V],
-      guessAnalyzer: GuessAnalyzer[G, V, FB]
-    ): GamePlayFactory[F, G, GuessResultWithFeedback[R, FB]] =
-      secret =>
-        gamePlayWithViewFactory.buildGamePlay(secret).map { baseGamePlay =>
-          guess =>
-            for {
-              guessResult <- baseGamePlay.makeGuess(guess)
-              state <- baseGamePlay.view // Read-only. Can be modified only by original GamePlay
-            } yield GuessResultWithFeedback(guessResult, guessAnalyzer.analyze(guess, secret, state))
-        }
+//  object DefaultGamePlayWithFeedbackFactory {
+//    def make[F[_]: Monad, G, R, V, FB](
+//      gamePlayWithViewFactory: GamePlayWithViewFactory[F, G, R, V],
+//      guessAnalyzer: GuessAnalyzer[G, V, FB]
+//    ): GamePlayFactory[F, G, GuessResultWithFeedback[R, FB]] =
+//      secret =>
+//        gamePlayWithViewFactory.buildGamePlay(secret).map { baseGamePlay =>
+//          guess =>
+//            for {
+//              guessResult <- baseGamePlay.makeGuess(guess)
+//              state <- baseGamePlay.view // Read-only. Can be modified only by original GamePlay
+//            } yield GuessResultWithFeedback(guessResult, guessAnalyzer.analyze(guess, secret, state))
+//        }
 
 //    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
 //      def apply[G, R, V, FB](
@@ -75,6 +80,14 @@ object Configuration {
 //    }
 //
 //    def make[F[_]] = new PartiallyApplied[F]
+//  }
+
+  trait GameConfig[S] {
+    def maxAttempts(settings: S): Int
+  }
+
+  object GameConfig {
+    def apply[S: GameConfig]: GameConfig[S] = implicitly
   }
 
   object GameService {
@@ -99,18 +112,26 @@ object Configuration {
     // Тут в целом всё норм, кроме того что это программа. Это не похоже на интерпретатор ни разу. Хочется просто функцию
     // createGame написать, и всё.
     // Если гейм плей у меня зависит от секрета, а он от него зависит, то он должен его принимать. Как создасть gamePlay без секрета?
-    def make[F[_]: Concurrent, S, G, R](
+    def make[F[_]: Concurrent, S: GameConfig, G, R, V](
       gameSettings: GameSettings[F, S],
       secretGenerator: GameSecretGenerator[F, S, G],
-      gamePlayFactory: GamePlayFactory[F, G, R]): GameService[F, G, R] =
+      guessAnalyzer: GuessAnalyzer[G, R, V],
+      gamePlayFactory: GamePlayFactory[F, G, R, V]
+    ): GameService[F, G, R] =
       new GameService[F, G, R] {
         def createGame: F[GamePlay[F, G, R]] = {
           // Можно абстрагировать секрет. Ввести конкретный тип, GameContext[G]
           // Тогда ты получаешь настройки. На основании их ты генерируешь Context. В целом, ты можешь это делать сразу в рамках GameSettings?
-          // Но ты тогда можешь спрятать SecretGenerator
+          // Но ты тогда можешь спрятать SecretGenerator. В таком случае я просто возвращаюсь к gamePlayBuilder(gamePlayFactory), и к gameContextBuilder(gameContextFactory)
           // gameSettings.getSettings >>= gameContext.buildContext >>= gamePlayFactory.buildGamePlay
 
-          gameSettings.getSettings >>= secretGenerator.generateSecret >>= gamePlayFactory.buildGamePlay
+          for {
+            settings <- gameSettings.getSettings
+            secret <- secretGenerator.generateSecret(settings)
+            gamePlay <- gamePlayFactory.apply(secret, GameConfig[S].maxAttempts(settings), guessAnalyzer)
+          } yield gamePlay
+
+          // gameSettings.getSettings >>= secretGenerator.generateSecret >>= gamePlayFactory.buildGamePlay
         }
       }
   }
@@ -144,36 +165,41 @@ object Configuration {
 
   object ConsoleApp {
     final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
-      def apply[S, G: Eq, FB](
+      def apply[S: GameConfig, G: Eq, R: GameStatus, V](
         gameSettings: GameSettings[F, S],
         secretGenerator: GameSecretGenerator[F, S, G],
-        guessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB],
+        guessAnalyzer: GuessAnalyzer[G, R, V],
+        gamePlayFactory: GamePlayFactory[F, G, R, V],
         parser: GuessParser[G]
-      )(implicit C: Concurrent[F], T: Console[F], S: Show[GuessResultWithFeedback[GuessResult[G], FB]]): GuessGameApp[F, G, GuessResultWithFeedback[GuessResult[G], FB]] = {
-        val gamePlayFactory =
-          DefaultGamePlayWithFeedbackFactory.make[F, G, GuessResult[G], GamePlayState[G], FB](
-            DefaultGamePlayFactory.make[F, G](5),
-            guessAnalyzer
-          )
-
-        val gameService = GameService.make[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]](
+      )(implicit C: Concurrent[F], T: Console[F], S: Show[R]): GuessGameApp[F, G, R] = {
+        val gameService = GameService.make[F, S, G, R, V](
           gameSettings,
           secretGenerator,
+          guessAnalyzer,
           gamePlayFactory
         )
 
-        DefaultConsoleGuessGameApp.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]](gameService, parser)
+        DefaultConsoleGuessGameApp.make[F, G, R](gameService, parser)
       }
     }
 
     def make[F[_]] = new PartiallyApplied[F]
   }
 
+  type G = Int
+  type R = GuessResult[G]
+  type FB = Option[GuessNumberGameFeedback]
+  type ComposedR = GuessResultWithFeedback[R, FB]
+  type V = GamePlayState[G]
+
+  implicit val gameConfig: GameConfig[GuessNumberGameSettings] = _.maxNumberOfAttempts
+
   import GameShowInstances._
   val app = ConsoleApp.make[IO](
     NumberGameSettings.make,
     NumberGameSecretGenerator.make,
-    NumberGameGuessAnalyzer.make,
+    GuessResultWithFeedbackAnalyzer.make[G, R, FB, V](DefaultGuessGameAnalyzer.make[IO, G], NumberGameGuessAnalyzer.make),
+    DefaultGamePlay.make[IO, G, ComposedR],
     _.toInt
   )
 
