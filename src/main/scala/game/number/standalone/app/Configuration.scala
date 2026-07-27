@@ -3,7 +3,7 @@ package game.number.standalone.app
 import cats.{Eq, FlatMap, Monad, Show}
 import cats.effect._
 import cats.effect.std.Console
-import cats.implicits.{catsSyntaxFlatMapOps, toFlatMapOps, toFunctorOps}
+import cats.implicits.{catsSyntaxTuple2Semigroupal, toFlatMapOps, toFunctorOps}
 import engine.core.domain.GuessResult
 import engine.core.{GuessGameApp, StatefulRef}
 import engine.feedback.domain.GuessResultWithFeedback
@@ -17,7 +17,7 @@ import game.number.standalone.service.{GuessResultWithFeedbackAnalyzer, NumberGa
 
 object Configuration {
   // TODO Просто сделай потом тип NumberOfAttempts, и будет всё понятно
-  type GamePlayFactory[F[_], G, R, V] = (G, Int, GuessAnalyzer[G, R, V]) => F[GamePlay[F, G, R]]
+  type GamePlayFactory[F[_], G, R, V] = (G, Int, GuessAnalyzer[G, V, R]) => F[GamePlay[F, G, R]]
 
   // Содержимое фактори перехало прямо в GamePlayWithView
 //  object DefaultGamePlayFactory {
@@ -112,10 +112,11 @@ object Configuration {
     // Тут в целом всё норм, кроме того что это программа. Это не похоже на интерпретатор ни разу. Хочется просто функцию
     // createGame написать, и всё.
     // Если гейм плей у меня зависит от секрета, а он от него зависит, то он должен его принимать. Как создасть gamePlay без секрета?
+    // TODO Тут думаю что можно сделать будет программу. Попозже
     def make[F[_]: Concurrent, S: GameConfig, G, R, V](
       gameSettings: GameSettings[F, S],
       secretGenerator: GameSecretGenerator[F, S, G],
-      guessAnalyzer: GuessAnalyzer[G, R, V],
+      guessAnalyzer: GuessAnalyzer[G, V, R],
       gamePlayFactory: GamePlayFactory[F, G, R, V]
     ): GameService[F, G, R] =
       new GameService[F, G, R] {
@@ -168,7 +169,7 @@ object Configuration {
       def apply[S: GameConfig, G: Eq, R: GameStatus, V](
         gameSettings: GameSettings[F, S],
         secretGenerator: GameSecretGenerator[F, S, G],
-        guessAnalyzer: GuessAnalyzer[G, R, V],
+        guessAnalyzer: GuessAnalyzer[G, V, R],
         gamePlayFactory: GamePlayFactory[F, G, R, V],
         parser: GuessParser[G]
       )(implicit C: Concurrent[F], T: Console[F], S: Show[R]): GuessGameApp[F, G, R] = {
@@ -194,11 +195,15 @@ object Configuration {
 
   implicit val gameConfig: GameConfig[GuessNumberGameSettings] = _.maxNumberOfAttempts
 
+  import GuessAnalyzer._
+  val guessAnalyzer = (DefaultGuessGameAnalyzer.make[Int], NumberGameGuessAnalyzer.make).mapN(GuessResultWithFeedback.apply)
+
   import GameShowInstances._
   val app = ConsoleApp.make[IO](
     NumberGameSettings.make,
     NumberGameSecretGenerator.make,
-    GuessResultWithFeedbackAnalyzer.make[G, R, FB, V](DefaultGuessGameAnalyzer.make[IO, G], NumberGameGuessAnalyzer.make),
+
+    guessAnalyzer,
     DefaultGamePlay.make[IO, G, ComposedR],
     _.toInt
   )

@@ -57,7 +57,7 @@ object GamePlay {
 // TODO Может даже это лучше сделать программой, но пока пусть так
 // Я ведь тут все параметры передаю. Тут — чистая статика. Чистая статическая функция, без стейта. Которой ничего не нужно.
 object DefaultGuessGameAnalyzer {
-  def make[F[_], G: Eq] = new GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] {
+  def make[G](implicit eqG: Eq[G]): GuessAnalyzer[G, GamePlayState[G], GuessResult[G]] = new GuessAnalyzer[G, GamePlayState[G],  GuessResult[G]] {
     def analyze(guess: G, secret: G, view: GamePlayState[G]): GuessResult[G] =
       if (secret === guess)
         GuessResult.GameFinished(GameResult.Won)
@@ -66,6 +66,48 @@ object DefaultGuessGameAnalyzer {
       else
         GuessResult.AttemptsAvailable
   }
+
+//  final class PartiallyApplied(val dummy: Boolean = true) extends AnyVal {
+//    def apply[G: Eq]: GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] = new GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] {
+//      def analyze(guess: G, secret: G, view: GamePlayState[G]): GuessResult[G] =
+//        if (secret === guess)
+//          GuessResult.GameFinished(GameResult.Won)
+//        else if (view.attemptsLeft == 0)
+//          GuessResult.GameFinished(GameResult.Lost(secret))
+//        else
+//          GuessResult.AttemptsAvailable
+//    }
+//  }
+//
+//  def make = new PartiallyApplied()
+
+  ////////
+
+//  final class PartiallyApplied(val dummy: Boolean = true) extends AnyVal {
+//    def apply[G: Eq]: GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] = new GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] {
+//      def analyze(guess: G, secret: G, view: GamePlayState[G]): GuessResult[G] =
+//        if (secret === guess)
+//          GuessResult.GameFinished(GameResult.Won)
+//        else if (view.attemptsLeft == 0)
+//          GuessResult.GameFinished(GameResult.Lost(secret))
+//        else
+//          GuessResult.AttemptsAvailable
+//    }
+//  }
+//
+//  def make = new PartiallyApplied()
+
+  ////
+
+//  def apply[G: Eq]: GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] = new GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] {
+//    def analyze(guess: G, secret: G, view: GamePlayState[G]): GuessResult[G] =
+//      if (secret === guess)
+//        GuessResult.GameFinished(GameResult.Won)
+//      else if (view.attemptsLeft == 0)
+//        GuessResult.GameFinished(GameResult.Lost(secret))
+//      else
+//        GuessResult.AttemptsAvailable
+//  }
 }
 
 object DefaultGamePlay {
@@ -78,7 +120,7 @@ object DefaultGamePlay {
   // если я передам Ref извне, я дам возможность вносить изменения, в любых местах. А если я верну доступ на чтение, из GamePlay, тогда не внесу.
   // Как можно это преодолеть? Количество попыток оставить в качестве филда отдельного, и историю тоже. Т.е. заменить View на пару отдельных филдов.
   // Проблема в том, что эти поля не всегда нужны. Скажем в случае distributed клиента. Ему не нужна история ни ходов, ни количество попыток.
-  def make[F[_]: FlatMap: Ref.Make, G, R](secret: G, numberOfAttempts: Int, guessAnalyzer: GuessAnalyzer[G, R, GamePlayState[G]]): F[GamePlay[F, G, R]] =
+  def make[F[_]: FlatMap: Ref.Make, G, R](secret: G, numberOfAttempts: Int, guessAnalyzer: GuessAnalyzer[G, GamePlayState[G], R]): F[GamePlay[F, G, R]] =
     Ref.of[F, GamePlayState[G]](GamePlayState.initial(numberOfAttempts)).map { ref =>
       new GamePlay[F, G, R] {
         def makeGuess(guess: G): F[R] = {
