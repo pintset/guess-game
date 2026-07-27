@@ -3,7 +3,7 @@ package engine.service.feedback
 import cats.{Applicative, Apply, Semigroupal}
 import cats.implicits._
 import engine.service.core.GamePlay.GamePlayState
-import game.number.standalone.app.Configuration.G
+
 
 // F[_] – это предполагаемый эффект. Его может не быть вообще
 // A – это тип Guess, B – это тип GuessFeedback

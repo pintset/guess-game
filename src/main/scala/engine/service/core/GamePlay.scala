@@ -135,12 +135,15 @@ object DefaultGamePlay {
     }
 
 //  final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
-//    def apply[G, R](secret: G, numberOfAttempts: Int, guessAnalyzer: GuessAnalyzer[G, R, GamePlayState[G]])(implicit FM: FlatMap[F], RM: Ref.Make[F]) =
+//    def apply[G, R](secret: G, numberOfAttempts: Int, guessAnalyzer: GuessAnalyzer[G, GamePlayState[G], R])(implicit FM: FlatMap[F], RM: Ref.Make[F]) =
 //      Ref.of[F, GamePlayState[G]](GamePlayState.initial(numberOfAttempts)).map { ref =>
 //        new GamePlay[F, G, R] {
 //          def makeGuess(guess: G): F[R] = {
 //            ref.modify { state =>
-//              (state.addGuess(guess), guessAnalyzer.analyze(guess, secret, state))
+//              // TODO Specific order required? Think about this
+//              val result = guessAnalyzer.analyze(guess, secret, state)
+//              val updatedState = state.addGuess(guess)
+//              (updatedState, result)
 //            }
 //          }
 //        }
