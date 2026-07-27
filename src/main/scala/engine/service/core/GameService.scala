@@ -11,6 +11,6 @@ import engine.service.feedback.GuessAnalyzer
 //  def buildGamePlay(secret: G): F[GamePlayWithView[F, G, R, V]]
 //}
 
-trait GameService[F[_], G, R] {
-  def createGame: F[GamePlay[F, G, R]]
+trait GameService[F[_], S, G, R] {
+  def createGame(settings: S): F[GamePlay[F, G, R]]
 }

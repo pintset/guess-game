@@ -3,15 +3,16 @@ package engine.core
 import cats._
 import cats.implicits._
 import engine.core.domain.GuessResult.AttemptsAvailable.gameIsFinished
-import engine.service.core.{GameService, GameStatus, GameTerminal}
+import engine.service.core.{GameService, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
-final case class GuessGameApp[F[_]: Monad, G, R: GameStatus](
-  gameService: GameService[F, G, R],
+final case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](
+  gameSettings: GameSettings[F, S],
+  gameService: GameService[F, S, G, R],
   gameTerminal: GameTerminal[F, G, R]
 ) {
   def run: F[R] =
-    gameService.createGame >>= { game => game.play(gameTerminal) }
+    gameSettings.getSettings >>= gameService.createGame >>= { game => game.play(gameTerminal) }
 }
 
 //trait GuessGameApp[F[_]] {

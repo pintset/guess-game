@@ -114,20 +114,18 @@ object Configuration {
     // Если гейм плей у меня зависит от секрета, а он от него зависит, то он должен его принимать. Как создасть gamePlay без секрета?
     // TODO Тут думаю что можно сделать будет программу. Попозже
     def make[F[_]: Concurrent, S: GameConfig, G, R, V](
-      gameSettings: GameSettings[F, S],
       secretGenerator: GameSecretGenerator[F, S, G],
       guessAnalyzer: GuessAnalyzer[G, V, R],
       gamePlayFactory: GamePlayFactory[F, G, R, V]
-    ): GameService[F, G, R] =
-      new GameService[F, G, R] {
-        def createGame: F[GamePlay[F, G, R]] = {
+    ): GameService[F, S, G, R] =
+      new GameService[F, S, G, R] {
+        def createGame(settings: S): F[GamePlay[F, G, R]] = {
           // Можно абстрагировать секрет. Ввести конкретный тип, GameContext[G]
           // Тогда ты получаешь настройки. На основании их ты генерируешь Context. В целом, ты можешь это делать сразу в рамках GameSettings?
           // Но ты тогда можешь спрятать SecretGenerator. В таком случае я просто возвращаюсь к gamePlayBuilder(gamePlayFactory), и к gameContextBuilder(gameContextFactory)
           // gameSettings.getSettings >>= gameContext.buildContext >>= gamePlayFactory.buildGamePlay
 
           for {
-            settings <- gameSettings.getSettings
             secret <- secretGenerator.generateSecret(settings)
             gamePlay <- gamePlayFactory.apply(secret, GameConfig[S].maxAttempts(settings), guessAnalyzer)
           } yield gamePlay
@@ -141,15 +139,16 @@ object Configuration {
   // Но проще наверное сделать Ops: toConsoleApp(guessParser)
   object ConsoleGuessGameApp {
     final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
-      def apply[G: Eq, R: Show: GameStatus](
-        gameService: GameService[F, G, R],
+      def apply[S, G: Eq, R: Show: GameStatus](
+        gameSettings: GameSettings[F, S],
+        gameService: GameService[F, S, G, R],
         guessParser: GuessParser[G]
       )(implicit
         M: Monad[F],
         C: Console[F]
-      ): GuessGameApp[F, G, R] = {
+      ): GuessGameApp[F, S, G, R] = {
         val terminal = GameTerminal.make(guessParser)
-        GuessGameApp(gameService, terminal)
+        GuessGameApp(gameSettings, gameService, terminal)
       }
     }
 
@@ -167,12 +166,10 @@ object Configuration {
   // TODO Тоже думаю можно сделать из этого программу
   object DefaultGameService {
     def make[F[_]: Concurrent, S: GameConfig, G: Eq, FB](
-      gameSettings: GameSettings[F, S],
       secretGenerator: GameSecretGenerator[F, S, G],
       feedbackGuessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB]
     ) =
       GameService.make(
-        gameSettings,
         secretGenerator,
         (DefaultGuessGameAnalyzer.make[G], feedbackGuessAnalyzer).mapN(GuessResultWithFeedback.apply),
         DefaultGamePlay.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]]
@@ -208,6 +205,9 @@ object Configuration {
   implicit val gameConfig: GameConfig[GuessNumberGameSettings] = _.maxNumberOfAttempts
 
   val app = ConsoleGuessGameApp.make[IO](
+    // Эта штука клиентская, консольная. Можно сказать, что она, в некотором смысле, относится к терминалу. А если ещё точнее — К ХОСТУ.
+    NumberGameSettings.make,
+
     // Вот это можно выделить в NumberGameService. И переиспользовать в сервере.
     // Можно сделать тип — Generic config, или что-то типа того, который будет состоять из трёх полей,
     // и его можно будет передавать куда хочешь. В некотором смысле, GameService и есть этот тип, только с дополнителььными
@@ -215,7 +215,6 @@ object Configuration {
     // Потому что в сервере у тебя будет другой источник сеттингов. Если ты сможешь решить этот вопрос, то у тебя получится
     // твоя базовая сущность. Пока что она состоит из генератора и аналайзера. Это то что определяется однозначно для игры.
     DefaultGameService.make(
-      NumberGameSettings.make,
       NumberGameSecretGenerator.make,
       NumberGameGuessAnalyzer.make
     ),
