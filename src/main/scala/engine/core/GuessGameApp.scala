@@ -6,7 +6,6 @@ import cats.implicits._
 import engine.core.domain.GuessResult.AttemptsAvailable.gameIsFinished
 import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus, GameTerminal, GuessParser}
 import engine.core.syntax._
-import engine.service.core.GamePlay.GamePlayOps
 
 //final case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](
 //  gameSettings: GameSettings[F, S],

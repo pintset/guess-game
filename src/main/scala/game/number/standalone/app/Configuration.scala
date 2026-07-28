@@ -5,22 +5,16 @@ import cats.effect._
 import cats.effect.std.Console
 import cats.implicits.{catsSyntaxTuple2Semigroupal, toFlatMapOps, toFunctorOps}
 import engine.core.domain.GuessResult
-import engine.core.{GuessGameApp, StatefulRef}
+import engine.core.GuessGameApp
 import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core.GamePlay.{GamePlayState, GamePlayWithView}
-import engine.service.core.{DefaultGamePlay, DefaultGuessGameAnalyzer, GamePlay, GameSecretGenerator, GameService, GameSettings, GameStatus, GameTerminal, GameView, GuessParser}
-import engine.service.feedback.GuessAnalyzer
+import engine.service.core.{DefaultGamePlay, DefaultGuessGameAnalyzer, GamePlay, GameSecretGenerator, GameService, GameSettings, GameStatus, GameTerminal, GuessParser}
 import fs2.Stream.PartiallyAppliedFromIterator
 import game.number.GuessNumberGame
-import game.number.standalone.app.Configuration.GamePlayFactory
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
-import game.number.standalone.service.{GuessResultWithFeedbackAnalyzer, NumberGameGuessAnalyzer, NumberGameSecretGenerator}
+import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 
 object Configuration {
-  // TODO Просто сделай потом тип NumberOfAttempts, и будет всё понятно
-  type GamePlayFactory[F[_], G, R, V] = (G, Int, GuessAnalyzer[G, V, R]) => F[GamePlay[F, G, R]]
-
   // Содержимое фактори перехало прямо в GamePlayWithView
 //  object DefaultGamePlayFactory {
 //    // Подсунуть сюда стейт в качестве параметра? Начальное значение?
@@ -84,57 +78,6 @@ object Configuration {
 //    def make[F[_]] = new PartiallyApplied[F]
 //  }
 
-  trait GameConfig[S] {
-    def maxAttempts(settings: S): Int
-  }
-
-  object GameConfig {
-    def apply[S: GameConfig]: GameConfig[S] = implicitly
-  }
-
-  object GameService {
-//    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
-//      def apply[G, R, V](
-//        secretGenerator: GameSecretGenerator[F, G],
-//        gamePlayFactory: GamePlayFactory[F, G, R, V]
-//      )(implicit C: Concurrent[F]): GameService[F, G, R, V] =
-//        new GameService[F, G, R, V] {
-//          def createGame: F[GamePlay[F, G, R, V]] =
-//            secretGenerator.generateSecret >>= gamePlayFactory.buildGamePlay
-//        }
-//    }
-//
-//    def make[F[_]] = new PartiallyApplied[F]
-
-    // TODO Вот это можно описать как программу, наверное
-    // Просто на стороне клиента у тебя никаких настроек нет, с одной стороны, с другой — уже есть
-    // Ты будешь отправлять там количество попыток. Там для gamePlay не нужно ничего.
-    // Второй вариант — вынести сеттинги на уровень сервиса (createGame) и тогда они будут доступны тебе как замыкание
-    // И ты сможешь обращаться к ним в том числе из buildGamePlay
-    // Тут в целом всё норм, кроме того что это программа. Это не похоже на интерпретатор ни разу. Хочется просто функцию
-    // createGame написать, и всё.
-    // Если гейм плей у меня зависит от секрета, а он от него зависит, то он должен его принимать. Как создасть gamePlay без секрета?
-    // TODO Тут думаю что можно сделать будет программу. Попозже
-    def make[F[_]: Concurrent, S: GameConfig, G, R, V](
-      secretGenerator: GameSecretGenerator[F, S, G],
-      guessAnalyzer: GuessAnalyzer[G, V, R],
-      gamePlayFactory: GamePlayFactory[F, G, R, V]
-    ): GameService[F, S, G, R] =
-      new GameService[F, S, G, R] {
-        def createGame(settings: S): F[GamePlay[F, G, R]] = {
-          // Можно абстрагировать секрет. Ввести конкретный тип, GameContext[G]
-          // Тогда ты получаешь настройки. На основании их ты генерируешь Context. В целом, ты можешь это делать сразу в рамках GameSettings?
-          // Но ты тогда можешь спрятать SecretGenerator. В таком случае я просто возвращаюсь к gamePlayBuilder(gamePlayFactory), и к gameContextBuilder(gameContextFactory)
-          // gameSettings.getSettings >>= gameContext.buildContext >>= gamePlayFactory.buildGamePlay
-
-          for {
-            secret <- secretGenerator.generateSecret(settings)
-            gamePlay <- gamePlayFactory.apply(secret, GameConfig[S].maxAttempts(settings), guessAnalyzer)
-          } yield gamePlay
-        }
-      }
-  }
-
   // Имеет смысл как тот самый хост. Терминал создаётся здесь
   // Но проще наверное сделать Ops: toConsoleApp(guessParser)
 //  object ConsoleGuessGameApp {
@@ -162,34 +105,6 @@ object Configuration {
 ////      GuessGameApp(gameService, terminal)
 ////    }
 //  }
-
-  // TODO Тоже думаю можно сделать из этого программу
-  object DefaultGameService {
-    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
-      def apply[S: GameConfig, G: Eq, FB](
-        secretGenerator: GameSecretGenerator[F, S, G],
-        feedbackGuessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB]
-      )(implicit C: Concurrent[F]): GameService[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] = {
-        GameService.make(
-          secretGenerator,
-          (DefaultGuessGameAnalyzer.make[G], feedbackGuessAnalyzer).mapN(GuessResultWithFeedback.apply),
-          DefaultGamePlay.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]]
-        )
-      }
-    }
-
-    def make[F[_]] = new PartiallyApplied[F]
-
-//    def make[F[_]: Concurrent, S: GameConfig, G: Eq, FB](
-//      secretGenerator: GameSecretGenerator[F, S, G],
-//      feedbackGuessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB]
-//    ) =
-//      GameService.make(
-//        secretGenerator,
-//        (DefaultGuessGameAnalyzer.make[G], feedbackGuessAnalyzer).mapN(GuessResultWithFeedback.apply),
-//        DefaultGamePlay.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]]
-//      )
-  }
 
 //  object ConsoleApp {
 //    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {

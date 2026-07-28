@@ -2,9 +2,8 @@ package game.number.standalone.service
 
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.GamePlayState
+import engine.service.core.GuessAnalyzer
 import game.number.standalone.model.domain.GuessNumberGameFeedback
-import engine.service.feedback.GuessAnalyzer
-
 
 object NumberGameGuessAnalyzer {
 //    // Это alias. Чтобы удобнее указать тип для имплисита intGuessAnalyzer
@@ -44,15 +43,5 @@ object NumberGameGuessAnalyzer {
 
         Some(feedback)
       }
-  }
-}
-
-object GuessResultWithFeedbackAnalyzer {
-  def make[G, R, FB, V](baseGuessAnalyzer: GuessAnalyzer[G, V, R], feedbackGuessAnalyzer: GuessAnalyzer[G, V, FB]) = new GuessAnalyzer[G, V, GuessResultWithFeedback[R, FB]] {
-    def analyze(guess: G, secret: G, view: V): GuessResultWithFeedback[R, FB] = {
-      val guessResult = baseGuessAnalyzer.analyze(guess, secret, view)
-      val feedback = feedbackGuessAnalyzer.analyze(guess, secret, view)
-      GuessResultWithFeedback(guessResult, feedback)
-    }
   }
 }

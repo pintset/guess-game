@@ -1,12 +1,11 @@
 package game.number
 
 import cats.effect.std.Console
-import cats.effect.{Async, Concurrent, Sync, std}
+import cats.effect.{Async, Sync, std}
 import cats.implicits.{toFlatMapOps, toFunctorOps}
-import engine.core.{ConsoleHost, GuessGameApp}
+import engine.core.ConsoleHost
 import engine.core.domain.GuessResult._
-import engine.service.core.{GameSettings, GameTerminal}
-import game.number.standalone.app.Configuration.{DefaultGameService, GameConfig}
+import engine.service.core.{DefaultGameService, GameConfig, GameSettings}
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.model.domain.GuessNumberGameSettings
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
@@ -15,7 +14,7 @@ import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecret
 object GuessNumberGame {
   object Console {
     // TODO Add values parsers
-    def settings[F[_]: Sync: std.Console]: GameSettings[F, GuessNumberGameSettings] = new GameSettings[F, GuessNumberGameSettings] {
+    def settings[F[_]: Sync: std.Console] = new GameSettings[F, GuessNumberGameSettings] {
       def getSettings: F[GuessNumberGameSettings] =
         for {
           _ <- std.Console[F].print("Enter min number: ")

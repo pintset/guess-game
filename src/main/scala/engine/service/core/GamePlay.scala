@@ -3,12 +3,9 @@ package engine.service.core
 import cats._
 import cats.effect.Ref
 import cats.implicits._
-import cats.mtl._
 import engine.core.domain.{GameResult, GuessResult}
 import engine.core.syntax.GuessResultOps
-import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core.GamePlay.{GamePlayState, GamePlayWithView}
-import engine.service.feedback.GuessAnalyzer
+import engine.service.core.GamePlay.GamePlayState
 
 // TODO данному сервису, через имплиститы, можено присоединить gameLoop
 // И добавить функцию play. Получится условно:
@@ -18,25 +15,9 @@ trait GamePlay[F[_], G, R] {
   def makeGuess(guess: G): F[R]
 }
 
-trait GameView[F[_], V] {
-  def view: F[V]
-}
-
 // Реализация GamePlay здесь будет СЕРВЕРНАЯ. Но указания на этого никакого не будет. Это будет
 // как-бы обычная реализация. Просто потом сделаем сверху клиент-серверный слой. Тоже общий.
 object GamePlay {
-  // User Story (Program)
-  def playGame[F[_]: Monad, G, R: GameStatus](game: GamePlay[F, G, R], terminal: GameTerminal[F, G, R]): F[R] =
-    terminal.getNextGuess
-      .flatMap(game.makeGuess)
-      .flatTap(terminal.showGuessResult)
-      .iterateUntil(_.gameIsFinished)
-
-  implicit class GamePlayOps[F[_]: Monad, G, R: GameStatus, S](val game: GamePlay[F, G, R]) {
-    def play(terminal: GameTerminal[F, G, R]): F[R] =
-      playGame(game, terminal)
-  }
-
   // TODO attemptsLeft as setting
   // Серверный GamePlayState.
   case class GamePlayState[A](attemptsLeft: Int, guesses: List[A]) {
@@ -50,8 +31,6 @@ object GamePlay {
   object GamePlayState {
     def initial[A](numberOfAttempts: Int) = GamePlayState[A](numberOfAttempts - 1, List.empty)
   }
-
-  type GamePlayWithView[F[_], G, R, V] = GamePlay[F, G, R] with GameView[F, V]
 }
 
 // TODO Может даже это лучше сделать программой, но пока пусть так
@@ -122,14 +101,12 @@ object DefaultGamePlay {
   // Проблема в том, что эти поля не всегда нужны. Скажем в случае distributed клиента. Ему не нужна история ни ходов, ни количество попыток.
   def make[F[_]: FlatMap: Ref.Make, G, R](secret: G, numberOfAttempts: Int, guessAnalyzer: GuessAnalyzer[G, GamePlayState[G], R]): F[GamePlay[F, G, R]] =
     Ref.of[F, GamePlayState[G]](GamePlayState.initial(numberOfAttempts)).map { ref =>
-      new GamePlay[F, G, R] {
-        def makeGuess(guess: G): F[R] = {
-          ref.modify { state =>
-            // TODO Specific order required? Think about this
-            val result = guessAnalyzer.analyze(guess, secret, state)
-            val updatedState = state.addGuess(guess)
-            (updatedState, result)
-          }
+      guess => {
+        ref.modify { state =>
+          // TODO Specific order required? Think about this
+          val result = guessAnalyzer.analyze(guess, secret, state)
+          val updatedState = state.addGuess(guess)
+          (updatedState, result)
         }
       }
     }

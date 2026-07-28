@@ -1,9 +1,6 @@
-package engine.service.feedback
+package engine.service.core
 
-import cats.{Applicative, Apply, Semigroupal}
-import cats.implicits._
-import engine.service.core.GamePlay.GamePlayState
-
+import cats.Apply
 
 // F[_] – это предполагаемый эффект. Его может не быть вообще
 // A – это тип Guess, B – это тип GuessFeedback
