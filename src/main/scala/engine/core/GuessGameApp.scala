@@ -4,8 +4,9 @@ import cats._
 import cats.effect.std.Console
 import cats.implicits._
 import engine.core.domain.GuessResult.AttemptsAvailable.gameIsFinished
-import engine.service.core.{GameService, GameSettings, GameStatus, GameTerminal, GuessParser}
+import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus, GameTerminal, GuessParser}
 import engine.core.syntax._
+import engine.service.core.GamePlay.GamePlayOps
 
 //final case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](
 //  gameSettings: GameSettings[F, S],
@@ -16,27 +17,41 @@ import engine.core.syntax._
 //    gameSettings.getSettings >>= gameService.createGame >>= { game => game.play(gameTerminal) }
 //}
 
-trait GuessGameApp[F[_], R] {
-  def run: F[R]
+// TODO Monad и GameStatus требуется play. Иначе будет достаточно FlatMap
+// Может быть есть смысл перенести сюда play? Почему? Потому что
+// это именно так играется игра с терминалом.
+case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](
+  gameSettings: GameSettings[F, S],
+  gameService: GameService[F, S, G, R],
+  gameTerminal: GameTerminal[F, G, R]
+) {
+  protected def playGame(game: GamePlay[F, G, R]): F[R] =
+    gameTerminal.getNextGuess
+      .flatMap(game.makeGuess)
+      .flatTap(gameTerminal.showGuessResult)
+      .iterateUntil(_.gameIsFinished)
+
+  def run: F[R] =
+    gameSettings.getSettings >>= gameService.createGame >>= playGame
 }
 
-// Console Host. В целом, можно передавать. Можно сделать GuessGameAppю А потом классический консольный
-object GuessGameApp {
+object ConsoleHost {
   final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
     def apply[S, G, R: GameStatus: Show](
       gameService: GameService[F, S, G, R],
       gameSettings: GameSettings[F, S],
       parser: GuessParser[G]
-    )(implicit M: Monad[F], C: Console[F]): GuessGameApp[F, R] = new GuessGameApp[F, R] {
-      val gameTerminal = GameTerminal.make[F, G, R](parser)
-
-      def run: F[R] =
-        gameSettings.getSettings >>= gameService.createGame >>= { game => game.play(gameTerminal) }
-    }
+    )(implicit M: Monad[F], C: Console[F]): GuessGameApp[F, S, G, R] = GuessGameApp[F, S, G, R](
+      gameSettings,
+      gameService,
+      GameTerminal.make(parser)
+    )
   }
 
   def make[F[_]] = new PartiallyApplied[F]
 }
+
+
 
 //final case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](
 //  gameSettings: GameSettings[F, S],

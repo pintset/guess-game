@@ -3,7 +3,7 @@ package game.number
 import cats.effect.std.Console
 import cats.effect.{Async, Concurrent, Sync, std}
 import cats.implicits.{toFlatMapOps, toFunctorOps}
-import engine.core.GuessGameApp
+import engine.core.{ConsoleHost, GuessGameApp}
 import engine.core.domain.GuessResult._
 import engine.service.core.{GameSettings, GameTerminal}
 import game.number.standalone.app.Configuration.{DefaultGameService, GameConfig}
@@ -37,7 +37,7 @@ object GuessNumberGame {
     def app[F[_]: Async: Console] = {
       import GameShowInstances._
 
-      GuessGameApp.make[F](
+      ConsoleHost.make[F](
         GuessNumberGame.service,
         settings,
         _.toInt
