@@ -10,10 +10,12 @@ import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.{GamePlayState, GamePlayWithView}
 import engine.service.core.{DefaultGamePlay, DefaultGuessGameAnalyzer, GamePlay, GameSecretGenerator, GameService, GameSettings, GameStatus, GameTerminal, GameView, GuessParser}
 import engine.service.feedback.GuessAnalyzer
+import fs2.Stream.PartiallyAppliedFromIterator
+import game.number.GuessNumberGame
 import game.number.standalone.app.Configuration.GamePlayFactory
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
-import game.number.standalone.service.{GuessResultWithFeedbackAnalyzer, NumberGameGuessAnalyzer, NumberGameSecretGenerator, NumberGameSettings}
+import game.number.standalone.service.{GuessResultWithFeedbackAnalyzer, NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 
 object Configuration {
   // TODO Просто сделай потом тип NumberOfAttempts, и будет всё понятно
@@ -129,51 +131,64 @@ object Configuration {
             secret <- secretGenerator.generateSecret(settings)
             gamePlay <- gamePlayFactory.apply(secret, GameConfig[S].maxAttempts(settings), guessAnalyzer)
           } yield gamePlay
-
-          // gameSettings.getSettings >>= secretGenerator.generateSecret >>= gamePlayFactory.buildGamePlay
         }
       }
   }
 
   // Имеет смысл как тот самый хост. Терминал создаётся здесь
   // Но проще наверное сделать Ops: toConsoleApp(guessParser)
-  object ConsoleGuessGameApp {
-    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
-      def apply[S, G: Eq, R: Show: GameStatus](
-        gameSettings: GameSettings[F, S],
-        gameService: GameService[F, S, G, R],
-        guessParser: GuessParser[G]
-      )(implicit
-        M: Monad[F],
-        C: Console[F]
-      ): GuessGameApp[F, S, G, R] = {
-        val terminal = GameTerminal.make(guessParser)
-        GuessGameApp(gameSettings, gameService, terminal)
-      }
-    }
-
-    def make[F[_]]: PartiallyApplied[F] = new PartiallyApplied[F]
-
-//    def make[F[_]: Monad: Console, G, R: Show: GameStatus](
-//      gameService: GameService[F, G, R],
-//      guessParser: GuessParser[G]
-//    ): GuessGameApp[F, G, R] = {
-//      val terminal = GameTerminal.make(guessParser)
-//      GuessGameApp(gameService, terminal)
+//  object ConsoleGuessGameApp {
+//    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
+//      def apply[S, G, R: Show: GameStatus](
+//        gameSettings: GameSettings[F, S],
+//        gameService: GameService[F, S, G, R],
+//        guessParser: GuessParser[G]
+//      )(implicit
+//        M: Monad[F],
+//        C: Console[F]
+//      ): GuessGameApp[F, R] = {
+//        val terminal = GameTerminal.make(guessParser)
+//        GuessGameApp(gameSettings, gameService, terminal)
+//      }
 //    }
-  }
+//
+//    def make[F[_]]: PartiallyApplied[F] = new PartiallyApplied[F]
+//
+////    def make[F[_]: Monad: Console, G, R: Show: GameStatus](
+////      gameService: GameService[F, G, R],
+////      guessParser: GuessParser[G]
+////    ): GuessGameApp[F, G, R] = {
+////      val terminal = GameTerminal.make(guessParser)
+////      GuessGameApp(gameService, terminal)
+////    }
+//  }
 
   // TODO Тоже думаю можно сделать из этого программу
   object DefaultGameService {
-    def make[F[_]: Concurrent, S: GameConfig, G: Eq, FB](
-      secretGenerator: GameSecretGenerator[F, S, G],
-      feedbackGuessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB]
-    ) =
-      GameService.make(
-        secretGenerator,
-        (DefaultGuessGameAnalyzer.make[G], feedbackGuessAnalyzer).mapN(GuessResultWithFeedback.apply),
-        DefaultGamePlay.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]]
-      )
+    final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
+      def apply[S: GameConfig, G: Eq, FB](
+        secretGenerator: GameSecretGenerator[F, S, G],
+        feedbackGuessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB]
+      )(implicit C: Concurrent[F]): GameService[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] = {
+        GameService.make(
+          secretGenerator,
+          (DefaultGuessGameAnalyzer.make[G], feedbackGuessAnalyzer).mapN(GuessResultWithFeedback.apply),
+          DefaultGamePlay.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]]
+        )
+      }
+    }
+
+    def make[F[_]] = new PartiallyApplied[F]
+
+//    def make[F[_]: Concurrent, S: GameConfig, G: Eq, FB](
+//      secretGenerator: GameSecretGenerator[F, S, G],
+//      feedbackGuessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB]
+//    ) =
+//      GameService.make(
+//        secretGenerator,
+//        (DefaultGuessGameAnalyzer.make[G], feedbackGuessAnalyzer).mapN(GuessResultWithFeedback.apply),
+//        DefaultGamePlay.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]]
+//      )
   }
 
 //  object ConsoleApp {
@@ -199,27 +214,48 @@ object Configuration {
 //    def make[F[_]] = new PartiallyApplied[F]
 //  }
 
+  /////
+
+  // !!!!! GuessGameApp – это и есть ConsoleHost
+
+//  case class ConsoleHost[F[_], S](
+//    gameSettings: GameSettings[F, S],
+//
+//  )
+//
+//  object ConsoleHost {
+//    def make[F[_]: Monad: Console: FlatMap, G, R: Show: GameStatus](
+//      service: GameService[F, G, R],
+//      guessParser: GuessParser[G]
+//    ) = {
+//      val gameService: GameService[F, G, R] = service
+//
+//      val terminal: GameTerminal[F, G, R] =
+//        GameTerminal.make(guessParser)
+//
+//      GuessGameApp(gameService, terminal)
+//    }
+//  }
+
   //////
 
-  import GameShowInstances._
-  implicit val gameConfig: GameConfig[GuessNumberGameSettings] = _.maxNumberOfAttempts
-
-  val app = ConsoleGuessGameApp.make[IO](
-    // Эта штука клиентская, консольная. Можно сказать, что она, в некотором смысле, относится к терминалу. А если ещё точнее — К ХОСТУ.
-    NumberGameSettings.make,
-
-    // Вот это можно выделить в NumberGameService. И переиспользовать в сервере.
-    // Можно сделать тип — Generic config, или что-то типа того, который будет состоять из трёх полей,
-    // и его можно будет передавать куда хочешь. В некотором смысле, GameService и есть этот тип, только с дополнителььными
-    // фичами. Но это, кстати, не совсем так. Осталась проблема в сеттингах!
-    // Потому что в сервере у тебя будет другой источник сеттингов. Если ты сможешь решить этот вопрос, то у тебя получится
-    // твоя базовая сущность. Пока что она состоит из генератора и аналайзера. Это то что определяется однозначно для игры.
-    DefaultGameService.make(
-      NumberGameSecretGenerator.make,
-      NumberGameGuessAnalyzer.make
-    ),
-    _.toInt
-  )
+//  import GameShowInstances._
+//  implicit val gameConfig: GameConfig[GuessNumberGameSettings] = _.maxNumberOfAttempts
+//
+//  val app = ConsoleGuessGameApp.make[IO](
+//    // Эта штука клиентская, консольная. Можно сказать, что она, в некотором смысле, относится к терминалу. А если ещё точнее — К ХОСТУ.
+//    GuessNumberGame.Console.settings, // Это потребность любого хоста, как серверного, так и консольного
+//
+//    // Вот это можно выделить в NumberGameService. И переиспользовать в сервере.
+//    // Можно сделать тип — Generic config, или что-то типа того, который будет состоять из трёх полей,
+//    // и его можно будет передавать куда хочешь. В некотором смысле, GameService и есть этот тип, только с дополнителььными
+//    // фичами. Но это, кстати, не совсем так. Осталась проблема в сеттингах!
+//    // Потому что в сервере у тебя будет другой источник сеттингов. Если ты сможешь решить этот вопрос, то у тебя получится
+//    // твоя базовая сущность. Пока что она состоит из генератора и аналайзера. Это то что определяется однозначно для игры.
+//    GuessNumberGame.service,
+//
+//    _.toInt // Это потребность конкретного терминала (консольного). В целом, это может быть зашито прямо в него (как те же кодеки в случае сервера)
+//  )
 
   //////
 

@@ -1,19 +1,52 @@
 package engine.core
 
 import cats._
+import cats.effect.std.Console
 import cats.implicits._
 import engine.core.domain.GuessResult.AttemptsAvailable.gameIsFinished
-import engine.service.core.{GameService, GameSettings, GameStatus, GameTerminal}
+import engine.service.core.{GameService, GameSettings, GameStatus, GameTerminal, GuessParser}
 import engine.core.syntax._
 
-final case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](
-  gameSettings: GameSettings[F, S],
-  gameService: GameService[F, S, G, R],
-  gameTerminal: GameTerminal[F, G, R]
-) {
-  def run: F[R] =
-    gameSettings.getSettings >>= gameService.createGame >>= { game => game.play(gameTerminal) }
+//final case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](
+//  gameSettings: GameSettings[F, S],
+//  gameService: GameService[F, S, G, R],
+//  gameTerminal: GameTerminal[F, G, R]
+//) {
+//  def run: F[R] =
+//    gameSettings.getSettings >>= gameService.createGame >>= { game => game.play(gameTerminal) }
+//}
+
+trait GuessGameApp[F[_], R] {
+  def run: F[R]
 }
+
+// Console Host. В целом, можно передавать. Можно сделать GuessGameAppю А потом классический консольный
+object GuessGameApp {
+  final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
+    def apply[S, G, R: GameStatus: Show](
+      gameService: GameService[F, S, G, R],
+      gameSettings: GameSettings[F, S],
+      parser: GuessParser[G]
+    )(implicit M: Monad[F], C: Console[F]): GuessGameApp[F, R] = new GuessGameApp[F, R] {
+      val gameTerminal = GameTerminal.make[F, G, R](parser)
+
+      def run: F[R] =
+        gameSettings.getSettings >>= gameService.createGame >>= { game => game.play(gameTerminal) }
+    }
+  }
+
+  def make[F[_]] = new PartiallyApplied[F]
+}
+
+//final case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](
+//  gameSettings: GameSettings[F, S],
+//  gameService: GameService[F, S, G, R],
+//  gameTerminal: GameTerminal[F, G, R]
+//) {
+//  def run: F[R] =
+//    gameSettings.getSettings >>= gameService.createGame >>= { game => game.play(gameTerminal) }
+//}
+
 
 //trait GuessGameApp[F[_]] {
 //  type Guess
