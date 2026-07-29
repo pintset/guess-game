@@ -2,15 +2,25 @@ package game.number
 
 import cats.effect.std.Console
 import cats.effect.{Async, Sync, std}
-import cats.implicits.{toFlatMapOps, toFunctorOps}
-import engine.core.ConsoleHost
+import cats.implicits.{catsSyntaxApplicativeId, toFlatMapOps, toFunctorOps}
+import engine.core.{ConsoleHost, GuessGameApp, domain}
+import engine.core.domain.GuessResult
 import engine.core.domain.GuessResult._
-import engine.service.core.{DefaultGameService, GameConfig, GameSettings}
+import engine.feedback.domain.GuessResultWithFeedback
+import engine.service.core.{DefaultGameService, GameConfig, GameService, GameSettings}
+import game.number.distributed.client.HttpClientGameService2
 import game.number.standalone.app.config.GameShowInstances
-import game.number.standalone.model.domain.GuessNumberGameSettings
+import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
+import io.circe.{Decoder, Encoder}
 
 // Может просто GuessNumber.Console.settings? А потом Worlde.Console.settings?
+
+trait GuessGameProtocol {
+  type Guess
+  type Result
+}
+
 object GuessNumberGame {
   object Console {
     // TODO Add values parsers
@@ -41,6 +51,21 @@ object GuessNumberGame {
         settings,
         _.toInt
       )
+    }
+
+    // Нужны фиксированные типы, к сожалению. Потому что всё полностью получается дженерик. Сервис
+    // получается дженерик, и следовательно зацепиться вообще не за что.
+    def httpApp[F[_]: Async: Console] = {
+      import io.circe.generic.auto._
+      import GameShowInstances._
+
+      HttpClientGameService2.make[F, GuessNumberGameSettings, Int, GuessResultWithFeedback[GuessResult[Int], Option[GuessNumberGameFeedback]]].map { service =>
+        ConsoleHost.make[F](
+          service,
+          settings,
+          _.toInt
+        )
+      }
     }
   }
 

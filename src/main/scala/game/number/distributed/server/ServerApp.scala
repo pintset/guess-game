@@ -9,32 +9,23 @@ import com.comcast.ip4s.IpLiteralSyntax
 import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.implicits.http4sKleisliResponseSyntaxOptionT
 import cats.implicits._
-import engine.core.{StatefulRef, domain}
+import engine.core.domain
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.GameSession.GameSessionState
 import engine.service.core.{GamePlay, GameService, GameSettings}
-import game.number.distributed.server.service.{GameSettings, NumberGameSecretGeneratorFactory, ServerGameServiceFactory, ServerGuessGameApp}
-import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
-import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
+import game.number.GuessNumberGame
+import io.circe.{Decoder, Encoder}
 import org.http4s.HttpApp
 import org.http4s.circe.CirceEntityCodec._
 import io.circe.generic.auto._
 
 object ServerApp extends IOApp.Simple {
-  type ServerState[F[_]] = GameSessionState[GamePlay[F, Int, GuessResultWithFeedback[domain.GuessResult[Int], Option[GuessNumberGameFeedback]]]]
+  def httpAppF[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[HttpApp[F]] =
+    Http.make(gameService).map(_.orNotFound)
 
-  def httpAppF[F[_]: Async]: F[HttpApp[F]] =
-    StatefulRef.of[F, ServerState[F]](GameSessionState.empty).map { implicit serverState =>
-      val secretGeneratorFactory = NumberGameSecretGeneratorFactory.make[F]
-      val gameServiceFactory =
-        ServerGameServiceFactory.make(secretGeneratorFactory, NumberGameGuessAnalyzer.make)
-
-      Http.make(gameServiceFactory).orNotFound
-    }
-
-  def program[F[_]: Async]: F[Nothing] =
-    httpAppF[F].flatMap[Nothing] { httpApp =>
+  def program[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[Nothing] =
+    httpAppF[F, S, G, R](gameService).flatMap[Nothing] { httpApp =>
       EmberServerBuilder
         .default[F]
         .withHost(host"localhost")
@@ -47,5 +38,5 @@ object ServerApp extends IOApp.Simple {
     }
 
   def run: IO[Unit] =
-    program[IO]
+    program(GuessNumberGame.service[IO])
 }

@@ -11,8 +11,6 @@ import engine.core.domain.GuessResult
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.{GamePlay, GameSecretGenerator, GameService, GameSettings, GameStatus, GameTerminal}
-import engine.service.feedback.GuessAnalyzer
-import game.number.standalone.app.Configuration.{DefaultGamePlayFactory, DefaultGamePlayWithFeedbackFactory, GameService}
 import game.number.standalone.model.domain.GuessNumberGameSettings
 import game.number.standalone.service.NumberGameSecretGenerator
 
@@ -67,43 +65,43 @@ final case class ServerGuessGameApp[F[_], G, R](guessQueue: Queue[F, G], guessRe
 
 
 
-trait SecretGeneratorFactory[F[_], S, G] {
-  def createSecretGenerator(settings: S): GameSecretGenerator[F, G]
-}
-
-object NumberGameSecretGeneratorFactory {
-  def make[F[_]: Sync]: SecretGeneratorFactory[F, GuessNumberGameSettings, Int] =
-    settings => {
-      val gameSettings = GameSettings.make[F, GuessNumberGameSettings](settings)
-      NumberGameSecretGenerator.make(gameSettings)
-    }
-}
-
-// TODO Перевести и основной GameService на версию с сеттингами?
-trait ServerGameServiceFactory[F[_], S, G, R] {
-  def createGameService(settings: S): GameService[F, G, R]
-}
-
-object ServerGameServiceFactory {
-  def make[F[_]: Concurrent, S, G: Eq, FB](
-    secretGeneratorFactory: SecretGeneratorFactory[F, S, G],
-    guessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB],
-  ): ServerGameServiceFactory[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] =
-    settings => {
-      val secretGenerator = secretGeneratorFactory.createSecretGenerator(settings)
-
-      val gamePlayFactory =
-        DefaultGamePlayWithFeedbackFactory.make[F, G, GuessResult[G], GamePlayState[G], FB](
-          DefaultGamePlayFactory.make[F, G],
-          guessAnalyzer
-        )
-
-      GameService.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]](
-        secretGenerator,
-        gamePlayFactory
-      )
-    }
-}
+//trait SecretGeneratorFactory[F[_], S, G] {
+//  def createSecretGenerator(settings: S): GameSecretGenerator[F, G]
+//}
+//
+//object NumberGameSecretGeneratorFactory {
+//  def make[F[_]: Sync]: SecretGeneratorFactory[F, GuessNumberGameSettings, Int] =
+//    settings => {
+//      val gameSettings = GameSettings.make[F, GuessNumberGameSettings](settings)
+//      NumberGameSecretGenerator.make(gameSettings)
+//    }
+//}
+//
+//// TODO Перевести и основной GameService на версию с сеттингами?
+//trait ServerGameServiceFactory[F[_], S, G, R] {
+//  def createGameService(settings: S): GameService[F, G, R]
+//}
+//
+//object ServerGameServiceFactory {
+//  def make[F[_]: Concurrent, S, G: Eq, FB](
+//    secretGeneratorFactory: SecretGeneratorFactory[F, S, G],
+//    guessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB],
+//  ): ServerGameServiceFactory[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] =
+//    settings => {
+//      val secretGenerator = secretGeneratorFactory.createSecretGenerator(settings)
+//
+//      val gamePlayFactory =
+//        DefaultGamePlayWithFeedbackFactory.make[F, G, GuessResult[G], GamePlayState[G], FB](
+//          DefaultGamePlayFactory.make[F, G],
+//          guessAnalyzer
+//        )
+//
+//      GameService.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]](
+//        secretGenerator,
+//        gamePlayFactory
+//      )
+//    }
+//}
 
 //trait GameAppBuilder[F[_], S, G, R] {
 //  def creatGameApp(settings: S): F[ServerGuessGameApp[F, G, R]]

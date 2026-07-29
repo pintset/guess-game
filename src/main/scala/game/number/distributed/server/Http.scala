@@ -1,27 +1,14 @@
 package game.number.distributed.server
 
-import cats._
-import cats.arrow.FunctionK
-import cats.data.{IndexedStateT, StateT}
 import cats.implicits._
 import cats.effect._
-import cats.effect.implicits._
-import cats.effect.std.Queue
-import cats.mtl.Stateful
-import engine.core.{GuessGameApp, domain}
-import engine.service.core.GamePlay.GamePlayState
-import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.{Decoder, Encoder}
 import org.http4s.HttpRoutes
 import org.http4s.dsl.Http4sDsl
-import cats.effect.kernel.Concurrent
 import engine.core.domain.GameId
-import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GameSession.GameSessionState
-import engine.service.core.{GamePlay, GameSecretGenerator, GameStatus}
-import engine.service.feedback.GuessAnalyzer
+import engine.service.core.{GamePlay, GameService}
 import game.number.distributed.server.service._
-import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 import org.http4s.circe.CirceEntityCodec._
 import io.circe.generic.auto._
 
@@ -138,39 +125,40 @@ object Http {
   // Здесь мне нужен только GameSession. Но получается что в будущем к F присоединиться ещё и GamePlayState.
   // TODO Можно вынести хранилище игр отсюда, менеджить всё там (стейт), генерировать гейм айди и прочее.
   // И получать готовые сеттинги. Т.е. Http слой выполнит роль парсера с большей степени, как и WS (ну или консоли)
-  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder, V](gameServiceFactory: ServerGameServiceFactory[F, S, G, R])(implicit S: Stateful[F, GameSessionState[GamePlay[F, G, R]]]): HttpRoutes[F] = {
-    val dsl = new Http4sDsl[F] {}
-    import dsl._
+  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[HttpRoutes[F]] =
+    Ref.of[F, GameSessionState[GamePlay[F, G, R]]](GameSessionState.empty).map { gameSessionState =>
+      val dsl = new Http4sDsl[F] {}
+      import dsl._
 
-    HttpRoutes.of[F] {
-      case req @ POST -> Root / "guess" =>
-        for {
-          guessRequestBody <- req.as[GuessRequest[G]]
+      HttpRoutes.of[F] {
+        case req @ POST -> Root / "guess" =>
+          for {
+            guessRequestBody <- req.as[GuessRequest[G]]
 
-          gamePlays <- S.get
-          gamePlay = gamePlays.getGame(guessRequestBody.gameId)
+            gamePlays <- gameSessionState.get
+            gamePlay = gamePlays.getGame(guessRequestBody.gameId)
 
-          // Что такое здесь GamePlay?
-          guessResult <- gamePlay.makeGuess(guessRequestBody.guess)
+            // Что такое здесь GamePlay?
+            guessResult <- gamePlay.makeGuess(guessRequestBody.guess)
 
-          response <- Ok(guessResult)
-        } yield response
+            response <- Ok(guessResult)
+          } yield response
 
-      case req @ POST -> Root / "start" =>
-        for {
-          settings <- req.as[S]
+        case req @ POST -> Root / "start" =>
+          for {
+            settings <- req.as[S]
 
-          gameId <- Async[F].delay(GameId(UUID.randomUUID()))
-          gamePlay <- gameServiceFactory.createGameService(settings).createGame
+            gameId <- Async[F].delay(GameId(UUID.randomUUID()))
+            gamePlay <- gameService.createGame(settings)
 
-          // Вот это стейтфул отношения к игре не имеет. Он нужен исключительно для того, чтобы хранить сами очереди
-          // тут можно вместо очередей, хранить ref на саму игру. Это если очереди будут внутри игры.
-          _ <- S.modify(games =>
-            games.updateGame(gameId, gamePlay)
-          )
+            // Вот это стейтфул отношения к игре не имеет. Он нужен исключительно для того, чтобы хранить сами очереди
+            // тут можно вместо очередей, хранить ref на саму игру. Это если очереди будут внутри игры.
+            _ <- gameSessionState.update(games =>
+              games.updateGame(gameId, gamePlay)
+            )
 
-          response <- Created(gameId)
-        } yield response
+            response <- Created(gameId)
+          } yield response
+      }
     }
-  }
 }
