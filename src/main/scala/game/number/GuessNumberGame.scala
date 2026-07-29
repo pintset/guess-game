@@ -68,7 +68,7 @@ object GuessNumberGame {
       import io.circe.generic.auto._
       import GameShowInstances._
 
-      HttpClientGameService2.make[F, NumberGameProtocol].apply.map { service =>
+      HttpClientGameService2.make[F, NumberGameProtocol].map { service =>
         ConsoleHost.make[F](
           service,
           settings,
