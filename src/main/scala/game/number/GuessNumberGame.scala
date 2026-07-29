@@ -17,6 +17,7 @@ import io.circe.{Decoder, Encoder}
 // Может просто GuessNumber.Console.settings? А потом Worlde.Console.settings?
 
 trait GuessGameProtocol {
+  type Settings
   type Guess
   type Result
 }
@@ -53,13 +54,21 @@ object GuessNumberGame {
       )
     }
 
+    type DefaultGameProtocol[S, G, FB] = GuessGameProtocol {
+      type Settings = S
+      type Guess = G
+      type Result = GuessResultWithFeedback[GuessResult[G], FB]
+    }
+
+    type NumberGameProtocol = DefaultGameProtocol[GuessNumberGameSettings, Int, Option[GuessNumberGameFeedback]]
+
     // Нужны фиксированные типы, к сожалению. Потому что всё полностью получается дженерик. Сервис
     // получается дженерик, и следовательно зацепиться вообще не за что.
     def httpApp[F[_]: Async: Console] = {
       import io.circe.generic.auto._
       import GameShowInstances._
 
-      HttpClientGameService2.make[F, GuessNumberGameSettings, Int, GuessResultWithFeedback[GuessResult[Int], Option[GuessNumberGameFeedback]]].map { service =>
+      HttpClientGameService2.make[F, NumberGameProtocol].apply.map { service =>
         ConsoleHost.make[F](
           service,
           settings,

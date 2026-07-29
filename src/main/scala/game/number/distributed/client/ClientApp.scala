@@ -8,7 +8,7 @@ import engine.core.domain.GuessResult
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.{GameService, GameSettings, GameStatus, GuessParser}
-import game.number.GuessNumberGame
+import game.number.{GuessGameProtocol, GuessNumberGame}
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.{Decoder, Encoder}
 import org.http4s.implicits.http4sLiteralsSyntax
@@ -19,13 +19,21 @@ import io.circe.generic.auto._
 // TODO: Тут хочется создать отдельный Remote Client хост, и ConsoleHost включить прямо в него.
 // Разницу здесь будет определять только GuessRemoteClient. Именно там будет скрыта Http реализация, Ws, или ещё какая-то другая.
 object HttpClientGameService2 {
-  def make[F[_]: Async, S: Encoder, G: Encoder, R: Decoder]: Resource[F, GameService[F, S, G, R]] =
-    Http.resource[F, S, G, R](uri"http://localhost:9001")
-      .map { client =>
-        HttpClientGameService.make[F, S, G, R](client)
-      }
-  // .use { app => app.run }
-  // .void
+  final class PartiallyApplied[F[_], P <: GuessGameProtocol](val dummy: Boolean = true) extends AnyVal {
+    def apply(implicit A: Async[F], sEnc: Encoder[P#Settings], gEnc: Encoder[P#Guess], rDec: Decoder[P#Result]): Resource[F, GameService[F, P#Settings, P#Guess, P#Result]] =
+      Http.resource[F, P#Settings, P#Guess, P#Result](uri"http://localhost:9001")
+        .map { client =>
+          HttpClientGameService.make[F, P#Settings, P#Guess, P#Result](client)
+        }
+  }
+
+  def make[F[_], P <: GuessGameProtocol] = new PartiallyApplied[F, P]
+
+//  def make[F[_]: Async, S: Encoder, G: Encoder, R: Decoder]: Resource[F, GameService[F, S, G, R]] =
+//    Http.resource[F, S, G, R](uri"http://localhost:9001")
+//      .map { client =>
+//        HttpClientGameService.make[F, S, G, R](client)
+//      }
 }
 
 object ClientApp extends IOApp.Simple {
