@@ -15,7 +15,7 @@ trait GuessGameRemoteClient[F[_], S, G, R] {
   def guess(gameId: GameId, guess: G): F[R]
 }
 
-object Http {
+object GuessRemoteClient {
   def make[F[_]: Concurrent, S: Encoder, G: Encoder, R: Decoder](client: org.http4s.client.Client[F], host: Uri): GuessGameRemoteClient[F, S, G, R] = {
     val dsl = new Http4sClientDsl[F] {}
     import dsl._

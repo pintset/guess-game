@@ -12,7 +12,7 @@ trait GameTerminal[F[_], G, R] {
 object GameTerminal {
   def make[F[_]: FlatMap: Console, G, R](guessParser: GuessParser[G])(implicit guessResultShow: Show[R]): GameTerminal[F, G, R] = new GameTerminal[F, G, R] {
     def getNextGuess: F[G] =
-      Console[F].print("Enter your next guess: ") >>
+      Console[F].print("Enter your guess: ") >>
         Console[F].readLine.map(guessParser.parse)
 
     def showGuessResult(guessResult: R): F[Unit] =

@@ -1,7 +1,9 @@
 package game.number
 
+import cats.Functor
+import cats.effect.implicits.{genSpawnOps, genSpawnOps_, monadCancelOps_}
 import cats.effect.std.Console
-import cats.effect.{Async, Sync, std}
+import cats.effect.{Async, Resource, Spawn, Sync, std}
 import cats.implicits.{catsSyntaxApplicativeId, toFlatMapOps, toFunctorOps}
 import engine.core.{ConsoleHost, GuessGameApp, domain}
 import engine.core.domain.GuessResult
@@ -9,10 +11,12 @@ import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.{DefaultGameService, GameConfig, GameService, GameSettings}
 import game.number.distributed.client.HttpClientGameService2
+import game.number.distributed.server.ServerApp
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 import io.circe.{Decoder, Encoder}
+import org.http4s.server.Server
 
 // Может просто GuessNumber.Console.settings? А потом Worlde.Console.settings?
 
@@ -64,7 +68,9 @@ object GuessNumberGame {
 
     // Нужны фиксированные типы, к сожалению. Потому что всё полностью получается дженерик. Сервис
     // получается дженерик, и следовательно зацепиться вообще не за что.
-    def httpApp[F[_]: Async: Console] = {
+    // TODO Что ещё можно сделать? Можно сделать зависимость от RemoteClient, и передавать его.
+    // Тогда можно будет передавать любой клиент, и на его основе будет работать сразу вся программа.
+    def httpClientApp[F[_]: Async: Console] = {
       import io.circe.generic.auto._
       import GameShowInstances._
 
@@ -76,6 +82,26 @@ object GuessNumberGame {
         )
       }
     }
+
+    def httpServerApp[F[_]: Async]: F[Resource[F, Server]] = {
+      import io.circe.generic.auto._
+      ServerApp.programResouce(service[F])
+    }
+
+//    def distributedApp[F[_]: Async: Console] =
+//      for {
+//        serverRes <- httpServerApp[F]
+//        _ <- serverRes.use { _ =>
+//          httpClientApp[F].use { client => client.run }
+//        }
+//      } yield ()
+
+    def distributedApp[F[_]: Async: Console] =
+      httpServerApp[F].flatMap { serverRes =>
+        serverRes.use { _ =>
+          httpClientApp[F].use { client => client.run }
+        }
+      }
   }
 
   // TODO GenConcurrent vs Concurrent (Concurrent and Sync? => Async)

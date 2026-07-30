@@ -3,7 +3,7 @@ package game.number.distributed.server
 import cats.{Applicative, FlatMap, Monad}
 import cats.data.StateT
 import cats.effect.kernel.Ref
-import cats.effect.{Async, IO, IOApp, Sync}
+import cats.effect.{Async, IO, IOApp, Resource, Sync}
 import cats.mtl.Stateful
 import com.comcast.ip4s.IpLiteralSyntax
 import org.http4s.ember.server.EmberServerBuilder
@@ -19,13 +19,14 @@ import io.circe.{Decoder, Encoder}
 import org.http4s.HttpApp
 import org.http4s.circe.CirceEntityCodec._
 import io.circe.generic.auto._
+import org.http4s.server.Server
 
 object ServerApp extends IOApp.Simple {
   def httpAppF[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[HttpApp[F]] =
     Http.make(gameService).map(_.orNotFound)
 
-  def program[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[Nothing] =
-    httpAppF[F, S, G, R](gameService).flatMap[Nothing] { httpApp =>
+  def programResouce[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[Resource[F, Server]] =
+    httpAppF[F, S, G, R](gameService).map { httpApp =>
       EmberServerBuilder
         .default[F]
         .withHost(host"localhost")
@@ -34,9 +35,22 @@ object ServerApp extends IOApp.Simple {
         .withHttpApp(httpApp)
         // .withHttpWebSocketApp(httpApp(gameServer))
         .build
-        .useForever
     }
 
+//  def program[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[Nothing] =
+//    httpAppF[F, S, G, R](gameService).flatMap[Nothing] { httpApp =>
+//      EmberServerBuilder
+//        .default[F]
+//        .withHost(host"localhost")
+//        .withPort(port"9001")
+//        .withMaxConnections(1000)
+//        .withHttpApp(httpApp)
+//        // .withHttpWebSocketApp(httpApp(gameServer))
+//        .build
+//        .useForever
+//    }
+
   def run: IO[Unit] =
-    program(GuessNumberGame.service[IO])
+    // program(GuessNumberGame.service[IO])
+    programResouce(GuessNumberGame.service[IO]).flatMap { _.useForever }
 }
