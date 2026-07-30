@@ -1,24 +1,32 @@
 package game.number.distributed.server.service
 
+import cats.MonadThrow
 import cats.effect.Ref
 import cats.effect.kernel.Sync
-import cats.implicits.{toFlatMapOps, toFunctorOps}
+import cats.implicits.{catsSyntaxMonadError, toFlatMapOps, toFunctorOps}
 import engine.core.domain.GameId
 import engine.core.syntax.GuessResultOps
 import engine.service.core.{GamePlay, GameService, GameStatus}
 import engine.service.core.GameSession.GameSessionState
 import game.number.distributed.client.GuessGameApi
+import game.number.distributed.server.service.BusinessError.GameNotFound
 
 import java.util.UUID
+import scala.util.control.NoStackTrace
+
+sealed trait BusinessError extends NoStackTrace
+object BusinessError {
+  case class GameNotFound(gameId: GameId) extends BusinessError
+}
 
 object ServerGuessGameApi {
-  def make[F[_]: Sync: Ref.Make, S, G, R: GameStatus](gameService: GameService[F, S, G, R]) =
+  def make[F[_]: Sync: Ref.Make, S, G, R: GameStatus](gameService: GameService[F, S, G, R]): F[GuessGameApi[F, S, G, R]] =
     Ref.of[F, GameSessionState[GamePlay[F, G, R]]](GameSessionState.empty).map { gameSessionState =>
       new GuessGameApi[F, S, G, R] {
         def startGame(settings: S): F[GameId] =
           for {
             gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
-            gamePlay <- gameService.createGame(settings)
+            gamePlay <-gameService.createGame(settings)
 
             _ <- gameSessionState.update(games =>
               games.updateGame(gameId, gamePlay)
@@ -28,11 +36,18 @@ object ServerGuessGameApi {
         def guess(gameId: GameId, guess: G): F[R] =
           for {
             gamePlays <- gameSessionState.get
-            gamePlay = gamePlays.getGame(gameId)
+            gamePlay <-
+              Sync[F].delay(gamePlays.getGame(gameId))
+                .adaptError { case _: NoSuchElementException => GameNotFound(gameId) }
 
-            // Что такое здесь GamePlay?
             guessResult <- gamePlay.makeGuess(guess)
 
+            // TODO Optional Remove game after 1 hour, if there is no activity
+            // В такой ситуации, кстати, это позволяет вообще этот кусок убрать отсюда
+            // Это будет отдельный процесс (fiber), который будет чистить кеш. Это позволяет в течение
+            // часа получать результат игры. С другой стороны, это позволит делая запрос раз в 1 час, держать
+            // игру в памяти. В целом, у меня нет в этом необходимости. Т.к. клиент у меня отображает результат,
+            // а потом клиент завершается, и игра уже не нужна.
             _ <-
               if (guessResult.gameIsFinished)
                 gameSessionState.update { games => games.removeGame(gameId) }

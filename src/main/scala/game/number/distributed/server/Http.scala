@@ -1,9 +1,10 @@
 package game.number.distributed.server
 
+import cats.MonadThrow
 import cats.implicits._
 import cats.effect._
 import io.circe.{Decoder, Encoder}
-import org.http4s.HttpRoutes
+import org.http4s.{HttpRoutes, Request, Response}
 import org.http4s.dsl.Http4sDsl
 import engine.core.domain.GameId
 import engine.service.core.GameSession.GameSessionState
@@ -12,6 +13,7 @@ import game.number.distributed.client.GuessGameApi
 import game.number.distributed.server.service._
 import org.http4s.circe.CirceEntityCodec._
 import io.circe.generic.auto._
+import org.http4s.circe.{JsonDecoder, toMessageSyntax}
 
 import java.util.UUID
 
@@ -107,34 +109,46 @@ import java.util.UUID
 object Http {
   final case class GuessRequest[A](gameId: GameId, guess: A)
 
-//  type HasGameSession[F[_]] = Stateful[F, GameSessionState[GamePlay[F, G, R]]]
-//  object HasGameSession {
-//    def apply[F[_]: Stateful[*[_], GameSessionState[GamePlay[F, G, R]]], G, R]: HasGameSession[F, G, R] = implicitly
-//  }
+  implicit class RequestDecoder[F[_]: JsonDecoder: MonadThrow](req: Request[F]) extends Http4sDsl[F] {
+    def parse[A: Decoder](processRequest: A => F[Response[F]]): F[Response[F]] = {
+      req.asJsonDecode[A].attempt.flatMap {
+        case Right(parsedRequest) => processRequest(parsedRequest)
+        case Left(e) =>
+          Option(e.getCause) match {
+            case Some(cause) => BadRequest(cause.getMessage)
+            case _ => UnprocessableEntity()
+          }
+      }
+    }
+  }
 
-  // Здесь мне нужен только GameSession. Но получается что в будущем к F присоединиться ещё и GamePlayState.
-  // TODO Можно вынести хранилище игр отсюда, менеджить всё там (стейт), генерировать гейм айди и прочее.
-  // И получать готовые сеттинги. Т.е. Http слой выполнит роль парсера с большей степени, как и WS (ну или консоли)
   def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](guessGameApi: GuessGameApi[F, S, G, R]): HttpRoutes[F] = {
     val dsl = new Http4sDsl[F] {}
     import dsl._
 
     HttpRoutes.of[F] {
       case req @ POST -> Root / "guess" =>
-        for {
-          guessRequestBody <- req.as[GuessRequest[G]]
-          guessResult <- guessGameApi.guess(guessRequestBody.gameId, guessRequestBody.guess)
-          response <- Ok(guessResult)
-        } yield response
+//        req
+//          .as[GuessRequest[G]]
+//          .flatMap(req => guessGameApi.guess(req.gameId, req.guess))
+//          .flatMap(Ok(_))
+//          .handleErrorWith {
+//            case BusinessError.GameNotFound(gameId) => NotFound(s"Game with id $gameId does not exist.}")
+//          }
+
+        req.parse[GuessRequest[G]] { req =>
+          guessGameApi.guess(req.gameId, req.guess)
+            .flatMap(Ok(_))
+            .handleErrorWith {
+              case BusinessError.GameNotFound(gameId) => NotFound(s"Game with id $gameId does not exist.}")
+            }
+        }
 
       case req @ POST -> Root / "start" =>
-        for {
-          settings <- req.as[S]
-
-          gameId <- guessGameApi.startGame(settings)
-
-          response <- Created(gameId)
-        } yield response
+        req.parse[S] { settings =>
+          guessGameApi.startGame(settings)
+            .flatMap(Created(_))
+        }
     }
   }
 }
