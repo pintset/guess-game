@@ -13,7 +13,7 @@ import engine.core.domain
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.GameSession.GameSessionState
-import engine.service.core.{GamePlay, GameService, GameSettings}
+import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus}
 import game.number.GuessNumberGame
 import game.number.distributed.server.service.ServerGuessGameApi
 import io.circe.{Decoder, Encoder}
@@ -23,13 +23,13 @@ import io.circe.generic.auto._
 import org.http4s.server.Server
 
 object ServerApp extends IOApp.Simple {
-  def httpAppF[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[HttpApp[F]] = {
+  def httpAppF[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): F[HttpApp[F]] = {
     ServerGuessGameApi.make[F, S, G, R](gameService).map { guessGameApi =>
       Http.make(guessGameApi).orNotFound
     }
   }
 
-  def programResource[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[Resource[F, Server]] =
+  def programResource[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): F[Resource[F, Server]] =
     httpAppF[F, S, G, R](gameService).map { httpApp =>
       EmberServerBuilder
         .default[F]

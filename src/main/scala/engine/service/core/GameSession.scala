@@ -12,6 +12,9 @@ object GameSession {
     // A = GamePlayState
     def updateGame[B >: A](gameId: GameId, gameState: B): GameSessionState[B] =
       GameSessionState(gameStates.updated(gameId, gameState))
+
+    def removeGame[B >: A](gameId: GameId): GameSessionState[B] =
+      GameSessionState(gameStates.removed(gameId))
   }
 
   object GameSessionState {

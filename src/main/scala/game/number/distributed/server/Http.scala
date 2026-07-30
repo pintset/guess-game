@@ -51,9 +51,6 @@ import java.util.UUID
 //
 //  final case class GuessRequest[A](gameId: GameId, guess: A)
 //
-//  // TODO Можно добавлять дополнительный endpoint feedback и хранить для него последнее значение, которое с сервера можно
-//  // TODO В чём проблема? Проблема в том что мне неудобно будет удалять интанс игры. Его нужно удалять только после того как заберут feedback
-//  // TODO А его в некоторых случаях вообще могут никогда не забрать.
 //  // Routes, по идее, нужно переписать на R. Чтобы вместо GuessResultWithFeedback[domain.GuessResult[G], FB] был R
 //  def make[F[_]: Async: Stateful[*[_], GameSessionState[GameAppQueues[F, G, GuessResultWithFeedback[domain.GuessResult[G], FB]]]], S: Decoder, G: Eq: Decoder, FB](
 //    secretGenerator: GameSecretGenerator[F, S, G],
@@ -108,10 +105,6 @@ import java.util.UUID
 //}
 
 object Http {
-  // TODO По хорошему сеттинги тоже нужно сделать частью стейта, только она read only. Сейчас я просто храню
-  // инстанс игры исключительно ради того, что в ней хранятся сеттинги. А так, мне бы хватило лишь
-  // одного инстанса для всех игр.
-
   final case class GuessRequest[A](gameId: GameId, guess: A)
 
 //  type HasGameSession[F[_]] = Stateful[F, GameSessionState[GamePlay[F, G, R]]]
@@ -143,5 +136,5 @@ object Http {
           response <- Created(gameId)
         } yield response
     }
-    }
+  }
 }

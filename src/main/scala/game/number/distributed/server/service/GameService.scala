@@ -32,57 +32,8 @@ object GameSettings {
   }
 }
 
-// TODO По хорошему нужно сделать так, чтобы когда игра завершалась, её инстанс удалялся
-
 final case class ServerGuessGameApp[F[_], G, R](guessQueue: Queue[F, G], guessResultQueue: Queue[F, R], run: F[R])
 
-// Мне нужен только GamePlay. Отвечать нужно только результатом. А потом ещё нужно будет сделать опцию удаления игры
-// из стейта, если она была завершена
-
-
-
-//trait SecretGeneratorFactory[F[_], S, G] {
-//  def createSecretGenerator(settings: S): GameSecretGenerator[F, G]
-//}
-//
-//object NumberGameSecretGeneratorFactory {
-//  def make[F[_]: Sync]: SecretGeneratorFactory[F, GuessNumberGameSettings, Int] =
-//    settings => {
-//      val gameSettings = GameSettings.make[F, GuessNumberGameSettings](settings)
-//      NumberGameSecretGenerator.make(gameSettings)
-//    }
-//}
-//
-//// TODO Перевести и основной GameService на версию с сеттингами?
-//trait ServerGameServiceFactory[F[_], S, G, R] {
-//  def createGameService(settings: S): GameService[F, G, R]
-//}
-//
-//object ServerGameServiceFactory {
-//  def make[F[_]: Concurrent, S, G: Eq, FB](
-//    secretGeneratorFactory: SecretGeneratorFactory[F, S, G],
-//    guessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB],
-//  ): ServerGameServiceFactory[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] =
-//    settings => {
-//      val secretGenerator = secretGeneratorFactory.createSecretGenerator(settings)
-//
-//      val gamePlayFactory =
-//        DefaultGamePlayWithFeedbackFactory.make[F, G, GuessResult[G], GamePlayState[G], FB](
-//          DefaultGamePlayFactory.make[F, G],
-//          guessAnalyzer
-//        )
-//
-//      GameService.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]](
-//        secretGenerator,
-//        gamePlayFactory
-//      )
-//    }
-//}
-
-//trait GameAppBuilder[F[_], S, G, R] {
-//  def creatGameApp(settings: S): F[ServerGuessGameApp[F, G, R]]
-//}
-//
 //object ServerGameAppBuilder {
 //  def functionK[F[_]: Applicative, G] = new FunctionK[F, HasGamePlayState[F, G, *]] {
 //    def apply[A](fa: F[A]): StateT[F, GamePlayState[G], A] =
