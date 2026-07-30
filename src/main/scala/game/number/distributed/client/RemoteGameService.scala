@@ -6,7 +6,7 @@ import cats.effect.Concurrent
 import engine.service.core.GameService
 
 object RemoteGameService {
-  def make[F[_]: Concurrent, S, G, R](client: GuessGameRemoteClient[F, S, G, R]): GameService[F, S, G, R] = settings =>
+  def make[F[_]: Concurrent, S, G, R](client: GuessGameApi[F, S, G, R]): GameService[F, S, G, R] = settings =>
     client
       .startGame(settings)
       .memoize

@@ -10,7 +10,7 @@ import engine.core.domain.GuessResult
 import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.{DefaultGameService, GameConfig, GameService, GameSettings}
-import game.number.distributed.client.HttpClientGameService2
+import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService2}
 import game.number.distributed.server.ServerApp
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
@@ -85,16 +85,8 @@ object GuessNumberGame {
 
     def httpServerApp[F[_]: Async]: F[Resource[F, Server]] = {
       import io.circe.generic.auto._
-      ServerApp.programResouce(service[F])
+      ServerApp.programResource(service[F])
     }
-
-//    def distributedApp[F[_]: Async: Console] =
-//      for {
-//        serverRes <- httpServerApp[F]
-//        _ <- serverRes.use { _ =>
-//          httpClientApp[F].use { client => client.run }
-//        }
-//      } yield ()
 
     def distributedApp[F[_]: Async: Console] =
       httpServerApp[F].flatMap { serverRes =>

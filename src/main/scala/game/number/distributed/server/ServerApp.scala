@@ -15,6 +15,7 @@ import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.GameSession.GameSessionState
 import engine.service.core.{GamePlay, GameService, GameSettings}
 import game.number.GuessNumberGame
+import game.number.distributed.server.service.ServerGuessGameApi
 import io.circe.{Decoder, Encoder}
 import org.http4s.HttpApp
 import org.http4s.circe.CirceEntityCodec._
@@ -22,10 +23,13 @@ import io.circe.generic.auto._
 import org.http4s.server.Server
 
 object ServerApp extends IOApp.Simple {
-  def httpAppF[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[HttpApp[F]] =
-    Http.make(gameService).map(_.orNotFound)
+  def httpAppF[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[HttpApp[F]] = {
+    ServerGuessGameApi.make[F, S, G, R](gameService).map { guessGameApi =>
+      Http.make(guessGameApi).orNotFound
+    }
+  }
 
-  def programResouce[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[Resource[F, Server]] =
+  def programResource[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[Resource[F, Server]] =
     httpAppF[F, S, G, R](gameService).map { httpApp =>
       EmberServerBuilder
         .default[F]
@@ -52,5 +56,5 @@ object ServerApp extends IOApp.Simple {
 
   def run: IO[Unit] =
     // program(GuessNumberGame.service[IO])
-    programResouce(GuessNumberGame.service[IO]).flatMap { _.useForever }
+    programResource(GuessNumberGame.service[IO]).flatMap { _.useForever }
 }

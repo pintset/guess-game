@@ -20,7 +20,7 @@ import io.circe.generic.auto._
 // Разницу здесь будет определять только GuessRemoteClient. Именно там будет скрыта Http реализация, Ws, или ещё какая-то другая.
 object HttpClientGameService2 {
   def make[F[_]: Async, P <: GuessGameProtocol](implicit  sEnc: Encoder[P#Settings], gEnc: Encoder[P#Guess], rDec: Decoder[P#Result]): Resource[F, GameService[F, P#Settings, P#Guess, P#Result]] =
-    GuessRemoteClient.resource[F, P#Settings, P#Guess, P#Result](uri"http://localhost:9001")
+    ClientGuessGameApi.resource[F, P#Settings, P#Guess, P#Result](uri"http://localhost:9001")
       .map { client =>
         RemoteGameService.make[F, P#Settings, P#Guess, P#Result](client)
       }

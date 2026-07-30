@@ -14,21 +14,6 @@ import engine.service.core.{GamePlay, GameSecretGenerator, GameService, GameSett
 import game.number.standalone.model.domain.GuessNumberGameSettings
 import game.number.standalone.service.NumberGameSecretGenerator
 
-// Эта штука должна отрабатывать на старт гейм. Можно добавить в терминал, для автоматикки?
-//object GameContextBuilder {
-//  def make[F[_]]
-//}
-
-// Эта штука должна уметь создавать игры внутри стейта по запросу. Она их создаёт и умеет возвращать.
-// У неё нужно будет вызывать build ... и передавать контесст
-//object GamePlayBuilder {
-//  def make[F[_]: Sync, Guess: Eq]: F[GamePlayBuilder[F, Guess, domain.GuessResult[Guess], GameContext[Guess]]] = {
-//    StatefulRef.of[F, GameSessionState[GamePlayState[Guess]]](GameSessionState.empty).map { implicit stateful =>
-//      engine.service.core.GamePlayBuilder.make[F, Guess]
-//    }
-//  }
-//}
-
 object GameTerminal {
   def make[F[_], Guess, GuessResult](guessQueue: Queue[F, Guess], guessResultQueue: Queue[F, GuessResult]): GameTerminal[F, Guess, GuessResult] = new GameTerminal[F, Guess, GuessResult] {
     override def getNextGuess: F[Guess] =
@@ -48,15 +33,6 @@ object GameSettings {
 }
 
 // TODO По хорошему нужно сделать так, чтобы когда игра завершалась, её инстанс удалялся
-// Либо нужен вообще один инстанс, и удаляться должны стейты. Стейт — это пара очередей + стейт последнего хода
-// Стейт пока сам хранить не будем, только очереди
-// StatefulRef.of[F, GamePlayState[Int]](GamePlayState.initial[Int]).map { implicit stateful =>
-
-//trait ServerGuessGameApp[F[_], G, R] {
-//  def guessQueue: Queue[F, G]
-//  def guessResultQueue: Queue[F, R]
-//  def run: F[R]
-//}
 
 final case class ServerGuessGameApp[F[_], G, R](guessQueue: Queue[F, G], guessResultQueue: Queue[F, R], run: F[R])
 

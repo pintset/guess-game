@@ -10,13 +10,13 @@ import io.circe.generic.auto._
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.ember.client.EmberClientBuilder
 
-trait GuessGameRemoteClient[F[_], S, G, R] {
+trait GuessGameApi[F[_], S, G, R] {
   def startGame(settings: S): F[GameId]
   def guess(gameId: GameId, guess: G): F[R]
 }
 
-object GuessRemoteClient {
-  def make[F[_]: Concurrent, S: Encoder, G: Encoder, R: Decoder](client: org.http4s.client.Client[F], host: Uri): GuessGameRemoteClient[F, S, G, R] = {
+object ClientGuessGameApi {
+  def make[F[_]: Concurrent, S: Encoder, G: Encoder, R: Decoder](client: org.http4s.client.Client[F], host: Uri): GuessGameApi[F, S, G, R] = {
     val dsl = new Http4sClientDsl[F] {}
     import dsl._
 
@@ -39,7 +39,7 @@ object GuessRemoteClient {
 //        }.rethrowT
 //      }
 
-    new GuessGameRemoteClient[F, S, G, R] {
+    new GuessGameApi[F, S, G, R] {
       def startGame(settings: S): F[GameId] =
         expect[GameId](Method.POST(settings, host / "start"))
 
@@ -48,7 +48,7 @@ object GuessRemoteClient {
     }
   }
 
-  def resource[F[_]: Async, S: Encoder, G: Encoder, R: Decoder](host: Uri): Resource[F, GuessGameRemoteClient[F, S, G, R]] =
+  def resource[F[_]: Async, S: Encoder, G: Encoder, R: Decoder](host: Uri): Resource[F, GuessGameApi[F, S, G, R]] =
     EmberClientBuilder.default[F].build
       // .map { org.http4s.client.middleware.Logger(logHeaders = false, logBody = true) }
       .map { client => make(client, host) }

@@ -8,6 +8,7 @@ import org.http4s.dsl.Http4sDsl
 import engine.core.domain.GameId
 import engine.service.core.GameSession.GameSessionState
 import engine.service.core.{GamePlay, GameService}
+import game.number.distributed.client.GuessGameApi
 import game.number.distributed.server.service._
 import org.http4s.circe.CirceEntityCodec._
 import io.circe.generic.auto._
@@ -118,47 +119,29 @@ object Http {
 //    def apply[F[_]: Stateful[*[_], GameSessionState[GamePlay[F, G, R]]], G, R]: HasGameSession[F, G, R] = implicitly
 //  }
 
-  // TODO Можно добавлять дополнительный endpoint feedback и хранить для него последнее значение, которое с сервера можно
-  // TODO В чём проблема? Проблема в том что мне неудобно будет удалять интанс игры. Его нужно удалять только после того как заберут feedback
-  // TODO А его в некоторых случаях вообще могут никогда не забрать.
-  // Routes, по идее, нужно переписать на R. Чтобы вместо GuessResultWithFeedback[domain.GuessResult[G], FB] был R
   // Здесь мне нужен только GameSession. Но получается что в будущем к F присоединиться ещё и GamePlayState.
   // TODO Можно вынести хранилище игр отсюда, менеджить всё там (стейт), генерировать гейм айди и прочее.
   // И получать готовые сеттинги. Т.е. Http слой выполнит роль парсера с большей степени, как и WS (ну или консоли)
-  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](gameService: GameService[F, S, G, R]): F[HttpRoutes[F]] =
-    Ref.of[F, GameSessionState[GamePlay[F, G, R]]](GameSessionState.empty).map { gameSessionState =>
-      val dsl = new Http4sDsl[F] {}
-      import dsl._
+  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](guessGameApi: GuessGameApi[F, S, G, R]): HttpRoutes[F] = {
+    val dsl = new Http4sDsl[F] {}
+    import dsl._
 
-      HttpRoutes.of[F] {
-        case req @ POST -> Root / "guess" =>
-          for {
-            guessRequestBody <- req.as[GuessRequest[G]]
+    HttpRoutes.of[F] {
+      case req @ POST -> Root / "guess" =>
+        for {
+          guessRequestBody <- req.as[GuessRequest[G]]
+          guessResult <- guessGameApi.guess(guessRequestBody.gameId, guessRequestBody.guess)
+          response <- Ok(guessResult)
+        } yield response
 
-            gamePlays <- gameSessionState.get
-            gamePlay = gamePlays.getGame(guessRequestBody.gameId)
+      case req @ POST -> Root / "start" =>
+        for {
+          settings <- req.as[S]
 
-            // Что такое здесь GamePlay?
-            guessResult <- gamePlay.makeGuess(guessRequestBody.guess)
+          gameId <- guessGameApi.startGame(settings)
 
-            response <- Ok(guessResult)
-          } yield response
-
-        case req @ POST -> Root / "start" =>
-          for {
-            settings <- req.as[S]
-
-            gameId <- Async[F].delay(GameId(UUID.randomUUID()))
-            gamePlay <- gameService.createGame(settings)
-
-            // Вот это стейтфул отношения к игре не имеет. Он нужен исключительно для того, чтобы хранить сами очереди
-            // тут можно вместо очередей, хранить ref на саму игру. Это если очереди будут внутри игры.
-            _ <- gameSessionState.update(games =>
-              games.updateGame(gameId, gamePlay)
-            )
-
-            response <- Created(gameId)
-          } yield response
-      }
+          response <- Created(gameId)
+        } yield response
+    }
     }
 }
