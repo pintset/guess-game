@@ -1,0 +1,68 @@
+@host = http://127.0.0.1:9001
+
+# @name gameIdResponse1
+POST {{host}}/start
+content-type: application/json
+
+{
+    "minNumber": 10,
+    "maxNumber": 100,
+    "maxNumberOfAttempts": 5
+}
+
+###
+
+@gameId1 = {{gameIdResponse1.response.body.uuid}}
+
+POST {{host}}/guess
+content-type: application/json
+
+{
+    "gameId": { "uuid": "{{gameId1}}" },
+    "guess": 50
+}
+
+### WORDLE
+
+# @name gameIdResponse2
+POST {{host}}/start
+content-type: application/json
+
+{}
+
+###
+
+@gameId2 = {{gameIdResponse2.response.body.uuid}}
+
+POST {{host}}/guess
+content-type: application/json
+
+{
+    "gameId": { "uuid": "{{gameId2}}" },
+    "guess": "абзац"
+}
+
+
+### Old Guess Number Game
+
+# @name gameIdResponse3
+POST {{host}}/start
+content-type: application/json
+
+{
+    "min": 10,
+    "max": 100,
+    "attemptCount": 5
+}
+
+###
+
+@gameId3 = {{gameIdResponse3.response.body.$}}
+
+POST {{host}}/guess
+content-type: application/json
+
+{
+    "gameId": "{{gameId3}}",
+    "guessA": 50
+}
