@@ -30,7 +30,6 @@ trait GuessGameProtocol {
 object GuessNumberGame {
 
   object Console {
-    // TODO Add values parsers
     def settings[F[_]: Sync: std.Console] = new GameSettings[F, GuessNumberGameSettings] {
       def getSettings: F[GuessNumberGameSettings] = {
         val defaultMin = 0
@@ -40,13 +39,8 @@ object GuessNumberGame {
         def getNumber(numberType: String, default: Int, min: Int, max: Int): F[Int] = {
           def parseMinNumber(s: String): Either[String, Int] = {
             val trimmedS = s.trim
-            if (trimmedS.isEmpty) {
-              Right(default)
-            } else
-              Validations.int(trimmedS).flatMap { n =>
-                if (n >= min && n <= max) Right(n)
-                else Left(s"Provided number is out of bounds: [$min, $max]")
-              }
+            if (trimmedS.isEmpty) Right(default)
+            else Validations.int(trimmedS).flatMap(Validations.intIsInsideBounds(min, max))
           }
 
           val readNumber: F[Either[String, Int]] = for {
