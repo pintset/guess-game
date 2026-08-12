@@ -1,6 +1,7 @@
 package engine.core
 
 import cats._
+import cats.effect.Temporal
 import cats.effect.std.Console
 import cats.implicits._
 import engine.core.domain.GuessResult.AttemptsAvailable.gameIsFinished
@@ -22,16 +23,21 @@ import engine.core.syntax._
 case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](
   gameSettings: GameSettings[F, S],
   gameService: GameService[F, S, G, R],
-  gameTerminal: GameTerminal[F, G, R]
+  makeTerminal: S => GameTerminal[F, G, R]
 ) {
-  protected def playGame(game: GamePlay[F, G, R]): F[R] =
-    gameTerminal.getNextGuess
+  protected def playGame(terminal: GameTerminal[F, G, R])(game: GamePlay[F, G, R]): F[R] =
+    terminal.getNextGuess
       .flatMap(game.makeGuess)
-      .flatTap(gameTerminal.showGuessResult)
+      .flatTap(terminal.showGuessResult)
       .iterateUntil(_.gameIsFinished)
 
-  def run: F[R] =
-    gameSettings.getSettings >>= gameService.createGame >>= playGame
+  def run: F[R] = {
+    for {
+      settings <- gameSettings.getSettings
+      terminal = makeTerminal(settings)
+      result <- gameService.createGame(settings) >>= playGame(terminal)
+    } yield result
+  }
 }
 
 object ConsoleHost {
@@ -39,11 +45,11 @@ object ConsoleHost {
     def apply[S, G, R: GameStatus: Show](
       gameService: GameService[F, S, G, R],
       gameSettings: GameSettings[F, S],
-      parser: GuessParser[G]
-    )(implicit M: Monad[F], C: Console[F]): GuessGameApp[F, S, G, R] = GuessGameApp[F, S, G, R](
+      makeParser: S => GuessParser[F, G]
+    )(implicit M: MonadThrow[F], C: Console[F]): GuessGameApp[F, S, G, R] = GuessGameApp[F, S, G, R](
       gameSettings,
       gameService,
-      GameTerminal.make(parser)
+      settings => GameTerminal.make(makeParser(settings))
     )
   }
 

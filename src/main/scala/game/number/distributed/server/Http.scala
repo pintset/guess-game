@@ -110,7 +110,7 @@ object Http {
   final case class GuessRequest[A](gameId: GameId, guess: A)
 
   implicit class RequestDecoder[F[_]: JsonDecoder: MonadThrow](req: Request[F]) extends Http4sDsl[F] {
-    def parse[A: Decoder](processRequest: A => F[Response[F]]): F[Response[F]] = {
+    def parse[A: Decoder](processRequest: A => F[Response[F]]): F[Response[F]] =
       req.asJsonDecode[A].attempt.flatMap {
         case Right(parsedRequest) => processRequest(parsedRequest)
         case Left(e) =>
@@ -119,7 +119,6 @@ object Http {
             case _ => UnprocessableEntity()
           }
       }
-    }
   }
 
   def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](guessGameApi: GuessGameApi[F, S, G, R]): HttpRoutes[F] = {
@@ -128,14 +127,6 @@ object Http {
 
     HttpRoutes.of[F] {
       case req @ POST -> Root / "guess" =>
-//        req
-//          .as[GuessRequest[G]]
-//          .flatMap(req => guessGameApi.guess(req.gameId, req.guess))
-//          .flatMap(Ok(_))
-//          .handleErrorWith {
-//            case BusinessError.GameNotFound(gameId) => NotFound(s"Game with id $gameId does not exist.}")
-//          }
-
         req.parse[GuessRequest[G]] { req =>
           guessGameApi.guess(req.gameId, req.guess)
             .flatMap(Ok(_))

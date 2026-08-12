@@ -10,10 +10,14 @@ trait GameTerminal[F[_], G, R] {
 }
 
 object GameTerminal {
-  def make[F[_]: FlatMap: Console, G, R](guessParser: GuessParser[G])(implicit guessResultShow: Show[R]): GameTerminal[F, G, R] = new GameTerminal[F, G, R] {
+  def make[F[_]: MonadThrow: Console, G, R](guessParser: GuessParser[F, G])(implicit guessResultShow: Show[R]): GameTerminal[F, G, R] = new GameTerminal[F, G, R] {
     def getNextGuess: F[G] =
-      Console[F].print("Enter your guess: ") >>
-        Console[F].readLine.map(guessParser.parse)
+      (Console[F].print("Enter your guess: ") >> Console[F].readLine >>= guessParser.parse).handleErrorWith { e =>
+        val msg = Option(e.getMessage)
+          .fold("Input processing error. Try again")(m => s"Input processing error: $m. Try again")
+
+        Console[F].println(msg) >> getNextGuess
+      }
 
     def showGuessResult(guessResult: R): F[Unit] =
       Console[F].println(guessResult.show)

@@ -3,7 +3,7 @@ package game.number.standalone.service
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.GuessAnalyzer
-import game.number.standalone.model.domain.GuessNumberGameFeedback
+import game.number.standalone.model.domain.{Guess, GuessNumberGameFeedback}
 
 object NumberGameGuessAnalyzer {
 //    // Это alias. Чтобы удобнее указать тип для имплисита intGuessAnalyzer
@@ -20,7 +20,7 @@ object NumberGameGuessAnalyzer {
   // Конкретная реализация. Зависит от Int
   // Хотя может просто зависеть от больше меньше, не обязательно от Int
   // По сути от чего угодно что можно сравнить на больше меньше
-  def make: GuessAnalyzer[Int, GamePlayState[Int], Option[GuessNumberGameFeedback]] = new GuessAnalyzer[Int, GamePlayState[Int],  Option[GuessNumberGameFeedback]] {
+  def make: GuessAnalyzer[Guess, GamePlayState[Guess], Option[GuessNumberGameFeedback]] = new GuessAnalyzer[Guess, GamePlayState[Guess],  Option[GuessNumberGameFeedback]] {
 //    override def analyze(guess: Int, answer: Int, guessResult: R): Option[GuessNumberGameFeedback] = {
 //      if (gameStatus.gameIsFinished(guessResult))
 //        None
@@ -33,12 +33,12 @@ object NumberGameGuessAnalyzer {
 //      }
 //    }
 
-    def analyze(guess: Int, secret: Int, view: GamePlayState[Int]): Option[GuessNumberGameFeedback] =
+    def analyze(guess: Guess, secret: Guess, view: GamePlayState[Guess]): Option[GuessNumberGameFeedback] =
       if (view.attemptsLeft <= 0 || secret == guess) // В данном случае должно быть 0, почему? Потому что я на последнюю попытку ответ не даю! На последнюю отвечает базовый GuessAnalyzer
         None                                         // Возможно, это можно как-то подрефакторить и сделать понятнее.
       else {
         val feedback =
-          if (guess < secret) GuessNumberGameFeedback.Lower
+          if (guess.value < secret.value) GuessNumberGameFeedback.Lower
           else GuessNumberGameFeedback.Greater
 
         Some(feedback)

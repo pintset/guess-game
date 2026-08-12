@@ -4,16 +4,17 @@ import cats.Functor
 import cats.effect.implicits.{genSpawnOps, genSpawnOps_, monadCancelOps_}
 import cats.effect.std.Console
 import cats.effect.{Async, Resource, Spawn, Sync, std}
-import cats.implicits.{catsSyntaxApplicativeId, toFlatMapOps, toFunctorOps}
+import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
 import engine.core.{ConsoleHost, GuessGameApp, domain}
 import engine.core.domain.GuessResult
 import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core.{DefaultGameService, GameConfig, GameService, GameSettings}
+import engine.service.core.{DefaultGameService, GameConfig, GameService, GameSettings, GuessParser}
 import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService2}
 import game.number.distributed.server.ServerApp
 import game.number.standalone.app.config.GameShowInstances
-import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
+import game.number.standalone.common.Validations
+import game.number.standalone.model.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings, GuessParser}
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 import io.circe.{Decoder, Encoder}
 import org.http4s.server.Server
@@ -27,17 +28,46 @@ trait GuessGameProtocol {
 }
 
 object GuessNumberGame {
+
   object Console {
     // TODO Add values parsers
     def settings[F[_]: Sync: std.Console] = new GameSettings[F, GuessNumberGameSettings] {
-      def getSettings: F[GuessNumberGameSettings] =
-        for {
-          _ <- std.Console[F].print("Enter min number: ")
-          minNumber <- std.Console[F].readLine.map(_.toInt)
+      def getSettings: F[GuessNumberGameSettings] = {
+        val defaultMin = 0
+        val defaultMax = 100
+        val minDistance = 50
 
-          _ <- std.Console[F].print("Enter max number: ")
-          maxNumber <- std.Console[F].readLine.map(_.toInt)
-        } yield GuessNumberGameSettings(minNumber, maxNumber)
+        def getNumber(numberType: String, default: Int, min: Int, max: Int): F[Int] = {
+          def parseMinNumber(s: String): Either[String, Int] = {
+            val trimmedS = s.trim
+            if (trimmedS.isEmpty) {
+              Right(default)
+            } else
+              Validations.int(trimmedS).flatMap { n =>
+                if (n >= min && n <= max) Right(n)
+                else Left(s"Provided number is out of bounds: [$min, $max]")
+              }
+          }
+
+          val readNumber: F[Either[String, Int]] = for {
+            _ <- std.Console[F].print(s"Enter $numberType number from $min to $max (press ENTER for default: $default): ")
+            s <- std.Console[F].readLine
+          } yield parseMinNumber(s)
+
+          readNumber
+            .flatTap {
+              case Left(err) => std.Console[F].println(err)
+              case _ => Sync[F].unit
+            }
+            .iterateUntil(_.isRight)
+            .map(_.toOption.get)
+        }
+
+        for {
+          minNumber <- getNumber("min", defaultMin, defaultMin, defaultMin + minDistance)
+          maxNumber <- getNumber("max", defaultMax, minNumber + minDistance, defaultMax)
+        } yield GuessNumberGameSettings(Guess.unsafeOf(minNumber), Guess.unsafeOf(maxNumber))
+      }
     }
 
     // GuessGameApp – это ConsoleHost. Он использует Terminal. Настройки, тоже
@@ -54,7 +84,7 @@ object GuessNumberGame {
       ConsoleHost.make[F](
         GuessNumberGame.service,
         settings,
-        _.toInt
+        GuessParser.make[F]
       )
     }
 
@@ -64,7 +94,7 @@ object GuessNumberGame {
       type Result = GuessResultWithFeedback[GuessResult[G], FB]
     }
 
-    type NumberGameProtocol = DefaultGameProtocol[GuessNumberGameSettings, Int, Option[GuessNumberGameFeedback]]
+    type NumberGameProtocol = DefaultGameProtocol[GuessNumberGameSettings, Guess, Option[GuessNumberGameFeedback]]
 
     // Нужны фиксированные типы, к сожалению. Потому что всё полностью получается дженерик. Сервис
     // получается дженерик, и следовательно зацепиться вообще не за что.
@@ -78,7 +108,7 @@ object GuessNumberGame {
         ConsoleHost.make[F](
           service,
           settings,
-          _.toInt
+          GuessParser.make[F]
         )
       }
     }
