@@ -35,7 +35,7 @@ object GameShowInstances {
     case Some(a) => s.show(a)
   }
 
-  implicit def guessResultShow[A]: Show[GuessResult[A]] = Show.show {
+  implicit def guessResultShow[A: Show]: Show[GuessResult[A]] = Show.show {
     case GuessResult.AttemptsAvailable => ""
     case GuessResult.GameFinished(gameResultShow) => gameResultShow.show
   }

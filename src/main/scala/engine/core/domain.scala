@@ -14,9 +14,9 @@ object domain {
     case object Won extends GameResult[Nothing]
     case class Lost[Guess](answer: Guess) extends GameResult[Guess]
 
-    implicit def gameResultShow[A]: Show[GameResult[A]] = Show.show {
+    implicit def gameResultShow[A: Show]: Show[GameResult[A]] = Show.show {
       case GameResult.Won => "You won!"
-      case GameResult.Lost(answer) => s"You lost! There are no attempts left. The answer is $answer."
+      case GameResult.Lost(answer) => s"You lost! There are no attempts left. The answer is ${answer.show}."
     }
   }
 
@@ -43,7 +43,7 @@ object domain {
     // тебе возможность меня всё ровно как ты хочешь.
     implicit def gameStatus[A]: GameStatus[GuessResult[A]] = _.gameIsFinished
 
-    implicit def guessResultShow[A]: Show[GuessResult[A]] = Show.show {
+    implicit def guessResultShow[A: Show]: Show[GuessResult[A]] = Show.show {
       case GuessResult.AttemptsAvailable => s"Your guess was invalid. Try again!"
       case GuessResult.GameFinished(gameResultShow) => gameResultShow.show
     }

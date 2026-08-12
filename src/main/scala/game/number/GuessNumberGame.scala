@@ -45,7 +45,7 @@ object GuessNumberGame {
 
           val readNumber: F[Either[String, Int]] = for {
             _ <- std.Console[F].print(s"Enter $numberType number from $min to $max (press ENTER for default: $default): ")
-            s <- std.Console[F].readLine
+            s <- std.Console[F].readLine.map(_.trim)
           } yield parseMinNumber(s)
 
           readNumber
