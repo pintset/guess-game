@@ -12,13 +12,13 @@ content-type: application/json
 
 ###
 
-@gameId1 = {{gameIdResponse1.response.body.uuid}}
+@gameId1 = {{gameIdResponse1.response.body.$}}
 
 POST {{host}}/guess
 content-type: application/json
 
 {
-    "gameId": { "uuid": "{{gameId1}}" },
+    "gameId": "{{gameId1}}",
     "guess": 50
 }
 

@@ -3,17 +3,16 @@ package game.number.distributed.server
 import cats.MonadThrow
 import cats.implicits._
 import cats.effect._
+import engine.core.domain
 import io.circe.{Decoder, Encoder}
 import org.http4s.{HttpRoutes, Request, Response}
 import org.http4s.dsl.Http4sDsl
 import engine.core.domain.GameId
-import engine.service.core.GameSession.GameSessionState
-import engine.service.core.{GamePlay, GameService}
 import game.number.distributed.client.GuessGameApi
 import game.number.distributed.server.service._
 import org.http4s.circe.CirceEntityCodec._
-import io.circe.generic.auto._
 import org.http4s.circe.{JsonDecoder, toMessageSyntax}
+import game.number.distributed.codecs._
 
 import java.util.UUID
 
@@ -108,6 +107,10 @@ import java.util.UUID
 
 object Http {
   final case class GuessRequest[A](gameId: GameId, guess: A)
+  object GuessRequest {
+    import io.circe.generic.semiauto._
+    implicit def guessRequestDecoder[A: Decoder]: Decoder[GuessRequest[A]] = deriveDecoder[GuessRequest[A]]
+  }
 
   implicit class RequestDecoder[F[_]: JsonDecoder: MonadThrow](req: Request[F]) extends Http4sDsl[F] {
     def parse[A: Decoder](processRequest: A => F[Response[F]]): F[Response[F]] =

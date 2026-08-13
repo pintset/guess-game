@@ -12,11 +12,11 @@ object domain {
 
   object GameResult {
     case object Won extends GameResult[Nothing]
-    case class Lost[Guess](answer: Guess) extends GameResult[Guess]
+    case class Lost[Guess](secret: Guess) extends GameResult[Guess]
 
     implicit def gameResultShow[A: Show]: Show[GameResult[A]] = Show.show {
       case GameResult.Won => "You won!"
-      case GameResult.Lost(answer) => s"You lost! There are no attempts left. The answer is ${answer.show}."
+      case GameResult.Lost(secret) => s"You lost! There are no attempts left. The secret is ${secret.show}."
     }
   }
 

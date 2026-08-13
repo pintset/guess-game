@@ -50,9 +50,18 @@ object domain {
         .liftTo[F]
   }
 
-  case class GuessNumberGameSettings(minNumber: Guess, maxNumber: Guess, maxNumberOfAttempts: Int = 5)
+  case class GuessNumberGameSettings private(minNumber: Guess, maxNumber: Guess, maxNumberOfAttempts: Int = 5)
   object GuessNumberGameSettings {
     val default = GuessNumberGameSettings(Guess.unsafeOf(0), Guess.unsafeOf(50))
+
+//    def make(minNumber: Int, maxNumber: Int, maxNumberOfAttempts: Int = 5) = {
+//      val defaultMin = 0
+//      val defaultMax = 100
+//      val minDistance = 50
+//
+//
+//    }
+
   }
 
   // Это Feedback, но это конкретный фиксированный Feedback под конкретную игру. Остаётся здесь
