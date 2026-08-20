@@ -26,6 +26,14 @@ object HttpClientGameService2 {
       }
 }
 
+object HttpClientGameService3 {
+  def make[F[_]: Async, S: Encoder, G: Encoder, R: Decoder]: Resource[F, GameService[F, S, G, R]] =
+    ClientGuessGameApi.resource[F, S, G, R](uri"http://localhost:9001")
+      .map { client =>
+        RemoteGameService.make[F, S, G, R](client)
+      }
+}
+
 object ClientApp extends IOApp.Simple {
 //  def program[F[_]: Async: Console, S: Encoder, G: Encoder, R: Decoder: Show: GameStatus](settings: GameSettings[F, S], parser: GuessParser[G]): F[Unit] = {
 //    Http.resource[F, S, G, R](uri"http://localhost:9001")

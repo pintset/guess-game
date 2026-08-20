@@ -19,11 +19,7 @@ import game.number.distributed.server.service.ServerGuessGameApi
 import io.circe.{Decoder, Encoder}
 import org.http4s.HttpApp
 import org.http4s.server.Server
-
-import game.number.distributed.codecs._
 import game.number.distributed.game_specific_codecs._
-import org.http4s.circe.CirceEntityCodec._
-import io.circe.generic.auto._
 
 object ServerApp extends IOApp.Simple {
   def httpAppF[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): F[HttpApp[F]] = {

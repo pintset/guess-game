@@ -10,7 +10,7 @@ import engine.core.domain.GuessResult
 import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.{DefaultGameService, GameConfig, GameService, GameSettings, GuessParser}
-import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService2, RemoteGameServiceDto}
+import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService2, HttpClientGameService3, RemoteGameServiceDto}
 import game.number.distributed.game_specific_codecs.domain_codecs
 import game.number.distributed.game_specific_codecs.domain_codecs.{GuessNumberGameSettingsDto, GuessResultDto}
 import game.number.distributed.server.ServerApp
