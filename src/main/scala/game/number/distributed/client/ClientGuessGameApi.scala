@@ -7,6 +7,7 @@ import org.http4s.{Method, Request, Uri}
 import engine.core.domain.GameId
 import game.number.distributed.server.Http.GuessRequest
 import io.circe.generic.auto._
+import game.number.distributed.codecs._
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.ember.client.EmberClientBuilder
 

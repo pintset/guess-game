@@ -13,6 +13,7 @@ import game.number.distributed.server.service._
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.circe.{JsonDecoder, toMessageSyntax}
 import game.number.distributed.codecs._
+import game.number.distributed.server.service.GameServiceWithValidation.ValidationError
 
 import java.util.UUID
 
@@ -134,7 +135,11 @@ object Http {
           guessGameApi.guess(req.gameId, req.guess)
             .flatMap(Ok(_))
             .handleErrorWith {
+              // TODO У меня тут зависимость на валидацию и ошибки. GameNotFound ок, что делать с валидацией пока не ясно
+              // В идеале нужно что-то общее. Т.е. нужно создать что-то вроде BadRequestError. И от неё наследоваться.
+              // Хотя NotFound и BadRequest не то же самое. Подумать.
               case BusinessError.GameNotFound(gameId) => NotFound(s"Game with id $gameId does not exist.}")
+              case ValidationError(err) => BadRequest(err)
             }
         }
 

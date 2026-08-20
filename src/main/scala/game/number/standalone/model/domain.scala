@@ -2,8 +2,8 @@ package game.number.standalone.model
 
 import java.lang._
 import cats.{MonadThrow, Order, Show}
-import cats.data.{NonEmptyChain, Validated}
-import cats.implicits.{toBifunctorOps, toContravariantOps}
+import cats.data.ValidatedNec
+import cats.implicits.{catsSyntaxTuple3Semigroupal, catsSyntaxTuple4Semigroupal, toBifunctorOps, toContravariantOps}
 import cats.kernel.Eq
 import cats.syntax.either._
 import engine.service.core.GuessParser
@@ -28,16 +28,14 @@ object domain {
     implicit val guessEq: Eq[Guess] = Eq.fromUniversalEquals
     implicit val guessShow: Show[Guess] = Show.catsShowForInt.contramap(_.value)
 
-    def parse(s: String, guessNumberGameSettings: GuessNumberGameSettings): Either[String, Guess] = {
+    def make(guessNumberGameSettings: GuessNumberGameSettings, guess: Int): Either[String, Guess] =
+      Validations.intIsInsideBounds(guessNumberGameSettings.minNumber.value, guessNumberGameSettings.maxNumber.value)(guess).map(Guess.unsafeOf)
+
+    def parse(s: String, guessNumberGameSettings: GuessNumberGameSettings): Either[String, Guess] =
       for {
         number <- Validations.int(s)
-        guess <- Either.cond(
-          number >= guessNumberGameSettings.minNumber.value && number <= guessNumberGameSettings.maxNumber.value,
-          Guess(number),
-          s"Provided guess value $number is out of bounds: [${guessNumberGameSettings.minNumber.value}, ${guessNumberGameSettings.maxNumber.value}]"
-        )
+        guess <- make(guessNumberGameSettings, number)
       } yield guess
-    }
 
     def unsafeOf(i: Int): Guess = Guess(i)
   }
@@ -50,18 +48,28 @@ object domain {
         .liftTo[F]
   }
 
-  case class GuessNumberGameSettings private(minNumber: Guess, maxNumber: Guess, maxNumberOfAttempts: Int = 5)
+  case class GuessNumberGameSettings private(minNumber: Guess, maxNumber: Guess, maxNumberOfAttempts: Int)
   object GuessNumberGameSettings {
-    val default = GuessNumberGameSettings(Guess.unsafeOf(0), Guess.unsafeOf(50))
+    val DefaultMin = 0
+    val DefaultMax = 100
+    val MinDistance = 50
+    val MaxNumberOfAttempts = 5
 
-//    def make(minNumber: Int, maxNumber: Int, maxNumberOfAttempts: Int = 5) = {
-//      val defaultMin = 0
-//      val defaultMax = 100
-//      val minDistance = 50
-//
-//
-//    }
+    def unsafe(minNumber: Int, maxNumber: Int, maxNumberOfAttempts: Int = MaxNumberOfAttempts): GuessNumberGameSettings =
+      GuessNumberGameSettings(Guess.unsafeOf(minNumber), Guess.unsafeOf(maxNumber), maxNumberOfAttempts)
 
+    val default: GuessNumberGameSettings = GuessNumberGameSettings.unsafe(DefaultMin, DefaultMax, MaxNumberOfAttempts)
+
+    def make(minNumber: Int, maxNumber: Int, maxNumberOfAttempts: Int = MaxNumberOfAttempts): ValidatedNec[String, GuessNumberGameSettings] = {
+      val boundsTest = Validations.intIsInsideBounds(DefaultMin, DefaultMax) _
+      (boundsTest(minNumber).toValidatedNec,
+        boundsTest(maxNumber).toValidatedNec,
+        Validations.intsAreOrdered(minNumber, maxNumber).toValidatedNec,
+        Validations.enoughDistance(minNumber, maxNumber, MinDistance).toValidatedNec,
+      ).mapN { (minNumber, maxNumber, _, _) =>
+        GuessNumberGameSettings.unsafe(minNumber, maxNumber, maxNumberOfAttempts)
+      }
+    }
   }
 
   // Это Feedback, но это конкретный фиксированный Feedback под конкретную игру. Остаётся здесь

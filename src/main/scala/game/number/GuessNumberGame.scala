@@ -10,8 +10,11 @@ import engine.core.domain.GuessResult
 import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.{DefaultGameService, GameConfig, GameService, GameSettings, GuessParser}
-import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService2}
+import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService2, RemoteGameServiceDto}
+import game.number.distributed.game_specific_codecs.domain_codecs
+import game.number.distributed.game_specific_codecs.domain_codecs.{GuessNumberGameSettingsDto, GuessResultDto}
 import game.number.distributed.server.ServerApp
+import game.number.distributed.server.service.GameServiceWithValidation
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.common.Validations
 import game.number.standalone.model.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings, GuessParser}
@@ -31,13 +34,11 @@ object GuessNumberGame {
 
   object Console {
     def settings[F[_]: Sync: std.Console] = new GameSettings[F, GuessNumberGameSettings] {
-      def getSettings: F[GuessNumberGameSettings] = {
-        val defaultMin = 0
-        val defaultMax = 100
-        val minDistance = 50
+      import GuessNumberGameSettings._
 
+      def getSettings: F[GuessNumberGameSettings] = {
         def getNumber(numberType: String, default: Int, min: Int, max: Int): F[Int] = {
-          def parseMinNumber(s: String): Either[String, Int] = {
+          def parseNumber(s: String): Either[String, Int] = {
             val trimmedS = s.trim
             if (trimmedS.isEmpty) Right(default)
             else Validations.int(trimmedS).flatMap(Validations.intIsInsideBounds(min, max))
@@ -46,7 +47,7 @@ object GuessNumberGame {
           val readNumber: F[Either[String, Int]] = for {
             _ <- std.Console[F].print(s"Enter $numberType number from $min to $max (press ENTER for default: $default): ")
             s <- std.Console[F].readLine.map(_.trim)
-          } yield parseMinNumber(s)
+          } yield parseNumber(s)
 
           readNumber
             .flatTap {
@@ -58,9 +59,9 @@ object GuessNumberGame {
         }
 
         for {
-          minNumber <- getNumber("min", defaultMin, defaultMin, defaultMin + minDistance)
-          maxNumber <- getNumber("max", defaultMax, minNumber + minDistance, defaultMax)
-        } yield GuessNumberGameSettings(Guess.unsafeOf(minNumber), Guess.unsafeOf(maxNumber))
+          minNumber <- getNumber("min", DefaultMin, DefaultMin, DefaultMin + MinDistance)
+          maxNumber <- getNumber("max", DefaultMax, minNumber + MinDistance, DefaultMax)
+        } yield GuessNumberGameSettings.unsafe(minNumber, maxNumber, MaxNumberOfAttempts)
       }
     }
 
@@ -90,17 +91,26 @@ object GuessNumberGame {
 
     type NumberGameProtocol = DefaultGameProtocol[GuessNumberGameSettings, Guess, Option[GuessNumberGameFeedback]]
 
+    type DtoGameProtocol[S, G, FB] = GuessGameProtocol {
+      type Settings = S
+      type Guess = G
+      type Result = GuessResultDto[G, FB]
+    }
+
+    type NumberGameProtocolDto = DtoGameProtocol[GuessNumberGameSettingsDto, Int, Option[GuessNumberGameFeedback]]
+
     // Нужны фиксированные типы, к сожалению. Потому что всё полностью получается дженерик. Сервис
     // получается дженерик, и следовательно зацепиться вообще не за что.
     // TODO Что ещё можно сделать? Можно сделать зависимость от RemoteClient, и передавать его.
     // Тогда можно будет передавать любой клиент, и на его основе будет работать сразу вся программа.
     def httpClientApp[F[_]: Async: Console] = {
-      import io.circe.generic.auto._
+      // import io.circe.generic.auto._
       import GameShowInstances._
+      import game.number.distributed.game_specific_codecs.domain_codecs._
 
-      HttpClientGameService2.make[F, NumberGameProtocol].map { service =>
+      HttpClientGameService2.make[F, NumberGameProtocolDto].map { serviceDto =>
         ConsoleHost.make[F](
-          service,
+          RemoteGameServiceDto.make(serviceDto),
           settings,
           GuessParser.make[F]
         )
@@ -109,7 +119,10 @@ object GuessNumberGame {
 
     def httpServerApp[F[_]: Async]: F[Resource[F, Server]] = {
       import io.circe.generic.auto._
-      ServerApp.programResource(service[F])
+      // ServerApp.programResource(service[F])
+
+      import game.number.distributed.game_specific_codecs._
+      ServerApp.programResource(serviceWithValidation[F])
     }
 
     def distributedApp[F[_]: Async: Console] =
@@ -129,5 +142,10 @@ object GuessNumberGame {
       NumberGameSecretGenerator.make[F],
       NumberGameGuessAnalyzer.make
     )
+  }
+
+  def serviceWithValidation[F[_]: Async] = {
+    import game.number.distributed.game_specific_codecs.domain_codecs._
+    GameServiceWithValidation.make(service[F])
   }
 }

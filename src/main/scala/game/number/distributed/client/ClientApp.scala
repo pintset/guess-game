@@ -12,7 +12,7 @@ import game.number.{GuessGameProtocol, GuessNumberGame}
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.{Decoder, Encoder}
 import org.http4s.implicits.http4sLiteralsSyntax
-import io.circe.generic.auto._
+// import io.circe.generic.auto._
 
 // Логично, что клиент удаленный вообще почти ни от чего не зависит. Т.к. вся бизнес логика сидит на стороне сервера
 // Т.е. эта штука довольно универсальна, и технически может быть расширена вообще до чего угодно.

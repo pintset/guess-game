@@ -18,6 +18,4 @@ object Main extends IOApp {
   override def run(args: List[String]): effect.IO[ExitCode] =
     App.run()
       .as(ExitCode.Success)
-
-
 }

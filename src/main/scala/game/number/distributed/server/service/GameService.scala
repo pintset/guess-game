@@ -11,8 +11,11 @@ import engine.core.domain.GuessResult
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.{GamePlay, GameSecretGenerator, GameService, GameSettings, GameStatus, GameTerminal}
+import game.number.distributed.{GuessCodec, ResultCodec, SettingsCodec}
 import game.number.standalone.model.domain.GuessNumberGameSettings
 import game.number.standalone.service.NumberGameSecretGenerator
+
+import scala.util.control.NoStackTrace
 
 object GameTerminal {
   def make[F[_], Guess, GuessResult](guessQueue: Queue[F, Guess], guessResultQueue: Queue[F, GuessResult]): GameTerminal[F, Guess, GuessResult] = new GameTerminal[F, Guess, GuessResult] {
@@ -29,6 +32,33 @@ object GameTerminal {
 object GameSettings {
   def make[F[_]: Applicative, S](settings: S): GameSettings[F, S] = new GameSettings[F, S] {
     override def getSettings: F[S] = settings.pure[F]
+  }
+}
+
+object GameServiceWithValidation {
+  case class ValidationError(message: String) extends NoStackTrace
+
+  def make[F[_]: MonadThrow, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
+    sCodec: SettingsCodec[S, DS],
+    gCodec: GuessCodec[S, G, DG],
+    rCodec: ResultCodec[S, R, DR]
+  ): GameService[F, DS, DG, DR] = new GameService[F, DS, DG, DR] {
+    def createGame(settingsDto: DS): F[GamePlay[F, DG, DR]] =
+      sCodec.toDomain(settingsDto) match {
+        case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
+        case Right(settings) =>
+          gameService.createGame(settings)
+            .map { gamePlay =>
+              new GamePlay[F, DG, DR] {
+                def makeGuess(guessDto: DG): F[DR] =
+                  gCodec.toDomain(settings, guessDto) match {
+                    case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
+                    case Right(guess) =>
+                      gamePlay.makeGuess(guess).map(rCodec.toDto)
+                  }
+              }
+            }
+      }
   }
 }
 

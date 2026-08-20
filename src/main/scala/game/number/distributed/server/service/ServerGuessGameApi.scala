@@ -1,17 +1,18 @@
 package game.number.distributed.server.service
 
-import cats.MonadThrow
+import cats.{Functor, Monad, MonadThrow}
 import cats.effect.Ref
 import cats.effect.kernel.Sync
+import cats.effect.std.UUIDGen
 import cats.implicits.{catsSyntaxMonadError, toFlatMapOps, toFunctorOps}
 import engine.core.domain.GameId
 import engine.core.syntax.GuessResultOps
 import engine.service.core.{GamePlay, GameService, GameStatus}
 import engine.service.core.GameSession.GameSessionState
+import game.number.distributed.SettingsCodec
 import game.number.distributed.client.GuessGameApi
 import game.number.distributed.server.service.BusinessError.GameNotFound
 
-import java.util.UUID
 import scala.util.control.NoStackTrace
 
 sealed trait BusinessError extends NoStackTrace
@@ -25,8 +26,8 @@ object ServerGuessGameApi {
       new GuessGameApi[F, S, G, R] {
         def startGame(settings: S): F[GameId] =
           for {
-            gameId <- Sync[F].delay(GameId(UUID.randomUUID()))
-            gamePlay <-gameService.createGame(settings)
+            gameId <- UUIDGen[F].randomUUID.map(GameId)
+            gamePlay <- gameService.createGame(settings)
 
             _ <- gameSessionState.update(games =>
               games.updateGame(gameId, gamePlay)
@@ -59,3 +60,33 @@ object ServerGuessGameApi {
   }
 }
 
+
+//case class ValidationError(message: String) extends NoStackTrace
+//
+//object ServerGameGuessApiWithValidation {
+//  def make[F[_]: Ref.Make: MonadThrow, S, G, R, DS, DG, DR](
+//    guessGameApi: GuessGameApi[F, S, G, R]
+//  )(implicit
+//    sCodec: SettingsCodec[S, DS],
+//    gCodec: SettingsCodec[G, DG],
+//    rCodec: SettingsCodec[R, DR]
+//  ): F[GuessGameApi[F, DS, DG, DR]] =
+//    Ref.of[F, Map[GameId, S]](Map.empty).map { settingsProvider =>
+//      new GuessGameApi[F, DS, DG, DR] {
+//        def startGame(settingsDto: DS): F[GameId] =
+//          sCodec.toDomain(settingsDto) match {
+//            case Left(err) => MonadThrow[F].pure(ValidationError(err))
+//            case Right(settings) =>
+//              guessGameApi.startGame(settings)
+//                .flatTap{ gameId =>
+//                  settingsProvider.update(_.updated(gameId, settings))
+//                }
+//          }
+//
+//        def guess(gameId: GameId, guessDto: DG): F[DR] = {
+//          settingsProvider.
+//
+//
+//      }
+//    }
+// }
