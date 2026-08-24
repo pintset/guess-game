@@ -13,7 +13,7 @@ import game.number.distributed.server.service._
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.circe.{JsonDecoder, toMessageSyntax}
 import game.number.distributed.codecs._
-import game.number.distributed.server.service.GameServiceWithValidation.ValidationError
+import game.number.distributed.server.service.ServerGameService.ValidationError
 
 import java.util.UUID
 

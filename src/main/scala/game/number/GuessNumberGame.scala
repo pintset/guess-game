@@ -15,7 +15,7 @@ import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService
 import game.number.distributed.game_specific_codecs.domain_codecs
 import game.number.distributed.game_specific_codecs.domain_codecs.{GuessNumberGameSettingsDto, GuessResultDto}
 import game.number.distributed.server.ServerApp
-import game.number.distributed.server.service.GameServiceWithValidation
+import game.number.distributed.server.service.ServerGameService
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.common.Validations
 import game.number.standalone.model.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings, GuessParser}
@@ -154,7 +154,7 @@ object GuessNumberGame {
   def serviceWithValidationF[F[_]: Async] = {
     serviceF[F].map { service =>
       import game.number.distributed.game_specific_codecs.domain_codecs._
-      GameServiceWithValidation.make(service)
+      ServerGameService.make(service)
     }
   }
 }

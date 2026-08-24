@@ -4,7 +4,7 @@ import cats.effect.implicits.genConcurrentOps_
 import cats.implicits._
 import cats.effect.Concurrent
 import engine.service.core.{GamePlay, GameService}
-import game.number.distributed.server.service.GameServiceWithValidation.ValidationError
+import game.number.distributed.server.service.ServerGameService.ValidationError
 import game.number.distributed.{GuessCodec, ResultCodec, SettingsCodec}
 
 object RemoteGameService {

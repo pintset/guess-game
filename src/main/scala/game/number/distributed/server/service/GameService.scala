@@ -15,6 +15,9 @@ import game.number.distributed.{GuessCodec, ResultCodec, SettingsCodec}
 import game.number.standalone.model.domain.GuessNumberGameSettings
 import game.number.standalone.service.NumberGameSecretGenerator
 
+import java.time.Instant
+import scala.concurrent.duration.DurationInt
+import scala.jdk.DurationConverters.ScalaDurationOps
 import scala.util.control.NoStackTrace
 
 object GameTerminal {
@@ -31,11 +34,49 @@ object GameTerminal {
 
 object GameSettings {
   def make[F[_]: Applicative, S](settings: S): GameSettings[F, S] = new GameSettings[F, S] {
-    override def getSettings: F[S] = settings.pure[F]
+    def getSettings: F[S] = settings.pure[F]
   }
 }
 
-object GameServiceWithValidation {
+//object ServerGameService {
+//  case class ValidationError(message: String) extends NoStackTrace
+//  val TimeOutDurationInSeconds = 5.minutes.toSeconds
+//
+//  // TODO Можно кстати разделить функционал при желании. Сделать время отдельно. Т.е. сделать ещё один декоратор над сервисом.
+//
+//  def make[F[_]: MonadThrow: Ref.Make: Clock, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
+//    sCodec: SettingsCodec[S, DS],
+//    gCodec: GuessCodec[S, G, DG],
+//    rCodec: ResultCodec[S, R, DR]
+//  ): GameService[F, DS, DG, DR] = new GameService[F, DS, DG, DR] {
+//    def createGame(settingsDto: DS): F[GamePlay[F, DG, DR]] =
+//      sCodec.toDomain(settingsDto) match {
+//        case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
+//        case Right(settings) =>
+//          gameService.createGame(settings)
+//            .flatMap { gamePlay =>
+//              Clock[F].realTimeInstant.flatMap { now =>
+//                Ref.of[F, Instant](now.plusSeconds(TimeOutDurationInSeconds)).map { removeAtRef =>
+//                  new GamePlay[F, DG, DR] {
+//                    def makeGuess(guessDto: DG): F[DR] =
+//                      gCodec.toDomain(settings, guessDto) match {
+//                        case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
+//                        case Right(guess) =>
+//                          gamePlay.makeGuess(guess).map(rCodec.toDto).flatTap(_ =>
+//                            Clock[F].realTimeInstant.flatMap { now =>
+//                              removeAtRef.set(now.plusSeconds(TimeOutDurationInSeconds))
+//                            }
+//                          )
+//                      }
+//                  }
+//                }
+//              }
+//            }
+//      }
+//  }
+//}
+
+object ServerGameService {
   case class ValidationError(message: String) extends NoStackTrace
 
   def make[F[_]: MonadThrow, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
