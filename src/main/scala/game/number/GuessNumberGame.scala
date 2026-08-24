@@ -2,7 +2,7 @@ package game.number
 
 import cats.Functor
 import cats.effect.implicits.{genSpawnOps, genSpawnOps_, monadCancelOps_}
-import cats.effect.std.Console
+import cats.effect.std.{Console, Random}
 import cats.effect.{Async, Resource, Spawn, Sync, std}
 import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
 import engine.core.{ConsoleHost, GuessGameApp, domain}
@@ -10,7 +10,8 @@ import engine.core.domain.GuessResult
 import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.{DefaultGameService, GameConfig, GameService, GameSettings, GuessParser}
-import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService2, HttpClientGameService3, RemoteGameServiceDto}
+import game.number.distributed.client.GuessGameApp.GuessGameAppOps
+import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService, RemoteGameServiceDto}
 import game.number.distributed.game_specific_codecs.domain_codecs
 import game.number.distributed.game_specific_codecs.domain_codecs.{GuessNumberGameSettingsDto, GuessResultDto}
 import game.number.distributed.server.ServerApp
@@ -76,11 +77,13 @@ object GuessNumberGame {
     def app[F[_]: Async: Console] = {
       import GameShowInstances._
 
-      ConsoleHost.make[F](
-        GuessNumberGame.service,
-        settings,
-        GuessParser.make[F]
-      )
+      GuessNumberGame.serviceF.map { service =>
+        ConsoleHost.make[F](
+          service,
+          settings,
+          GuessParser.make[F]
+        )
+      }
     }
 
     type DefaultGameProtocol[S, G, FB] = GuessGameProtocol {
@@ -108,7 +111,7 @@ object GuessNumberGame {
       import GameShowInstances._
       import game.number.distributed.game_specific_codecs.domain_codecs._
 
-      HttpClientGameService2.make[F, NumberGameProtocolDto].map { serviceDto =>
+      HttpClientGameService.make[F, NumberGameProtocolDto].map { serviceDto =>
         ConsoleHost.make[F](
           RemoteGameServiceDto.make(serviceDto),
           settings,
@@ -121,31 +124,37 @@ object GuessNumberGame {
       import io.circe.generic.auto._
       // ServerApp.programResource(service[F])
 
-      import game.number.distributed.game_specific_codecs._
-      ServerApp.programResource(serviceWithValidation[F])
+      serviceWithValidationF[F].flatMap { service =>
+        import game.number.distributed.game_specific_codecs._
+        ServerApp.programResource(service)
+      }
     }
 
     def distributedApp[F[_]: Async: Console] =
       httpServerApp[F].flatMap { serverRes =>
         serverRes.use { _ =>
-          httpClientApp[F].use { client => client.run }
+          httpClientApp[F].use { client => client.runWithRecovery }
         }
       }
   }
 
   // TODO GenConcurrent vs Concurrent (Concurrent and Sync? => Async)
   // Вот эта сущность самая основная. Это и есть игра.
-  def service[F[_]: Async] = {
+  def serviceF[F[_]: Async] = {
     implicit val gameConfig: GameConfig[GuessNumberGameSettings] = _.maxNumberOfAttempts
 
-    DefaultGameService.make[F](
-      NumberGameSecretGenerator.make[F],
-      NumberGameGuessAnalyzer.make
-    )
+    Random.scalaUtilRandom[F].map { implicit random =>
+      DefaultGameService.make[F](
+        NumberGameSecretGenerator.make[F],
+        NumberGameGuessAnalyzer.make
+      )
+    }
   }
 
-  def serviceWithValidation[F[_]: Async] = {
-    import game.number.distributed.game_specific_codecs.domain_codecs._
-    GameServiceWithValidation.make(service[F])
+  def serviceWithValidationF[F[_]: Async] = {
+    serviceF[F].map { service =>
+      import game.number.distributed.game_specific_codecs.domain_codecs._
+      GameServiceWithValidation.make(service)
+    }
   }
 }

@@ -56,5 +56,7 @@ object ServerApp extends IOApp.Simple {
   def run: IO[Unit] =
     // program(GuessNumberGame.service[IO])
     // programResource(GuessNumberGame.service[IO]).flatMap { _.useForever }
-    programResource(GuessNumberGame.serviceWithValidation[IO]).flatMap { _.useForever }
+    GuessNumberGame.serviceWithValidationF[IO]
+      .flatMap(service => programResource(service))
+      .flatMap(_.useForever)
 }

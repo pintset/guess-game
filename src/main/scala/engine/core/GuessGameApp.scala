@@ -20,24 +20,24 @@ import engine.core.syntax._
 // TODO Monad и GameStatus требуется play. Иначе будет достаточно FlatMap
 // Может быть есть смысл перенести сюда play? Почему? Потому что
 // это именно так играется игра с терминалом.
+
 case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](
   gameSettings: GameSettings[F, S],
   gameService: GameService[F, S, G, R],
   makeTerminal: S => GameTerminal[F, G, R]
 ) {
-  protected def playGame(terminal: GameTerminal[F, G, R])(game: GamePlay[F, G, R]): F[R] =
+  protected def playGame(terminal: GameTerminal[F, G, R])(game: GamePlay[F, G, R]): F[Unit] =
     terminal.getNextGuess
       .flatMap(game.makeGuess)
       .flatTap(terminal.showGuessResult)
       .iterateUntil(_.gameIsFinished)
+      .void
 
-  def run: F[R] = {
-    for {
-      settings <- gameSettings.getSettings
-      terminal = makeTerminal(settings)
-      result <- gameService.createGame(settings) >>= playGame(terminal)
-    } yield result
-  }
+  def run: F[Unit] =
+    gameSettings.getSettings >>= { settings =>
+      val terminal = makeTerminal(settings)
+      gameService.createGame(settings) >>= playGame(terminal)
+    }
 }
 
 object ConsoleHost {

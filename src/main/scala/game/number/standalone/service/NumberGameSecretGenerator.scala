@@ -1,12 +1,12 @@
 package game.number.standalone.service
 
-import cats.effect._
+import cats.Functor
+import cats.effect.std.Random
+import cats.implicits.toFunctorOps
 import game.number.standalone.model.domain.{Guess, GuessNumberGameSettings}
 import engine.service.core.GameSecretGenerator
 
-import scala.util.Random
-
 object NumberGameSecretGenerator {
-  def make[F[_]: Sync]: GameSecretGenerator[F, GuessNumberGameSettings, Guess] =
-    settings => Sync[F].delay(Guess.unsafeOf(Random.between(settings.minNumber.value, settings.maxNumber.value + 1)))
+  def make[F[_]: Random: Functor]: GameSecretGenerator[F, GuessNumberGameSettings, Guess] =
+    settings => Random[F].betweenInt(settings.minNumber.value, settings.maxNumber.value + 1).map(Guess.unsafeOf)
 }

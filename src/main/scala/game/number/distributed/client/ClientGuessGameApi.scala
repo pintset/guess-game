@@ -1,19 +1,50 @@
 package game.number.distributed.client
 
+import cats.MonadThrow
+import cats.effect.std.Console
 import cats.effect.{Async, Concurrent, Resource}
+import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
+import engine.core.GuessGameApp
 import io.circe.{Decoder, Encoder}
 import org.http4s.client.dsl.Http4sClientDsl
-import org.http4s.{Method, Request, Uri}
+import org.http4s.{InvalidMessageBodyFailure, Method, Request, Uri}
 import engine.core.domain.GameId
+import game.number.distributed.client.GuessGameApiError.{RequestServingFailed, ServerUnavailable}
 import game.number.distributed.server.Http.GuessRequest
 import io.circe.generic.auto._
 import game.number.distributed.codecs._
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.ember.client.EmberClientBuilder
 
+import scala.util.control.NoStackTrace
+
 trait GuessGameApi[F[_], S, G, R] {
   def startGame(settings: S): F[GameId]
   def guess(gameId: GameId, guess: G): F[R]
+}
+
+sealed trait GuessGameApiError extends NoStackTrace
+
+object GuessGameApiError {
+  case class ServerUnavailable(message: String) extends GuessGameApiError
+  case class UnsupportedServerResponse(message: String) extends GuessGameApiError
+  case class RequestServingFailed(serverResponse: String) extends GuessGameApiError
+}
+
+object GuessGameApp {
+  implicit class GuessGameAppOps[F[_], S, G, R](private val app: GuessGameApp[F, S, G, R]) extends AnyVal {
+    def runWithRecovery(implicit F: MonadThrow[F], C: Console[F]): F[Unit] = {
+      def formatError(ex: GuessGameApiError): String = ex match {
+        case GuessGameApiError.ServerUnavailable(message) => s"Server connection error\n$message"
+        case GuessGameApiError.UnsupportedServerResponse(message) => s"Unsupported server response\n$message"
+        case GuessGameApiError.RequestServingFailed(message) => s"Server has failed to process request\n$message"
+      }
+
+      app.run.recoverWith {
+        case err: GuessGameApiError => Console[F].println(formatError(err))
+      }
+    }
+  }
 }
 
 object ClientGuessGameApi {
@@ -21,24 +52,29 @@ object ClientGuessGameApi {
     val dsl = new Http4sClientDsl[F] {}
     import dsl._
 
-//    def expect[R: Decoder](request: Request[F]): F[R] =
+//    // Debug version
+//    def expect[Response: Decoder](request: Request[F]): F[Response] =
 //      client.run(request).use { response =>
-//        response.attemptAs[R].leftWiden[Throwable].leftSemiflatMap { failure =>
-//          response.attemptAs[ErrorResponse]
-//            .leftWiden[Throwable].fold(_ => failure, er => new Error(er.error))
-//        }.rethrowT
+//        response.attemptAs[Response].rethrowT
 //      }
 
     def expect[Response: Decoder](request: Request[F]): F[Response] =
       client.run(request).use { response =>
-        response.attemptAs[Response].rethrowT
+        if (response.status.isSuccess)
+          response.as[Response].adaptError {
+            case failure: InvalidMessageBodyFailure =>
+              GuessGameApiError.UnsupportedServerResponse(failure.message)
+          }
+        else
+          response.as[String].flatMap { body =>
+            val trimmedBody = body.trim
+            val message = if (trimmedBody.nonEmpty) s"; Message: $trimmedBody" else ""
+            GuessGameApiError.RequestServingFailed(s"Status code: ${response.status.code}$message").raiseError[F, Response]
+          }
+      }.adaptError {
+        case ex: java.net.ConnectException =>
+          GuessGameApiError.ServerUnavailable(ex.getMessage)
       }
-
-//          .leftWiden[Throwable].leftSemiflatMap { failure =>
-//          response.attemptAs[ErrorResponse]
-//            .leftWiden[Throwable].fold(_ => failure, er => new Error(er.error))
-//        }.rethrowT
-//      }
 
     new GuessGameApi[F, S, G, R] {
       def startGame(settings: S): F[GameId] =

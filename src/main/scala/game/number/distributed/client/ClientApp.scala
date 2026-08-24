@@ -8,6 +8,7 @@ import engine.core.domain.GuessResult
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.{GameService, GameSettings, GameStatus, GuessParser}
+import game.number.distributed.client.GuessGameApp.GuessGameAppOps
 import game.number.{GuessGameProtocol, GuessNumberGame}
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.{Decoder, Encoder}
@@ -18,7 +19,7 @@ import org.http4s.implicits.http4sLiteralsSyntax
 // Т.е. эта штука довольно универсальна, и технически может быть расширена вообще до чего угодно.
 // TODO: Тут хочется создать отдельный Remote Client хост, и ConsoleHost включить прямо в него.
 // Разницу здесь будет определять только GuessRemoteClient. Именно там будет скрыта Http реализация, Ws, или ещё какая-то другая.
-object HttpClientGameService2 {
+object HttpClientGameService {
   def make[F[_]: Async, P <: GuessGameProtocol](implicit  sEnc: Encoder[P#Settings], gEnc: Encoder[P#Guess], rDec: Decoder[P#Result]): Resource[F, GameService[F, P#Settings, P#Guess, P#Result]] =
     ClientGuessGameApi.resource[F, P#Settings, P#Guess, P#Result](uri"http://localhost:9001")
       .map { client =>
@@ -26,13 +27,13 @@ object HttpClientGameService2 {
       }
 }
 
-object HttpClientGameService3 {
-  def make[F[_]: Async, S: Encoder, G: Encoder, R: Decoder]: Resource[F, GameService[F, S, G, R]] =
-    ClientGuessGameApi.resource[F, S, G, R](uri"http://localhost:9001")
-      .map { client =>
-        RemoteGameService.make[F, S, G, R](client)
-      }
-}
+//object HttpClientGameService3 {
+//  def make[F[_]: Async, S: Encoder, G: Encoder, R: Decoder]: Resource[F, GameService[F, S, G, R]] =
+//    ClientGuessGameApi.resource[F, S, G, R](uri"http://localhost:9001")
+//      .map { client =>
+//        RemoteGameService.make[F, S, G, R](client)
+//      }
+//}
 
 object ClientApp extends IOApp.Simple {
 //  def program[F[_]: Async: Console, S: Encoder, G: Encoder, R: Decoder: Show: GameStatus](settings: GameSettings[F, S], parser: GuessParser[G]): F[Unit] = {
@@ -46,5 +47,5 @@ object ClientApp extends IOApp.Simple {
 //  }
 
   def run: IO[Unit] =
-    GuessNumberGame.Console.httpClientApp[IO].use(_.run).void
+    GuessNumberGame.Console.httpClientApp[IO].use(_.runWithRecovery).void
 }
