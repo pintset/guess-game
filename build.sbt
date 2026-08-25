@@ -9,6 +9,15 @@ ThisBuild / scalaVersion := "2.13.15"
 lazy val root = (project in file("."))
   .settings(
     name := "guess-number-game-new",
+
+    Compile / run / fork := true,
+
+    Compile / run / javaOptions ++= Seq(
+      "-Xms256m",
+      "-Xmx512m",
+      "-XX:+UseG1GC"
+    ),
+
     libraryDependencies ++= Seq(
       //      "org.typelevel" %% "cats-core"   % "2.9.0",
       //      "org.typelevel" %% "cats-effect" % "3.4.1",

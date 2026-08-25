@@ -32,7 +32,6 @@ trait GuessGameProtocol {
 }
 
 object GuessNumberGame {
-
   object Console {
     def settings[F[_]: Sync: std.Console] = new GameSettings[F, GuessNumberGameSettings] {
       import GuessNumberGameSettings._

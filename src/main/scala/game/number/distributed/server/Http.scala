@@ -14,7 +14,7 @@ import org.http4s.circe.CirceEntityCodec._
 import org.http4s.circe.{JsonDecoder, toMessageSyntax}
 import game.number.distributed.codecs._
 import game.number.distributed.server.service.ServerGameService.ValidationError
-import game.number.distributed.server.service.ServerGuessGameApi.ConcurrentRequestError
+import game.number.distributed.server.service.ServerGuessGameApi.{ConcurrentRequestError, ServerIsFullError}
 
 import java.util.UUID
 
@@ -149,6 +149,9 @@ object Http {
         req.parse[S] { settings =>
           guessGameApi.startGame(settings)
             .flatMap(Created(_))
+            .handleErrorWith {
+              case ServerIsFullError => ServiceUnavailable(s"Max games capacity reached. Try again later.")
+            }
         }
     }
   }
