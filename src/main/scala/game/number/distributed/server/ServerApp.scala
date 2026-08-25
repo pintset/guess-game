@@ -22,11 +22,12 @@ import org.http4s.server.Server
 import game.number.distributed.game_specific_codecs._
 
 object ServerApp extends IOApp.Simple {
-  def httpApp[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, HttpApp[F]] = {
-    ServerGuessGameApi.make[F, S, G, R](gameService).map { guessGameApi =>
-      Http.make(guessGameApi).orNotFound
+  def httpApp[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, HttpApp[F]] =
+    ServerGuessGameApi.make[F, S, G, R](gameService).flatMap { guessGameApi =>
+      Resource.eval(ServerGuessGameApi.makeMonitored(guessGameApi)).map { guessGameApi =>
+        Http.make(guessGameApi).orNotFound
+      }
     }
-  }
 
   def programResource[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, Server] =
     httpApp[F, S, G, R](gameService).flatMap { httpApp =>

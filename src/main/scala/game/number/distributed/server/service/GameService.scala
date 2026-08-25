@@ -78,7 +78,6 @@ object GameSettings {
 
 object ServerGameService {
   case class ValidationError(message: String) extends NoStackTrace
-  case object ConcurrentRequestError extends NoStackTrace
 
   def make[F[_]: MonadThrow: Temporal, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
     sCodec: SettingsCodec[S, DS],
@@ -90,21 +89,13 @@ object ServerGameService {
         case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
         case Right(settings) =>
           gameService.createGame(settings)
-            .flatMap { gamePlay =>
-              Semaphore[F](1).map { s =>
-                new GamePlay[F, DG, DR] {
-                  def makeGuess(guessDto: DG): F[DR] =
-                    s.tryPermit.use { permitAcquired =>
-                      if (permitAcquired)
-                        gCodec.toDomain(settings, guessDto) match {
-                          case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
-                          // case Right(guess) => gamePlay.makeGuess(guess).map(rCodec.toDto)
-                          case Right(guess) => Temporal[F].sleep(3.seconds) >> gamePlay.makeGuess(guess).map(rCodec.toDto)
-                        }
-                      else
-                        ConcurrentRequestError.raiseError[F, DR]
-                    }
-                }
+            .map { gamePlay =>
+              new GamePlay[F, DG, DR] {
+                def makeGuess(guessDto: DG): F[DR] =
+                  gCodec.toDomain(settings, guessDto) match {
+                    case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
+                    case Right(guess) => gamePlay.makeGuess(guess).map(rCodec.toDto)
+                  }
               }
             }
       }

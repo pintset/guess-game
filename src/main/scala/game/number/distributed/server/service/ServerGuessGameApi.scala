@@ -5,19 +5,17 @@ import cats.{Functor, Monad, MonadThrow}
 import cats.effect.{Async, Clock, Ref, Resource, Temporal}
 import cats.effect.kernel.{GenConcurrent, Sync}
 import cats.effect.std.{MapRef, UUIDGen}
-import cats.implicits.{catsSyntaxApplyOps, catsSyntaxFlatMapOps, catsSyntaxMonadError, toFlatMapOps, toFunctorOps, toTraverseOps}
+import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxApplyOps, catsSyntaxFlatMapOps, catsSyntaxMonadError, toFlatMapOps, toFunctorOps, toTraverseOps}
 import engine.core.domain.GameId
 import engine.core.syntax.GuessResultOps
 import engine.service.core.{GamePlay, GameService, GameStatus}
 import engine.service.core.GameSession.GameSessionState
-import game.number.distributed.SettingsCodec
+import game.number.distributed.{Monitor, SettingsCodec}
 import game.number.distributed.client.GuessGameApi
 import game.number.distributed.server.service.BusinessError.GameNotFound
-
 import java.time.Instant
 import scala.util.control.NoStackTrace
 import java.util.concurrent.ConcurrentHashMap
-import scala.collection.JavaConverters.{collectionAsScalaIterableConverter, enumerationAsScalaIteratorConverter}
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
 sealed trait BusinessError extends NoStackTrace
@@ -88,42 +86,61 @@ object ServerGuessGameApi {
   }
 
   def make[F[_]: Async, S, G, R: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, GuessGameApi[F, S, G, R]] = {
-    GameRepository.make[F, G, R].map { gameRepository =>
-      new GuessGameApi[F, S, G, R] {
-        def startGame(settings: S): F[GameId] =
-          for {
-            gameId <- UUIDGen[F].randomUUID.map(GameId)
-            game <- gameService.createGame(settings)
-            _ <- gameRepository.add(gameId, game)
-          } yield gameId
+    GameRepository.make[F, G, R].flatMap { gameRepository =>
+      Resource.eval(Monitor.make[F, GameId]).map { monitor =>
+        new GuessGameApi[F, S, G, R] {
+          def startGame(settings: S): F[GameId] =
+            for {
+              gameId <- UUIDGen[F].randomUUID.map(GameId)
+              game <- gameService.createGame(settings)
+              _ <- gameRepository.add(gameId, game)
+            } yield gameId
 
-        def guess(gameId: GameId, guess: G): F[R] =
-          for {
-//            gamePlays <- gameSessionState.get
-//            gamePlay <-
-//              Sync[F].delay(gamePlays.getGame(gameId))
-//                .adaptError { case _: NoSuchElementException => GameNotFound(gameId) }
+          def guess(gameId: GameId, guess: G): F[R] =
+            for {
+              //            gamePlays <- gameSessionState.get
+              //            gamePlay <-
+              //              Sync[F].delay(gamePlays.getGame(gameId))
+              //                .adaptError { case _: NoSuchElementException => GameNotFound(gameId) }
 
-            // game <- gameRepository.find(gameId).orRaise(GameNotFound(gameId))
-            // game <- gameRepository.find(gameId).flatMap(_.liftTo[F](GameNotFound(gameId))
+              // game <- gameRepository.find(gameId).orRaise(GameNotFound(gameId))
+              // game <- gameRepository.find(gameId).flatMap(_.liftTo[F](GameNotFound(gameId))
 
-            gameOpt <- gameRepository.findAndTouch(gameId)
-            game <- MonadThrow[F].fromOption(gameOpt, GameNotFound(gameId))
+              gameOpt <- gameRepository.findAndTouch(gameId)
+              game <- MonadThrow[F].fromOption(gameOpt, GameNotFound(gameId))
 
-            guessResult <- game.makeGuess(guess)
+              guessResult <- game.makeGuess(guess)
 
-            // TODO Optional Remove game after 1 hour, if there is no activity
-            // В такой ситуации, кстати, это позволяет вообще этот кусок убрать отсюда
-            // Это будет отдельный процесс (fiber), который будет чистить кеш. Это позволяет в течение
-            // часа получать результат игры. С другой стороны, это позволит делая запрос раз в 1 час, держать
-            // игру в памяти. В целом, у меня нет в этом необходимости. Т.к. клиент у меня отображает результат,
-            // а потом клиент завершается, и игра уже не нужна.
-             _ <- Sync[F].whenA(guessResult.gameIsFinished)(gameRepository.remove(gameId))
-            // _ <- guessResult.gameIsFinished.whenA(gameRepository.remove(gameId))
-          } yield guessResult
+              // TODO Optional Remove game after 1 hour, if there is no activity
+              // В такой ситуации, кстати, это позволяет вообще этот кусок убрать отсюда
+              // Это будет отдельный процесс (fiber), который будет чистить кеш. Это позволяет в течение
+              // часа получать результат игры. С другой стороны, это позволит делая запрос раз в 1 час, держать
+              // игру в памяти. В целом, у меня нет в этом необходимости. Т.к. клиент у меня отображает результат,
+              // а потом клиент завершается, и игра уже не нужна.
+              _ <- Sync[F].whenA(guessResult.gameIsFinished)(gameRepository.remove(gameId))
+              // _ <- guessResult.gameIsFinished.whenA(gameRepository.remove(gameId))
+            } yield guessResult
+        }
       }
     }
   }
+
+  case object ConcurrentRequestError extends NoStackTrace
+
+  // TODO OPS
+  def makeMonitored[F[_]: Async, S, G, R](guessGameApi: GuessGameApi[F, S, G, R]): F[GuessGameApi[F, S, G, R]] =
+    Monitor.make[F, GameId].map { monitor =>
+      new GuessGameApi[F, S, G, R] {
+        def startGame(settings: S): F[GameId] =
+          guessGameApi.startGame(settings)
+
+        def guess(gameId: GameId, guess: G): F[R] =
+          monitor.tryEnter(gameId).use { acquired =>
+            if (acquired) guessGameApi.guess(gameId, guess)
+            else ConcurrentRequestError.raiseError[F, R]
+          }
+      }
+    }
 
 //  def make2[F[_]: Sync, S, G, R: GameStatus](guessGameApi: GuessGameApi[F, S, G, R]): F[GuessGameApi[F, S, G, R]] = {
 //    val TimeOutDurationInSeconds = 5.minutes.toSeconds
