@@ -120,21 +120,22 @@ object GuessNumberGame {
       }
     }
 
-    def httpServerApp[F[_]: Async]: F[Resource[F, Server]] = {
-      import io.circe.generic.auto._
-      // ServerApp.programResource(service[F])
-
-      serviceWithValidationF[F].flatMap { service =>
+    def httpServerApp[F[_]: Async] =
+      Resource.eval(serviceWithValidationF[F]) >>= { service =>
         import game.number.distributed.game_specific_codecs._
         ServerApp.programResource(service)
       }
-    }
+
+//    def distributedApp[F[_]: Async: Console] =
+//      httpServerApp[F].flatMap { serverRes =>
+//        serverRes.use { _ =>
+//          httpClientApp[F].use { client => client.runWithRecovery }
+//        }
+//      }
 
     def distributedApp[F[_]: Async: Console] =
-      httpServerApp[F].flatMap { serverRes =>
-        serverRes.use { _ =>
-          httpClientApp[F].use { client => client.runWithRecovery }
-        }
+      httpServerApp[F].flatMap { _ =>
+        httpClientApp[F].evalMap { client => client.runWithRecovery }
       }
   }
 

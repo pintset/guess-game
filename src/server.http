@@ -1,5 +1,7 @@
 @host = http://127.0.0.1:9001
 
+### wrk -t2 -c10 -d30s -R100 -s post_guess.lua http://127.0.0.1:9001/guess
+
 # @name gameIdResponse1
 POST {{host}}/start
 content-type: application/json
@@ -19,7 +21,7 @@ content-type: application/json
 
 {
     "gameId": "{{gameId1}}",
-    "guess": 50
+    "guess": 15
 }
 
 ### WORDLE

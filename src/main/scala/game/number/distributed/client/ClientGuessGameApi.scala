@@ -7,7 +7,7 @@ import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId,
 import engine.core.GuessGameApp
 import io.circe.{Decoder, Encoder}
 import org.http4s.client.dsl.Http4sClientDsl
-import org.http4s.{InvalidMessageBodyFailure, Method, Request, Uri}
+import org.http4s.{InvalidMessageBodyFailure, Method, Request, Status, Uri}
 import engine.core.domain.GameId
 import game.number.distributed.client.GuessGameApiError.{RequestServingFailed, ServerUnavailable}
 import game.number.distributed.server.Http.GuessRequest
@@ -23,12 +23,16 @@ trait GuessGameApi[F[_], S, G, R] {
   def guess(gameId: GameId, guess: G): F[R]
 }
 
+// 1. ValidationError
+// 2. uncancellable
+
 sealed trait GuessGameApiError extends NoStackTrace
 
 object GuessGameApiError {
   case class ServerUnavailable(message: String) extends GuessGameApiError
   case class UnsupportedServerResponse(message: String) extends GuessGameApiError
   case class RequestServingFailed(serverResponse: String) extends GuessGameApiError
+  case object GameNotFound extends GuessGameApiError
 }
 
 object GuessGameApp {
@@ -38,6 +42,7 @@ object GuessGameApp {
         case GuessGameApiError.ServerUnavailable(message) => s"Server connection error\n$message"
         case GuessGameApiError.UnsupportedServerResponse(message) => s"Unsupported server response\n$message"
         case GuessGameApiError.RequestServingFailed(message) => s"Server has failed to process request\n$message"
+        case GuessGameApiError.GameNotFound => "Game is no longer available"
       }
 
       app.run.recoverWith {
@@ -65,6 +70,8 @@ object ClientGuessGameApi {
             case failure: InvalidMessageBodyFailure =>
               GuessGameApiError.UnsupportedServerResponse(failure.message)
           }
+        else if (response.status == Status.NotFound)
+          GuessGameApiError.GameNotFound.raiseError[F, Response]
         else
           response.as[String].flatMap { body =>
             val trimmedBody = body.trim

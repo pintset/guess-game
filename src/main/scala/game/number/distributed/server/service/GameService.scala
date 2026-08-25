@@ -5,7 +5,7 @@ import cats.arrow.FunctionK
 import cats.data.StateT
 import cats.implicits._
 import cats.effect._
-import cats.effect.std.Queue
+import cats.effect.std.{Queue, Semaphore}
 import cats.mtl.Stateful
 import engine.core.domain.GuessResult
 import engine.feedback.domain.GuessResultWithFeedback
@@ -78,8 +78,9 @@ object GameSettings {
 
 object ServerGameService {
   case class ValidationError(message: String) extends NoStackTrace
+  case object ConcurrentRequestError extends NoStackTrace
 
-  def make[F[_]: MonadThrow, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
+  def make[F[_]: MonadThrow: Temporal, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
     sCodec: SettingsCodec[S, DS],
     gCodec: GuessCodec[S, G, DG],
     rCodec: ResultCodec[S, R, DR]
@@ -89,14 +90,21 @@ object ServerGameService {
         case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
         case Right(settings) =>
           gameService.createGame(settings)
-            .map { gamePlay =>
-              new GamePlay[F, DG, DR] {
-                def makeGuess(guessDto: DG): F[DR] =
-                  gCodec.toDomain(settings, guessDto) match {
-                    case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
-                    case Right(guess) =>
-                      gamePlay.makeGuess(guess).map(rCodec.toDto)
-                  }
+            .flatMap { gamePlay =>
+              Semaphore[F](1).map { s =>
+                new GamePlay[F, DG, DR] {
+                  def makeGuess(guessDto: DG): F[DR] =
+                    s.tryPermit.use { permitAcquired =>
+                      if (permitAcquired)
+                        gCodec.toDomain(settings, guessDto) match {
+                          case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
+                          // case Right(guess) => gamePlay.makeGuess(guess).map(rCodec.toDto)
+                          case Right(guess) => Temporal[F].sleep(3.seconds) >> gamePlay.makeGuess(guess).map(rCodec.toDto)
+                        }
+                      else
+                        ConcurrentRequestError.raiseError[F, DR]
+                    }
+                }
               }
             }
       }

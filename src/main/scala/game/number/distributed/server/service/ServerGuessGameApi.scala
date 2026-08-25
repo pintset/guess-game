@@ -2,10 +2,10 @@ package game.number.distributed.server.service
 
 import cats.effect.implicits.genSpawnOps
 import cats.{Functor, Monad, MonadThrow}
-import cats.effect.{Async, Clock, Ref, Temporal}
+import cats.effect.{Async, Clock, Ref, Resource, Temporal}
 import cats.effect.kernel.{GenConcurrent, Sync}
 import cats.effect.std.{MapRef, UUIDGen}
-import cats.implicits.{catsSyntaxFlatMapOps, catsSyntaxMonadError, toFlatMapOps, toFunctorOps, toTraverseOps}
+import cats.implicits.{catsSyntaxApplyOps, catsSyntaxFlatMapOps, catsSyntaxMonadError, toFlatMapOps, toFunctorOps, toTraverseOps}
 import engine.core.domain.GameId
 import engine.core.syntax.GuessResultOps
 import engine.service.core.{GamePlay, GameService, GameStatus}
@@ -18,7 +18,7 @@ import java.time.Instant
 import scala.util.control.NoStackTrace
 import java.util.concurrent.ConcurrentHashMap
 import scala.collection.JavaConverters.{collectionAsScalaIterableConverter, enumerationAsScalaIteratorConverter}
-import scala.concurrent.duration.DurationInt
+import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
 sealed trait BusinessError extends NoStackTrace
 object BusinessError {
@@ -69,35 +69,25 @@ object ServerGuessGameApi {
   }
 
   object GameRepository {
-    def make[F[_]: Async, G, R]: F[GameRepository[F, G, R]] = {
-      def removeExpiredGames(chm: ConcurrentHashMap[GameId, GameSession[F, G, R]], gameRepository: GameRepository[F, G, R]): F[Unit] =
+    def make[F[_]: Async, G, R]: Resource[F, GameRepository[F, G, R]] = {
+      def removeExpired(chm: ConcurrentHashMap[GameId, GameSession[F, G, R]], ttl: FiniteDuration): F[Unit] =
         Clock[F].realTimeInstant.flatMap { now =>
           Sync[F].delay {
-            val threshold = now.minusSeconds(5.minutes.toSeconds)
-
-            chm.entrySet().asScala.iterator
-              .collect { case entry if entry.getValue.lastAccessedAt.isBefore(threshold) => entry.getKey }
-              .toList
-          }
-        }.flatMap { expiredIds =>
-          expiredIds.traverse(gameRepository.remove).void
+            val threshold = now.minusMillis(ttl.toMillis)
+            chm.entrySet().removeIf(entry => entry.getValue.lastAccessedAt.isBefore(threshold))
+          }.void
         }
 
-      for {
-        chm <- Sync[F].delay(new ConcurrentHashMap[GameId, GameSession[F, G, R]])
-        repo = new GameRepository(MapRef.fromConcurrentHashMap(chm))
-        remover = removeExpiredGames(chm, repo)
-        _ <-
-          Temporal[F].sleep(1.minute)
-            .flatMap(_ => remover)
-            .foreverM[Unit]
-            .start
+      def cleanupLoop(chm: ConcurrentHashMap[GameId, GameSession[F, G, R]]): F[Unit] =
+        (Temporal[F].sleep(1.minute) *> removeExpired(chm, 5.minutes)).foreverM
 
-      } yield repo
+      Resource.eval(Sync[F].delay(new ConcurrentHashMap[GameId, GameSession[F, G, R]]))
+        .flatTap(chm => cleanupLoop(chm).background)
+        .map(chm => new GameRepository(MapRef.fromConcurrentHashMap(chm)))
     }
   }
 
-  def make[F[_]: Async, S, G, R: GameStatus](gameService: GameService[F, S, G, R]): F[GuessGameApi[F, S, G, R]] = {
+  def make[F[_]: Async, S, G, R: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, GuessGameApi[F, S, G, R]] = {
     GameRepository.make[F, G, R].map { gameRepository =>
       new GuessGameApi[F, S, G, R] {
         def startGame(settings: S): F[GameId] =

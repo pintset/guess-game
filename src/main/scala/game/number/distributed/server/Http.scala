@@ -13,7 +13,7 @@ import game.number.distributed.server.service._
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.circe.{JsonDecoder, toMessageSyntax}
 import game.number.distributed.codecs._
-import game.number.distributed.server.service.ServerGameService.ValidationError
+import game.number.distributed.server.service.ServerGameService.{ConcurrentRequestError, ValidationError}
 
 import java.util.UUID
 
@@ -140,6 +140,7 @@ object Http {
               // Хотя NotFound и BadRequest не то же самое. Подумать.
               case BusinessError.GameNotFound(gameId) => NotFound(s"Game with id ${gameId.uuid} does not exist.")
               case ValidationError(err) => BadRequest(err)
+              case ConcurrentRequestError => Conflict(s"The previous guess processing is still in progress. Submit your guesses one at a time.")
             }
         }
 

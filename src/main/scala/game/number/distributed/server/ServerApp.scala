@@ -1,7 +1,7 @@
 package game.number.distributed.server
 
 import cats.{Applicative, FlatMap, Monad}
-import cats.data.StateT
+import cats.data.{Kleisli, StateT}
 import cats.effect.kernel.Ref
 import cats.effect.{Async, IO, IOApp, Resource, Sync}
 import cats.mtl.Stateful
@@ -17,19 +17,19 @@ import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus}
 import game.number.GuessNumberGame
 import game.number.distributed.server.service.ServerGuessGameApi
 import io.circe.{Decoder, Encoder}
-import org.http4s.HttpApp
+import org.http4s.{HttpApp, Request, Response}
 import org.http4s.server.Server
 import game.number.distributed.game_specific_codecs._
 
 object ServerApp extends IOApp.Simple {
-  def httpAppF[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): F[HttpApp[F]] = {
+  def httpApp[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, HttpApp[F]] = {
     ServerGuessGameApi.make[F, S, G, R](gameService).map { guessGameApi =>
       Http.make(guessGameApi).orNotFound
     }
   }
 
-  def programResource[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): F[Resource[F, Server]] =
-    httpAppF[F, S, G, R](gameService).map { httpApp =>
+  def programResource[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, Server] =
+    httpApp[F, S, G, R](gameService).flatMap { httpApp =>
       EmberServerBuilder
         .default[F]
         .withHost(host"localhost")
@@ -57,6 +57,6 @@ object ServerApp extends IOApp.Simple {
     // program(GuessNumberGame.service[IO])
     // programResource(GuessNumberGame.service[IO]).flatMap { _.useForever }
     GuessNumberGame.serviceWithValidationF[IO]
-      .flatMap(service => programResource(service))
+      .map(service => programResource(service))
       .flatMap(_.useForever)
 }
