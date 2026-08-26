@@ -10,7 +10,7 @@ import engine.core.{StatefulRef, domain}
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core
 import engine.service.core.GamePlay
-import engine.service.core.GameSession.GameSessionState
+import .GameSessionState
 import game.number.distributed.server.Http
 import game.number.distributed.server.service.{SecretGeneratorFactory, ServerGameServiceFactory}
 import game.wordle.standalone.service.{WordlyGameGuessAnalyzer, WordlyGameSecretGenerator, Words}

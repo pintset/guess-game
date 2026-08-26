@@ -79,7 +79,7 @@ object GameSettings {
 object ServerGameService {
   case class ValidationError(message: String) extends NoStackTrace
 
-  def make[F[_]: MonadThrow: Temporal, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
+  def make[F[_]: MonadThrow, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
     sCodec: SettingsCodec[S, DS],
     gCodec: GuessCodec[S, G, DG],
     rCodec: ResultCodec[S, R, DR]

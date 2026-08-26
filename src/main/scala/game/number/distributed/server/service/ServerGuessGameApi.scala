@@ -9,8 +9,7 @@ import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxApplicativeId, ca
 import engine.core.domain.GameId
 import engine.core.syntax.GuessResultOps
 import engine.service.core.{GamePlay, GameService, GameStatus}
-import engine.service.core.GameSession.GameSessionState
-import game.number.distributed.{Monitor, SettingsCodec}
+import game.number.distributed.{AddResult, Monitor, SettingsCodec, StoreWithTtl}
 import game.number.distributed.client.GuessGameApi
 import game.number.distributed.server.service.BusinessError.GameNotFound
 
@@ -41,11 +40,11 @@ object ServerGuessGameApi {
 //      Sync[F].delay(new ConcurrentHashMap[GameId, GamePlay[F, G, R]]())
 //        .map(new GameRepository(_))
 //  }
-
-  final case class GameSession[F[_], G, R](
-    play: GamePlay[F, G, R],
-    lastAccessedAt: Instant
-  )
+//
+//  final case class GameSession[F[_], G, R](
+//    play: GamePlay[F, G, R],
+//    lastAccessedAt: Instant
+//  )
 
 //  final class GameRepository[F[_]: Sync, G, R] private (
 //    storage: MapRef[F, GameId, Option[GameSession[F, G, R]]]
@@ -67,72 +66,14 @@ object ServerGuessGameApi {
 //      storage.unsetKey(id)
 //  }
 
-  sealed trait AddResult
-  object AddResult {
-    case object Added extends AddResult
-    case object DuplicateId extends AddResult
-    case object NoCapacity extends AddResult
-  }
-
-  final class GameRepository[F[_]: Sync, G, R] private (
-    chm: ConcurrentHashMap[GameId, GameSession[F, G, R]],
-    maxSoftCapacity: Int
-  ) {
-    def findAndTouch(id: GameId): F[Option[GamePlay[F, G, R]]] =
-      Clock[F].realTimeInstant.map { now =>
-        Option(chm.computeIfPresent(id, (_, session) => session.copy(lastAccessedAt = now))).map(_.play)
-      }
-
-    def add(id: GameId, play: GamePlay[F, G, R]): F[AddResult] =
-      Sync[F].delay(chm.size()).flatMap { size =>
-        if (size >= maxSoftCapacity) AddResult.NoCapacity.pure[F].widen
-        else
-          Clock[F].realTimeInstant.flatMap { now =>
-            Sync[F].delay {
-              val existing = chm.putIfAbsent(id, GameSession(play, now))
-              if (existing == null) AddResult.Added
-              else AddResult.DuplicateId
-            }
-          }
-      }
-
-    def remove(id: GameId): F[Unit] =
-      Sync[F].delay(chm.remove(id)).void
-  }
-
-  object GameRepository {
-    def make[F[_]: Async, G, R](maxSoftCapacity: Int = 1_000_000): Resource[F, GameRepository[F, G, R]] = {
-      val CleanupInterval = 1.minute
-      val GameTtl = 5.minutes
-
-//      val CleanupInterval = 30.seconds
-//      val GameTtl = 1.minute
-
-      def removeExpired(chm: ConcurrentHashMap[GameId, GameSession[F, G, R]], ttl: FiniteDuration): F[Unit] =
-        Clock[F].realTimeInstant.flatMap { now =>
-          Sync[F].delay {
-            val threshold = now.minusMillis(ttl.toMillis)
-            chm.entrySet().removeIf(entry => entry.getValue.lastAccessedAt.isBefore(threshold))
-          }.void
-        }
-
-      def cleanupLoop(chm: ConcurrentHashMap[GameId, GameSession[F, G, R]]): F[Unit] =
-        (Temporal[F].sleep(CleanupInterval) *> removeExpired(chm, GameTtl)).foreverM
-
-      Resource.eval(Sync[F].delay(new ConcurrentHashMap[GameId, GameSession[F, G, R]]((maxSoftCapacity * 1.35).toInt)))
-        .flatTap(chm => cleanupLoop(chm).background)
-        .map(chm => new GameRepository(chm, maxSoftCapacity))
-    }
-  }
-
   def make[F[_]: Async, S, G, R: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, GuessGameApi[F, S, G, R]] = {
-    GameRepository.make[F, G, R]().map { gameRepository =>
+    StoreWithTtl.make[F, GameId, GamePlay[F, G, R]]().map { gamePlayStore =>
       new GuessGameApi[F, S, G, R] {
         def startGame(settings: S): F[GameId] =
           for {
             gameId <- UUIDGen[F].randomUUID.map(GameId)
             game <- gameService.createGame(settings)
-            addResult <- gameRepository.add(gameId, game)
+            addResult <- gamePlayStore.add(gameId, game)
             _ <- Sync[F].whenA(addResult == AddResult.NoCapacity)(ServerIsFullError.raiseError[F, GameId])
           } yield gameId
 
@@ -146,7 +87,7 @@ object ServerGuessGameApi {
             // game <- gameRepository.find(gameId).orRaise(GameNotFound(gameId))
             // game <- gameRepository.find(gameId).flatMap(_.liftTo[F](GameNotFound(gameId))
 
-            gameOpt <- gameRepository.findAndTouch(gameId)
+            gameOpt <- gamePlayStore.findAndTouch(gameId)
             game <- MonadThrow[F].fromOption(gameOpt, GameNotFound(gameId))
 
             guessResult <- game.makeGuess(guess)
@@ -157,7 +98,7 @@ object ServerGuessGameApi {
             // часа получать результат игры. С другой стороны, это позволит делая запрос раз в 1 час, держать
             // игру в памяти. В целом, у меня нет в этом необходимости. Т.к. клиент у меня отображает результат,
             // а потом клиент завершается, и игра уже не нужна.
-            _ <- Sync[F].whenA(guessResult.gameIsFinished)(gameRepository.remove(gameId))
+            _ <- Sync[F].whenA(guessResult.gameIsFinished)(gamePlayStore.remove(gameId))
             // _ <- guessResult.gameIsFinished.whenA(gameRepository.remove(gameId))
           } yield guessResult
       }

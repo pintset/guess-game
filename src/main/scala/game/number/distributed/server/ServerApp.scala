@@ -12,14 +12,13 @@ import cats.implicits._
 import engine.core.domain
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.GameSession.GameSessionState
 import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus}
 import game.number.GuessNumberGame
-import game.number.distributed.server.service.ServerGuessGameApi
 import io.circe.{Decoder, Encoder}
 import org.http4s.{HttpApp, Request, Response}
 import org.http4s.server.Server
 import game.number.distributed.game_specific_codecs._
+import game.number.distributed.server.service.ServerGuessGameApi
 
 object ServerApp extends IOApp.Simple {
   def httpApp[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, HttpApp[F]] =

@@ -23,9 +23,6 @@ trait GuessGameApi[F[_], S, G, R] {
   def guess(gameId: GameId, guess: G): F[R]
 }
 
-// 1. ValidationError
-// 2. uncancellable
-
 sealed trait GuessGameApiError extends NoStackTrace
 
 object GuessGameApiError {
