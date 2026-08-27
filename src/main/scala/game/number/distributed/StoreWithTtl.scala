@@ -66,6 +66,7 @@ object StoreWithTtl {
     def cleanupLoop(chm: ConcurrentHashMap[K, Timed[V]]): F[Unit] =
       (Temporal[F].sleep(cleanupInterval) *> removeExpired(chm)).foreverM
 
+    // 1.35 expected to help from growing of hash map
     Resource.eval(Sync[F].delay(new ConcurrentHashMap[K, Timed[V]]((maxSoftCapacity * 1.35).toInt)))
       .flatTap(chm => cleanupLoop(chm).background)
       .map(chm => new StoreWithTtl(chm, maxSoftCapacity))
