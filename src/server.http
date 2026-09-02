@@ -14,14 +14,15 @@ content-type: application/json
 
 ###
 
-@gameId1 = {{gameIdResponse1.response.body.$}}
+// @gameId1 = {{gameIdResponse1.response.body.$}}
+@gameId1 = {{gameIdResponse1.response.body.gameId}}
 
 POST {{host}}/guess
 content-type: application/json
 
 {
     "gameId": "{{gameId1}}",
-    "guess": 15
+    "guess": 12
 }
 
 ### WORDLE

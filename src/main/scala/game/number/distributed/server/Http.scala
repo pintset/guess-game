@@ -108,7 +108,7 @@ import java.util.UUID
 //}
 
 object Http {
-  final case class GuessRequest[A](gameId: GameId, guess: A)
+  final case class GuessRequest[A](gameId: UUID, guess: A)
   object GuessRequest {
     import io.circe.generic.semiauto._
     implicit def guessRequestDecoder[A: Decoder]: Decoder[GuessRequest[A]] = deriveDecoder[GuessRequest[A]]
@@ -133,7 +133,7 @@ object Http {
     HttpRoutes.of[F] {
       case req @ POST -> Root / "guess" =>
         req.parse[GuessRequest[G]] { req =>
-          guessGameApi.guess(req.gameId, req.guess)
+          guessGameApi.guess(GameId(req.gameId), req.guess)
             .flatMap(Ok(_))
             .handleErrorWith {
               // TODO У меня тут зависимость на валидацию и ошибки. GameNotFound ок, что делать с валидацией пока не ясно

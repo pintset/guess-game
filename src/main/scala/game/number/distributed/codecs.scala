@@ -52,8 +52,7 @@ object codecs {
   import common._
 
   // GameId
-  implicit val gameIdEncoder: Encoder[GameId] = Encoder[UUID].contramap[GameId](_.uuid)
-  implicit val gameIdDecoder: Decoder[GameId] = Decoder[UUID].map(GameId)
+  implicit val gameIdCodec: Codec[GameId] = Codec.forProduct1("gameId")(GameId)(_.uuid)
 
 //  implicit val customConfig: Configuration = Configuration.default
 //    .withDiscriminator("type")

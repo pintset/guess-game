@@ -85,7 +85,7 @@ object ClientGuessGameApi {
         expect[GameId](Method.POST(settings, host / "start"))
 
       def guess(gameId: GameId, guess: G): F[R] =
-        expect[R](Method.POST(GuessRequest(gameId, guess), host / "guess"))
+        expect[R](Method.POST(GuessRequest(gameId.uuid, guess), host / "guess"))
     }
   }
 

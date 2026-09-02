@@ -11,7 +11,6 @@ import engine.core.domain.GuessResult
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.{GamePlay, GameSecretGenerator, GameService, GameSettings, GameStatus, GameTerminal}
-import game.number.distributed.GameService.GameServiceOps
 import game.number.distributed.{GuessCodec, ResultCodec, SettingsCodec}
 import game.number.standalone.model.domain.GuessNumberGameSettings
 import game.number.standalone.service.NumberGameSecretGenerator
@@ -80,98 +79,24 @@ object GameSettings {
 object ServerGameService {
   case class ValidationError(message: String) extends NoStackTrace
 
-//  def make[F[_]: MonadThrow, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
-//    sCodec: SettingsCodec[S, DS],
-//    gCodec: GuessCodec[S, G, DG],
-//    rCodec: ResultCodec[S, R, DR]
-//  ): GameService[F, DS, DG, DR] = new GameService[F, DS, DG, DR] {
-//    def createGame(settingsDto: DS): F[GamePlay[F, DG, DR]] =
-//      sCodec.toDomain(settingsDto) match {
-//        case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
-//        case Right(settings) =>
-//          gameService.createGame(settings)
-//            .map { gamePlay =>
-//              new GamePlay[F, DG, DR] {
-//                def makeGuess(guessDto: DG): F[DR] =
-//                  gCodec.toDomain(settings, guessDto) match {
-//                    case Left(err) => MonadThrow[F].raiseError(ValidationError(err))
-//                    case Right(guess) => gamePlay.makeGuess(guess).map(rCodec.toDto)
-//                  }
-//              }
-//            }
-//      }
-//  }
-
-//  def make[F[_]: MonadThrow, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
-//    sCodec: SettingsCodec[S, DS],
-//    gCodec: GuessCodec[S, G, DG],
-//    rCodec: ResultCodec[S, R, DR]
-//  ): GameService[F, DS, DG, DR] = new GameService[F, DS, DG, DR] {
-//    def createGame(settingsDto: DS): F[GamePlay[F, DG, DR]] =
-//      sCodec.toDomain(settingsDto).leftMap(ValidationError).liftTo[F]
-//        .flatMap { settings =>
-//          gameService.createGame(settings)
-//            .map { gamePlay =>
-//              new GamePlay[F, DG, DR] {
-//                def makeGuess(guessDto: DG): F[DR] =
-//                  gCodec.toDomain(settings, guessDto).leftMap(ValidationError).liftTo[F]
-//                    .flatMap(guess => gamePlay.makeGuess(guess).map(rCodec.toDto))
-//              }
-//            }
-//        }
-//  }
-
   def make[F[_]: MonadThrow, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
     sCodec: SettingsCodec[S, DS],
     gCodec: GuessCodec[S, G, DG],
     rCodec: ResultCodec[S, R, DR]
-  ): GameService[F, DS, DG, DR] =
-    gameService.mapService(
-      s => sCodec.toDomain(s).leftMap(ValidationError).liftTo[F],
-      (s, g) => gCodec.toDomain(s, g).leftMap(ValidationError).liftTo[F],
-      (_, r) => rCodec.toDto(r).pure[F]
-    )
-
-
-//  def gameServiceConverter[F[_]: Monad, SS, SG, SR, DS, DG, DR](
-//    gameService: GameService[F, SS, SG, SR]
-//  )(
-//    mapSettings: DS => F[SS],
-//    mapGuess: (SS, DG) => F[SG],
-//    mapResult: (SS, SR) => F[DR]
-//  ) = new GameService[F, DS, DG, DR] {
-//    def createGame(settings: DS): F[GamePlay[F, DG, DR]] =
-//      for {
-//        settings <- mapSettings(settings)
-//        gamePlay <- gameService.createGame(settings)
-//      } yield new GamePlay[F, DG, DR] {
-//        def makeGuess(guess: DG): F[DR] =
-//          for {
-//            guess <- mapGuess(settings, guess)
-//            result1 <- gamePlay.makeGuess(guess)
-//            result2 <- mapResult(settings, result1)
-//          } yield result2
-//      }
-//  }
-
-//  def gameServiceConverter[F[_]: Monad, SS, SG, SR, DS, DG, DR](
-//    gameService: GameService[F, SS, SG, SR]
-//  )(
-//    mapSettings: DS => F[SS],
-//    mapGuess: (SS, DG) => F[SG],
-//    mapResult: (SS, SR) => F[DR]
-//  ) = new GameService[F, DS, DG, DR] {
-//    def createGame(settings: DS): F[GamePlay[F, DG, DR]] =
-//      mapSettings(settings).flatMap { settings =>
-//        gameService.createGame(settings)
-//          .map { gamePlay =>
-//            new GamePlay[F, DG, DR] {
-//              def makeGuess(guess: DG): F[DR] =
-//                mapGuess(settings, guess) >>= gamePlay.makeGuess >>= { r => mapResult(settings, r) }
-//            }
-//          }
-//      }
-//  }
+  ): GameService[F, DS, DG, DR] = new GameService[F, DS, DG, DR] {
+    def createGame(settingsDto: DS): F[GamePlay[F, DG, DR]] =
+      sCodec.toDomain(settingsDto).leftMap(ValidationError).liftTo[F]
+        .flatMap { settings =>
+          gameService.createGame(settings)
+            .map { gamePlay =>
+              new GamePlay[F, DG, DR] {
+                def makeGuess(guessDto: DG): F[DR] =
+                  gCodec.toDomain(settings, guessDto).leftMap(ValidationError).liftTo[F]
+                    .flatMap(guess => gamePlay.makeGuess(guess).map(rCodec.toDto))
+              }
+            }
+        }
+  }
 }
 
 final case class ServerGuessGameApp[F[_], G, R](guessQueue: Queue[F, G], guessResultQueue: Queue[F, R], run: F[R])

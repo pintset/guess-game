@@ -5,7 +5,6 @@ import cats.effect.implicits.genConcurrentOps_
 import cats.implicits._
 import cats.effect.Concurrent
 import engine.service.core.{GamePlay, GameService}
-import game.number.distributed.GameService.GameServiceOps
 import game.number.distributed.server.service.ServerGameService.ValidationError
 import game.number.distributed.{GuessCodec, ResultCodec, SettingsCodec}
 
@@ -46,15 +45,4 @@ object RemoteGameServiceDto {
         }
       }
     }
-
-  def make2[F[_]: MonadThrow, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
-    sCodec: SettingsCodec[S, DS],
-    gCodec: GuessCodec[S, G, DG],
-    rCodec: ResultCodec[S, R, DR]
-  ): GameService[F, DS, DG, DR] =
-    gameService.mapService(
-      s => sCodec.toDto(s).pure[F],
-      (_, g) => gCodec.toDto(g).pure[F],
-      (s, r) => rCodec.toDomain(s, r).leftMap(ValidationError).liftTo[F]
-    )
 }
