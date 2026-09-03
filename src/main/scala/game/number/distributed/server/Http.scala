@@ -143,6 +143,9 @@ object Http {
               case ValidationError(err) => BadRequest(err)
               case ConcurrentRequestError => Conflict(s"The previous guess processing is still in progress. Submit your guesses one at a time.")
             }
+            .handleErrorWith {
+              ex => InternalServerError(ex.getMessage)
+            }
         }
 
       case req @ POST -> Root / "start" =>

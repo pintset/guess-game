@@ -22,7 +22,7 @@ content-type: application/json
 
 {
     "gameId": "{{gameId1}}",
-    "guess": 12
+    "guess": 50
 }
 
 ### WORDLE

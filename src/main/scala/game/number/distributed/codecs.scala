@@ -10,14 +10,14 @@ import engine.core.syntax.GuessResultOps
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GameStatus
 import game.number.GuessNumberGame.Console.NumberGameProtocolDto
-import game.number.distributed.game_specific_codecs.domain_codecs.{GuessNumberGameSettingsDto, GuessResultDto, GuessResultStatusDto}
+import game.number.distributed.game_specific_codecs.domain_codecs.{GuessNumberGameSettingsDto, GuessResultDto, GuessResultStatusDto, guessCodec}
 import game.number.distributed.game_specific_codecs.domain_codecs.GuessResultStatusDto.AttemptsAvailable
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.syntax.EncoderOps
 import io.circe.{Codec, Decoder, Encoder, Json}
 import io.circe.generic.extras.Configuration
 import io.circe.generic.extras.semiauto.{deriveConfiguredCodec, deriveConfiguredDecoder, deriveConfiguredEncoder, deriveConfiguredFor, deriveExtrasCodec}
-import io.circe.generic.semiauto.deriveDecoder
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 // import io.circe.generic.auto._
 import io.circe.generic.semiauto.deriveCodec
 
@@ -136,7 +136,45 @@ object game_specific_codecs {
 //      case other => Left(s"Unsupported feedback value: $other")
 //    }
 
-  implicit val resultDecoder: Decoder[GuessResultDto[Int, Option[GuessNumberGameFeedback]]] = deriveDecoder[NumberGameProtocolDto#Result]
+  // implicit val resultDecoder: Decoder[GuessResultDto[Int, Option[GuessNumberGameFeedback]]] = deriveDecoder[NumberGameProtocolDto#Result]
+  // implicit val resultDecoder: Decoder[GuessResultDto[Int]] = deriveDecoder[GuessResultDto[Int]]
+
+//  implicit val resultDecoder: Decoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = deriveDecoder[NumberGameProtocolDto#Result]
+//  implicit val resultEncoder: Encoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = deriveEncoder[NumberGameProtocolDto#Result]
+
+//  // TODO Потенциально фидбек можно заменить на FB
+//  // Убрать lazy val. Перетасовать порядок implicit так чтобы в lazy val не было необходимости
+//  private lazy val rawResultCodec: Codec[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] =
+//    Codec
+//      .forProduct3(
+//        "result",
+//        "feedback",
+//        "secret"
+//      ) { (r: GuessResultStatusDto, fb: Option[GuessNumberGameFeedback], secret: Option[Int]) =>
+//        GuessResultWithFeedback(GuessResultDto(r, secret), fb)
+//      } { grwf: GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]] =>
+//        (grwf.guessResult.result, grwf.feedback, grwf.guessResult.secret)
+//      }
+//
+//  implicit lazy val resultDecoder: Decoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = rawResultCodec
+//  implicit lazy val resultEncoder: Encoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = rawResultCodec.mapJson(_.dropNullValues)
+
+  // TODO Потенциально фидбек можно заменить на FB
+  // Убрать lazy val. Перетасовать порядок implicit так чтобы в lazy val не было необходимости
+  private def rawResultCodec[G: Decoder: Encoder, FB: Decoder: Encoder]: Codec[GuessResultWithFeedback[GuessResultDto[G], FB]] =
+    Codec
+      .forProduct3(
+        "result",
+        "feedback",
+        "secret"
+      ) { (status: GuessResultStatusDto, fb: FB, secret: Option[G]) =>
+        GuessResultWithFeedback(GuessResultDto(status, secret), fb)
+      } { r =>
+        (r.guessResult.result, r.feedback, r.guessResult.secret)
+      }
+
+  implicit lazy val resultDecoder: Decoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = rawResultCodec[Int, Option[GuessNumberGameFeedback]]
+  implicit lazy val resultEncoder: Encoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = rawResultCodec[Int, Option[GuessNumberGameFeedback]].mapJson(_.dropNullValues)
 
   implicit val settingsCodec: Codec[GuessNumberGameSettingsDto] = deriveCodec[GuessNumberGameSettingsDto]
 
@@ -188,10 +226,14 @@ object game_specific_codecs {
         domain.value
     }
 
+    // GuessResult in Domain
     sealed trait GuessResultStatusDto
+
     object GuessResultStatusDto {
       case object AttemptsAvailable extends GuessResultStatusDto
+
       case object Won extends GuessResultStatusDto
+
       case object Lost extends GuessResultStatusDto
 
       implicit val guessResultStatusDtoDecoder: Decoder[GuessResultStatusDto] =
@@ -203,54 +245,64 @@ object game_specific_codecs {
         Encoder.instance(encodeLeaf)
     }
 
-    final case class GuessResultDto[G, FB](result: GuessResultStatusDto, feedback: FB, secret: Option[G])
+    // GuessResultWithFeedback analog. Нужен ли мне этот тип? Ради чего? Ведь кодек, я по идее, я могу собрать просто из продукта
+    // GuessResultWithFeedback по идее даже возможно использовать. Там просто название филда другое + secret тут ещё.
+    // secret входит в GuessResult
+    // Т.е. мне нужно уметь декодировать GuessResult в 2 филда на одном уровне
+    final case class GuessResultDto[G](result: GuessResultStatusDto, secret: Option[G])
+
     object GuessResultDto {
-      implicit def gameStatus[G, FB] = new GameStatus[GuessResultDto[G, FB]] {
-        def gameIsFinished(guessResult: GuessResultDto[G, FB]): Boolean =
+      implicit def gameStatus[G] = new GameStatus[GuessResultDto[G]] {
+        def gameIsFinished(guessResult: GuessResultDto[G]): Boolean =
           guessResult.result != GuessResultStatusDto.AttemptsAvailable
       }
 
+      // Dto GameStatus
+//      implicit def gameStatusWithFeedbackDto[G, FB](implicit : GameStatus[GuessResultWithFeedback[GuessResultDto[G], FB]] =
+//        _.guessResult.result.gameIsFinished
+
       // Относится к определению внизу
       implicit val customConfig: Configuration = Configuration.default
-      implicit def guessResultDtoDecoder[G: Decoder, FB: Decoder]: Decoder[GuessResultDto[G, FB]] = deriveConfiguredDecoder[GuessResultDto[G, FB]]
-      implicit def guessResultDtoEncoder[G: Encoder, FB: Encoder]: Encoder[GuessResultDto[G, FB]] = deriveConfiguredEncoder[GuessResultDto[G, FB]].mapJson(_.dropNullValues)
-
-//      implicit def guessResultDtoCodec[G, FB]: Encoder[GuessResultDto[G, FB]] = Encoder.instance { dto =>
-//        Json.obj(
-//          "guessResult"  -> dto.guessResult.asJson,
-//          "guessFeedback" -> dto.guessFeedback.asJson,
-//          "gameSecret"   -> dto.gameSecret.asJson
-//        ).dropNullValues
-//      }
+      implicit def guessResultDtoDecoder[G: Decoder]: Decoder[GuessResultDto[G]] = deriveConfiguredDecoder[GuessResultDto[G]]
+      implicit def guessResultDtoEncoder[G: Encoder]: Encoder[GuessResultDto[G]] = deriveConfiguredEncoder[GuessResultDto[G]].mapJson(_.dropNullValues)
     }
 
-    implicit def guessResultCodec[S, G, GT, FB](implicit gCodec: GuessCodec[S, G, GT]) = new ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultDto[GT, FB]] {
-      def toDomain(settings: S, dto: GuessResultDto[GT, FB]): Either[String, GuessResultWithFeedback[GuessResult[G], FB]] = {
-        val guessResult: Either[String, GuessResult[G]] =
-          dto.result match {
-            case GuessResultStatusDto.AttemptsAvailable => Right(GuessResult.AttemptsAvailable)
-            case GuessResultStatusDto.Won => Right(GuessResult.GameFinished(GameResult.Won))
-            case GuessResultStatusDto.Lost =>
-              dto.secret match {
-                case Some(secret) =>
-                  gCodec.toDomain(settings, secret)
-                    .map(secret => GuessResult.GameFinished(GameResult.Lost(secret)))
-                case None => Left(s"Failed to parse secret.")
-              }
-          }
-
-        guessResult.map(r => GuessResultWithFeedback(r, dto.feedback))
-      }
-
-      def toDto(domain: GuessResultWithFeedback[GuessResult[G], FB]): GuessResultDto[GT, FB] =
-        domain.guessResult match {
-          case GuessResult.AttemptsAvailable => GuessResultDto(GuessResultStatusDto.AttemptsAvailable, domain.feedback, None)
-          case GuessResult.GameFinished(gameResult) =>
-            gameResult match {
-              case GameResult.Won => GuessResultDto(GuessResultStatusDto.Won, domain.feedback, None)
-              case GameResult.Lost(secret) => GuessResultDto(GuessResultStatusDto.Lost, domain.feedback, Option(gCodec.toDto(secret)))
+    implicit def guessResultCodec[S, G, GT](implicit gCodec: GuessCodec[S, G, GT]) = new ResultCodec[S, GuessResult[G], GuessResultDto[GT]] {
+      def toDomain(settings: S, dto: GuessResultDto[GT]): Either[String, GuessResult[G]] =
+        dto.result match {
+          case GuessResultStatusDto.AttemptsAvailable => Right(GuessResult.AttemptsAvailable)
+          case GuessResultStatusDto.Won => Right(GuessResult.GameFinished(GameResult.Won))
+          case GuessResultStatusDto.Lost =>
+            dto.secret match {
+              case Some(secret) =>
+                gCodec.toDomain(settings, secret)
+                  .map(secret => GuessResult.GameFinished(GameResult.Lost(secret)))
+              case None => Left(s"Failed to parse secret.")
             }
         }
+
+      def toDto(domain: GuessResult[G]): GuessResultDto[GT] =
+        domain match {
+          case GuessResult.AttemptsAvailable => GuessResultDto(GuessResultStatusDto.AttemptsAvailable, None)
+          case GuessResult.GameFinished(gameResult) =>
+            gameResult match {
+              case GameResult.Won => GuessResultDto(GuessResultStatusDto.Won, None)
+              case GameResult.Lost(secret) => GuessResultDto(GuessResultStatusDto.Lost, Option(gCodec.toDto(secret)))
+            }
+        }
+    }
+
+    implicit def guessResultCodecWithFeedback[S, G, GT, FB](implicit rCodec: ResultCodec[S, GuessResult[G], GuessResultDto[GT]]): ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FB]] = new ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FB]] {
+      def toDomain(settings: S, dto: GuessResultWithFeedback[GuessResultDto[GT], FB]): Either[String, GuessResultWithFeedback[GuessResult[G], FB]] =
+        rCodec.toDomain(settings, dto.guessResult).map { guessResult =>
+          GuessResultWithFeedback(guessResult, dto.feedback)
+        }
+
+      def toDto(domain: GuessResultWithFeedback[GuessResult[G], FB]): GuessResultWithFeedback[GuessResultDto[GT], FB] =
+        GuessResultWithFeedback(
+          rCodec.toDto(domain.guessResult),
+          domain.feedback
+        )
     }
   }
 }

@@ -21,7 +21,12 @@ object domain {
 //        guessResultWithFeedback.feedback.show
 //    }
 
-    implicit def gameStatus[G, FB]: GameStatus[GuessResultWithFeedback[GuessResult[G], FB]] =
+    // Куда нибудь это переметить? Тут проблема в том что используется конкретный тип GuessResult внутри
+    // Т.е. оно принадлежит скорее GuessResult
+//    implicit def gameStatusDomain[G, FB]: GameStatus[GuessResultWithFeedback[GuessResult[G], FB]] =
+//      _.guessResult.gameIsFinished
+
+    implicit def gameStatus[R: GameStatus, FB]: GameStatus[GuessResultWithFeedback[R, FB]] =
       _.guessResult.gameIsFinished
   }
 }

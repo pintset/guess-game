@@ -96,7 +96,7 @@ object GuessNumberGame {
     type DtoGameProtocol[S, G, FB] = GuessGameProtocol {
       type Settings = S
       type Guess = G
-      type Result = GuessResultDto[G, FB]
+      type Result = GuessResultWithFeedback[GuessResultDto[G], FB]
     }
 
     type NumberGameProtocolDto = DtoGameProtocol[GuessNumberGameSettingsDto, Int, Option[GuessNumberGameFeedback]]
