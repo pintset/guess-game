@@ -7,7 +7,10 @@ import engine.core.syntax._
 import engine.service.core.GameStatus
 
 object domain {
-  case class GuessResultWithFeedback[GuessResult, Feedback](guessResult: GuessResult, feedback: Feedback)
+  case class GuessResultWithFeedback[GuessResult, Feedback](
+    guessResult: GuessResult,
+    feedback: Feedback
+  )
 
   object GuessResultWithFeedback {
 //    implicit def guessResultShow[GuessResult, Feedback](

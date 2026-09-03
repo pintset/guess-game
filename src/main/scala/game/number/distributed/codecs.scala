@@ -14,7 +14,7 @@ import game.number.distributed.game_specific_codecs.domain_codecs.{GuessNumberGa
 import game.number.distributed.game_specific_codecs.domain_codecs.GuessResultStatusDto.AttemptsAvailable
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.syntax.EncoderOps
-import io.circe.{Codec, Decoder, Encoder, Json}
+import io.circe.{Codec, Decoder, Encoder, Json, JsonObject}
 import io.circe.generic.extras.Configuration
 import io.circe.generic.extras.semiauto.{deriveConfiguredCodec, deriveConfiguredDecoder, deriveConfiguredEncoder, deriveConfiguredFor, deriveExtrasCodec}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
@@ -159,22 +159,56 @@ object game_specific_codecs {
 //  implicit lazy val resultDecoder: Decoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = rawResultCodec
 //  implicit lazy val resultEncoder: Encoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = rawResultCodec.mapJson(_.dropNullValues)
 
-  // TODO Потенциально фидбек можно заменить на FB
-  // Убрать lazy val. Перетасовать порядок implicit так чтобы в lazy val не было необходимости
-  private def rawResultCodec[G: Decoder: Encoder, FB: Decoder: Encoder]: Codec[GuessResultWithFeedback[GuessResultDto[G], FB]] =
-    Codec
-      .forProduct3(
-        "result",
-        "feedback",
-        "secret"
-      ) { (status: GuessResultStatusDto, fb: FB, secret: Option[G]) =>
-        GuessResultWithFeedback(GuessResultDto(status, secret), fb)
-      } { r =>
-        (r.guessResult.result, r.feedback, r.guessResult.secret)
+//  // TODO Потенциально фидбек можно заменить на FB
+//  // Убрать lazy val. Перетасовать порядок implicit так чтобы в lazy val не было необходимости
+//  private def rawResultCodec[G: Decoder: Encoder, FB: Decoder: Encoder]: Codec[GuessResultWithFeedback[GuessResultDto[G], FB]] =
+//    Codec
+//      .forProduct3(
+//        "result",
+//        "feedback",
+//        "secret"
+//      ) { (status: GuessResultStatusDto, fb: FB, secret: Option[G]) =>
+//        GuessResultWithFeedback(GuessResultDto(status, secret), fb)
+//      } { r =>
+//        (r.guessResult.result, r.feedback, r.guessResult.secret)
+//      }
+//
+//  implicit lazy val resultDecoder: Decoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = rawResultCodec[Int, Option[GuessNumberGameFeedback]]
+//  implicit lazy val resultEncoder: Encoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = rawResultCodec[Int, Option[GuessNumberGameFeedback]].mapJson(_.dropNullValues)
+
+  def flatDecoder[R: Decoder, FB: Decoder]: Decoder[GuessResultWithFeedback[R, FB]] =
+    Decoder
+      .instance { c =>
+        for {
+          dto <- c.as[R] // Читает result и secret прямо из корня JSON
+          fb  <- c.downField("feedback").as[FB]
+          // fb  <- c.as[FB]
+        } yield GuessResultWithFeedback(dto, fb)
       }
 
-  implicit lazy val resultDecoder: Decoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = rawResultCodec[Int, Option[GuessNumberGameFeedback]]
-  implicit lazy val resultEncoder: Encoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = rawResultCodec[Int, Option[GuessNumberGameFeedback]].mapJson(_.dropNullValues)
+  def flatEncoder[R: Encoder, FB: Encoder]: Encoder[GuessResultWithFeedback[R, FB]] =
+    Encoder
+      .instance[GuessResultWithFeedback[R, FB]] { r =>
+        val guessResultJson = Encoder[R].apply(r.guessResult).asObject.getOrElse(JsonObject.empty)
+        val feedbackJson    = Encoder[FB].apply(r.feedback)
+        // val feedbackJson    = Encoder[FB].apply(r.feedback).asObject.getOrElse(JsonObject.empty)
+
+        // Добавляем feedback к полям guessResult, сплющивая их на один уровень
+        Json.fromJsonObject(guessResultJson.add("feedback", feedbackJson))
+        // Json.fromJsonObject(guessResultJson.deepMerge(feedbackJson))
+      }
+      .mapJson(_.dropNullValues)
+
+  implicit lazy val resultDecoder: Decoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = flatDecoder[GuessResultDto[Int], Option[GuessNumberGameFeedback]]
+  implicit lazy val resultEncoder: Encoder[GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]] = flatEncoder[GuessResultDto[Int], Option[GuessNumberGameFeedback]]
+
+//  case class FeedbackDto[FB](feedback: FB)
+//  implicit def feedbackDecoder[FB: Decoder: Encoder]: Codec[FeedbackDto[FB]] = deriveCodec[FeedbackDto[FB]]
+//
+//  implicit lazy val resultDecoder: Decoder[GuessResultWithFeedback[GuessResultDto[Int], FeedbackDto[Option[GuessNumberGameFeedback]]]] = flatDecoder[GuessResultDto[Int], FeedbackDto[Option[GuessNumberGameFeedback]]]
+//  implicit lazy val resultEncoder: Encoder[GuessResultWithFeedback[GuessResultDto[Int], FeedbackDto[Option[GuessNumberGameFeedback]]]] = flatEncoder[GuessResultDto[Int], FeedbackDto[Option[GuessNumberGameFeedback]]]
+
+  //
 
   implicit val settingsCodec: Codec[GuessNumberGameSettingsDto] = deriveCodec[GuessNumberGameSettingsDto]
 
