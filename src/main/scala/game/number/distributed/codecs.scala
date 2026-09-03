@@ -338,5 +338,24 @@ object game_specific_codecs {
           domain.feedback
         )
     }
+
+//    implicit def feedbackCodec[S, FB]: ResultCodec[S, FB, FB] = new ResultCodec[S, FB, FB] {
+//      def toDomain(settings: S, dto: FB): Either[String, FB] = Right(dto)
+//      def toDto(domain: FB): FB = domain
+//    }
+//
+//    implicit def guessResultCodecWithFeedback[S, R, RT, FB, FBT](implicit rCodec: ResultCodec[S, R, RT], fbCodec: ResultCodec[S, FB, FBT]): ResultCodec[S, GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] = new ResultCodec[S, GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] {
+//      def toDomain(settings: S, dto: GuessResultWithFeedback[RT, FBT]): Either[String, GuessResultWithFeedback[R, FB]] =
+//        for {
+//          r <- rCodec.toDomain(settings, dto.guessResult)
+//          fb <- fbCodec.toDomain(settings, dto.feedback)
+//        } yield GuessResultWithFeedback(r, fb)
+//
+//      def toDto(domain: GuessResultWithFeedback[R, FB]): GuessResultWithFeedback[RT, FBT] =
+//        GuessResultWithFeedback(
+//          rCodec.toDto(domain.guessResult),
+//          fbCodec.toDto(domain.feedback)
+//        )
+//    }
   }
 }
