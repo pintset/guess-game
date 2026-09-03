@@ -4,7 +4,7 @@ import cats.MonadThrow
 import cats.implicits._
 import cats.effect._
 import engine.core.domain
-import io.circe.{Decoder, Encoder}
+import io.circe.{Codec, Decoder, Encoder}
 import org.http4s.{HttpRoutes, Request, Response}
 import org.http4s.dsl.Http4sDsl
 import engine.core.domain.GameId
@@ -15,8 +15,10 @@ import org.http4s.circe.{JsonDecoder, toMessageSyntax}
 import game.number.distributed.codecs._
 import game.number.distributed.server.service.ServerGameService.ValidationError
 import game.number.distributed.server.service.ServerGuessGameApi.{ConcurrentRequestError, ServerIsFullError}
+import io.circe.generic.semiauto.deriveCodec
 
 import java.util.UUID
+import scala.util.control.NoStackTrace
 
 //
 //object Http {
@@ -109,6 +111,12 @@ import java.util.UUID
 
 object Http {
   final case class GuessRequest[A](gameId: UUID, guess: A)
+
+  final case class ErrorResponse(error: String)
+  object ErrorResponse {
+    implicit val codec: Codec[ErrorResponse] = deriveCodec
+  }
+
   object GuessRequest {
     import io.circe.generic.semiauto._
     implicit def guessRequestDecoder[A: Decoder]: Decoder[GuessRequest[A]] = deriveDecoder[GuessRequest[A]]
@@ -120,7 +128,7 @@ object Http {
         case Right(parsedRequest) => processRequest(parsedRequest)
         case Left(e) =>
           Option(e.getCause) match {
-            case Some(cause) => BadRequest(cause.getMessage)
+            case Some(cause) => BadRequest(ErrorResponse(cause.getMessage))
             case _ => UnprocessableEntity()
           }
       }
@@ -134,18 +142,20 @@ object Http {
       case req @ POST -> Root / "guess" =>
         req.parse[GuessRequest[G]] { req =>
           guessGameApi.guess(GameId(req.gameId), req.guess)
+            // .flatTap(_ => ValidationError("Some error1\nSomeError2").raiseError[F, R])
+            // .flatTap(_ => throw new IllegalArgumentException("Boo Boo Boo"))
             .flatMap(Ok(_))
             .handleErrorWith {
               // TODO У меня тут зависимость на валидацию и ошибки. GameNotFound ок, что делать с валидацией пока не ясно
               // В идеале нужно что-то общее. Т.е. нужно создать что-то вроде BadRequestError. И от неё наследоваться.
               // Хотя NotFound и BadRequest не то же самое. Подумать.
-              case BusinessError.GameNotFound(gameId) => NotFound(s"Game with id ${gameId.uuid} does not exist.")
-              case ValidationError(err) => BadRequest(err)
-              case ConcurrentRequestError => Conflict(s"The previous guess processing is still in progress. Submit your guesses one at a time.")
+              case BusinessError.GameNotFound(gameId) => NotFound(ErrorResponse(s"Game with id ${gameId.uuid} does not exist."))
+              case ValidationError(err) => BadRequest(ErrorResponse(err))
+              case ConcurrentRequestError => Conflict(ErrorResponse(s"The previous guess processing is still in progress. Submit your guesses one at a time."))
             }
-            .handleErrorWith {
-              ex => InternalServerError(ex.getMessage)
-            }
+//            .handleErrorWith {
+//              ex => InternalServerError(ex.getMessage)
+//            }
         }
 
       case req @ POST -> Root / "start" =>

@@ -91,6 +91,7 @@ object ServerGuessGameApi {
             game <- MonadThrow[F].fromOption(gameOpt, GameNotFound(gameId))
 
             guessResult <- game.makeGuess(guess)
+            // guessResult <- Async[F].sleep(5.seconds) >> game.makeGuess(guess)
 
             // TODO Optional Remove game after 1 hour, if there is no activity
             // В такой ситуации, кстати, это позволяет вообще этот кусок убрать отсюда

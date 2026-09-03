@@ -10,7 +10,7 @@ import org.http4s.client.dsl.Http4sClientDsl
 import org.http4s.{InvalidMessageBodyFailure, Method, Request, Status, Uri}
 import engine.core.domain.GameId
 import game.number.distributed.client.GuessGameApiError.{RequestServingFailed, ServerUnavailable}
-import game.number.distributed.server.Http.GuessRequest
+import game.number.distributed.server.Http.{ErrorResponse, GuessRequest}
 import io.circe.generic.auto._
 import game.number.distributed.codecs._
 import org.http4s.circe.CirceEntityCodec._
@@ -69,12 +69,21 @@ object ClientGuessGameApi {
           }
         else if (response.status == Status.NotFound)
           GuessGameApiError.GameNotFound.raiseError[F, Response]
-        else
-          response.as[String].flatMap { body =>
-            val trimmedBody = body.trim
-            val message = if (trimmedBody.nonEmpty) s"; Message: $trimmedBody" else ""
-            GuessGameApiError.RequestServingFailed(s"Status code: ${response.status.code}$message").raiseError[F, Response]
-          }
+        else {
+          response.body
+            .through(fs2.text.utf8.decode)
+            .compile
+            .string.flatMap { body =>
+              val trimmedBody =
+                io.circe.parser.decode[ErrorResponse](body) match {
+                  case Right(errorResponse) => errorResponse.error
+                  case Left(_) => body.trim
+                }
+
+              val message = if (trimmedBody.nonEmpty) s"; Message: $trimmedBody" else ""
+              GuessGameApiError.RequestServingFailed(s"Status code: ${response.status.code}$message").raiseError[F, Response]
+            }
+        }
       }.adaptError {
         case ex: java.net.ConnectException =>
           GuessGameApiError.ServerUnavailable(ex.getMessage)
