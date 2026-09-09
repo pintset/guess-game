@@ -11,9 +11,9 @@ import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.{DefaultGameService, GameConfig, GameService, GameSettings, GuessParser}
 import game.number.distributed.client.GuessGameApp.GuessGameAppOps
-import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService, RemoteGameServiceDto}
-import game.number.distributed.game_specific_codecs.domain_codecs
-import game.number.distributed.game_specific_codecs.domain_codecs.{GuessNumberGameSettingsDto, GuessResultDto}
+import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService, RemoteGameServiceDto, RemoteGameServiceDto2}
+import game.number.distributed.codecs.GuessResultDto
+import game.number.distributed.game_specific_codecs.GuessNumberGameSettingsDto
 import game.number.distributed.server.ServerApp
 import game.number.distributed.server.service.ServerGameService
 import game.number.standalone.app.config.GameShowInstances
@@ -29,6 +29,14 @@ trait GuessGameProtocol {
   type Settings
   type Guess
   type Result
+}
+
+object GuessGameProtocol {
+  type Aux[S, G, R] = GuessGameProtocol {
+    type Settings = S
+    type Guess    = G
+    type Result   = R
+  }
 }
 
 object GuessNumberGame {
@@ -101,16 +109,22 @@ object GuessNumberGame {
 
     type NumberGameProtocolDto = DtoGameProtocol[GuessNumberGameSettingsDto, Int, Option[GuessNumberGameFeedback]]
 
+//    type DtoGameProtocol[S, G, FB] = GuessGameProtocol.Aux[S, G, GuessResultWithFeedback[GuessResultDto[G], FB]]
+//
+//    type NumberGameProtocolDto = DtoGameProtocol[GuessNumberGameSettingsDto, Int, Option[GuessNumberGameFeedback]]
+
     // Нужны фиксированные типы, к сожалению. Потому что всё полностью получается дженерик. Сервис
     // получается дженерик, и следовательно зацепиться вообще не за что.
     // TODO Что ещё можно сделать? Можно сделать зависимость от RemoteClient, и передавать его.
     // Тогда можно будет передавать любой клиент, и на его основе будет работать сразу вся программа.
     def httpClientApp[F[_]: Async: Console] = {
-      // import io.circe.generic.auto._
       import GameShowInstances._
-      import game.number.distributed.game_specific_codecs.domain_codecs._
+      import game.number.distributed.codecs._
+      import game.number.distributed.game_specific_codecs._
 
       HttpClientGameService.make[F, NumberGameProtocolDto].map { serviceDto =>
+        import game.number.distributed.game_specific_domain_codecs._
+
         ConsoleHost.make[F](
           RemoteGameServiceDto.make(serviceDto),
           settings,
@@ -119,9 +133,52 @@ object GuessNumberGame {
       }
     }
 
+//    object NumberGameProtocolDto extends GuessGameProtocol {
+//      type Settings = GuessNumberGameSettingsDto
+//      type Guess    = Int
+//      type Result   = GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]
+//    }
+//
+//    def httpClientApp[F[_]: Async: Console] = {
+//      // import io.circe.generic.auto._
+//      import GameShowInstances._
+//      import game.number.distributed.codecs._
+//      import game.number.distributed.game_specific_codecs._
+//      import game.number.distributed.domain_codecs._
+//      import game.number.distributed.game_specific_domain_codecs._
+//
+////      implicit val numberGameProtocolDtoInstance =
+////        new GuessGameProtocol.Aux[GuessNumberGameSettingsDto, Int, GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]]
+//
+////      implicit val numberGameProtocolDtoInstance: GuessGameProtocol.Aux[
+////        GuessNumberGameSettingsDto,
+////        Int,
+////        GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]
+////      ] = new GuessGameProtocol {
+////        type Settings = GuessNumberGameSettingsDto
+////        type Guess    = Int
+////        type Result   = GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]
+////      }
+//
+//      val numberGameProtocolDtoInstance: GuessGameProtocol.Aux[
+//        GuessNumberGameSettingsDto,
+//        Int,
+//        GuessResultWithFeedback[GuessResultDto[Int], Option[GuessNumberGameFeedback]]
+//      ] = NumberGameProtocolDto
+//
+//      HttpClientGameService.make(numberGameProtocolDtoInstance).map { serviceDto =>
+//        ConsoleHost.make[F](
+//          RemoteGameServiceDto.make(serviceDto),
+//          settings,
+//          GuessParser.make[F]
+//        )
+//      }
+//    }
+
     def httpServerApp[F[_]: Async] =
       Resource.eval(serviceWithValidationF[F]) >>= { service =>
         import game.number.distributed.game_specific_codecs._
+
         ServerApp.programResource(service)
       }
 
@@ -153,7 +210,9 @@ object GuessNumberGame {
 
   def serviceWithValidationF[F[_]: Async] = {
     serviceF[F].map { service =>
-      import game.number.distributed.game_specific_codecs.domain_codecs._
+      // import game.number.distributed.domain_codecs._
+      import game.number.distributed.game_specific_domain_codecs._
+
       ServerGameService.make(service)
     }
   }

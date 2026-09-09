@@ -27,8 +27,40 @@ object HttpClientGameService {
       }
 }
 
-//object HttpClientGameService3 {
+//object HttpClientGameService {
 //  def make[F[_]: Async, S: Encoder, G: Encoder, R: Decoder]: Resource[F, GameService[F, S, G, R]] =
+//    ClientGuessGameApi.resource[F, S, G, R](uri"http://localhost:9001")
+//      .map { client =>
+//        RemoteGameService.make[F, S, G, R](client)
+//      }
+//}
+
+//object HttpClientGameService {
+//  final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
+//    def make[S: Encoder, G: Encoder, R: Decoder](implicit F: Async[F]): Resource[F, GameService[F, S, G, R]] =
+//      ClientGuessGameApi.resource[F, S, G, R](uri"http://localhost:9001")
+//        .map { client =>
+//          RemoteGameService.make[F, S, G, R](client)
+//        }
+//  }
+//
+//  def make[F[_]] = new PartiallyApplied[F]
+//}
+
+//object HttpClientGameService {
+//  def make[F[_]: Async, S: Encoder, G: Encoder, R: Decoder](implicit p: GuessGameProtocol.Aux[S, G, R]): Resource[F, GameService[F, S, G, R]] =
+//    ClientGuessGameApi.resource[F, S, G, R](uri"http://localhost:9001")
+//      .map { client =>
+//        RemoteGameService.make[F, S, G, R](client)
+//      }
+//}
+
+//object HttpClientGameService {
+//  def make[F[_]: Async, S, G, R](p: GuessGameProtocol.Aux[S, G, R])(implicit
+//    sEnc: Encoder[S],
+//    gEnc: Encoder[G],
+//    rDec: Decoder[R]
+//  ): Resource[F, GameService[F, S, G, R]] =
 //    ClientGuessGameApi.resource[F, S, G, R](uri"http://localhost:9001")
 //      .map { client =>
 //        RemoteGameService.make[F, S, G, R](client)

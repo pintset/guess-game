@@ -46,3 +46,28 @@ object RemoteGameServiceDto {
       }
     }
 }
+
+object RemoteGameServiceDto2 {
+  final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
+    def apply[S, G, R, DS, DG, DR](service: GameService[F, DS, DG, DR])(implicit
+      sCodec: SettingsCodec[S, DS],
+      gCodec: GuessCodec[S, G, DG],
+      rCodec: ResultCodec[S, R, DR],
+      F: MonadThrow[F]
+    ): GameService[F, S, G, R] = new GameService[F, S, G, R] {
+      def createGame(settings: S): F[GamePlay[F, G, R]] =
+        service.createGame(sCodec.toDto(settings)).map { gamePlay =>
+          new GamePlay[F, G, R] {
+            def makeGuess(guess: G): F[R] =
+              gamePlay.makeGuess(gCodec.toDto(guess)).flatMap { r =>
+                rCodec.toDomain(settings, r)
+                  .leftMap(ValidationError)
+                  .liftTo[F]
+              }
+          }
+        }
+    }
+  }
+
+  def make[F[_]] = new PartiallyApplied[F]
+}
