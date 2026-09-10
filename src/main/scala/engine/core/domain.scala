@@ -2,54 +2,34 @@ package engine.core
 
 import cats.Show
 import cats.implicits.toShow
-
 import engine.service.core.GameStatus
 
-import java.util.UUID
-
 object domain {
-  sealed abstract class GameResult[+A]
+  sealed abstract class GameResult[+G]
 
   object GameResult {
     case object Won extends GameResult[Nothing]
-    case class Lost[Guess](secret: Guess) extends GameResult[Guess]
+    case class Lost[G](secret: G) extends GameResult[G]
 
-    implicit def gameResultShow[A: Show]: Show[GameResult[A]] = Show.show {
+    implicit def gameResultShow[G: Show]: Show[GameResult[G]] = Show.show {
       case GameResult.Won => "You won!"
       case GameResult.Lost(secret) => s"You lost! There are no attempts left. The secret is ${secret.show}."
     }
   }
 
-  ///
-
-  // GuessAttemptResult, GuessAttemptDetails?
-  sealed abstract class GuessResult[+A] {
-    def gameIsFinished: Boolean = this match {
-      case GuessResult.AttemptsAvailable => false
-      case _ => true
-    }
+  sealed abstract class GuessResult[+G] {
+    def gameIsFinished: Boolean = this != GuessResult.AttemptsAvailable
   }
 
   object GuessResult {
-    // Количество жизней ещё не окончилось
     case object AttemptsAvailable extends GuessResult[Nothing]
-    case class GameFinished[Guess](gameResult: GameResult[Guess]) extends GuessResult[Guess]
+    case class GameFinished[G](gameResult: GameResult[G]) extends GuessResult[G]
 
-    // TODO Попробуй перейти на фиксированный GuessResult из данного файла
-    // TODO Это может позволить убрать тебе имплисит внизу.
-    // TODO Тогда ты обопрёшься на фиксированный тип GuessResult[A]
-    // С другой стороны, как вариант, ты вообще можешь отказаться почти от всех типов,
-    // и определить всё трейтами вроде GameStatus. А уже их конкретные реализации дадут
-    // тебе возможность меня всё ровно как ты хочешь.
-    implicit def gameStatus[A]: GameStatus[GuessResult[A]] = _.gameIsFinished
+    implicit def gameStatus[G]: GameStatus[GuessResult[G]] = _.gameIsFinished
 
-    implicit def guessResultShow[A: Show]: Show[GuessResult[A]] = Show.show {
+    implicit def guessResultShow[G: Show]: Show[GuessResult[G]] = Show.show {
       case GuessResult.AttemptsAvailable => s"Your guess was invalid. Try again!"
       case GuessResult.GameFinished(gameResultShow) => gameResultShow.show
     }
   }
-
-  ///
-
-  final case class GameId(uuid: UUID) extends AnyVal
 }

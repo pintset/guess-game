@@ -7,12 +7,12 @@ import engine.core.domain
 import io.circe.{Codec, Decoder, Encoder}
 import org.http4s.{HttpRoutes, Request, Response}
 import org.http4s.dsl.Http4sDsl
-import engine.core.domain.GameId
 import game.number.distributed.client.GuessGameApi
 import game.number.distributed.server.service._
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.circe.{JsonDecoder, toMessageSyntax}
 import game.number.distributed.codecs._
+import game.number.distributed.domain.GameId
 import game.number.distributed.server.service.ServerGameService.ValidationError
 import game.number.distributed.server.service.ServerGuessGameApi.{ConcurrentRequestError, ServerIsFullError}
 import io.circe.generic.semiauto.deriveCodec

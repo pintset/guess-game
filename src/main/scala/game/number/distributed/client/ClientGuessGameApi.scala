@@ -8,11 +8,11 @@ import engine.core.GuessGameApp
 import io.circe.{Decoder, Encoder}
 import org.http4s.client.dsl.Http4sClientDsl
 import org.http4s.{InvalidMessageBodyFailure, Method, Request, Status, Uri}
-import engine.core.domain.GameId
 import game.number.distributed.client.GuessGameApiError.{RequestServingFailed, ServerUnavailable}
 import game.number.distributed.server.Http.{ErrorResponse, GuessRequest}
 import io.circe.generic.auto._
 import game.number.distributed.codecs._
+import game.number.distributed.domain.GameId
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.ember.client.EmberClientBuilder
 

@@ -6,11 +6,11 @@ import cats.effect.{Async, Clock, Ref, Resource, Temporal}
 import cats.effect.kernel.{GenConcurrent, Sync}
 import cats.effect.std.{MapRef, Semaphore, UUIDGen}
 import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxApplicativeId, catsSyntaxApplyOps, catsSyntaxFlatMapOps, catsSyntaxMonadError, toFlatMapOps, toFunctorOps, toTraverseOps}
-import engine.core.domain.GameId
 import engine.core.syntax.GuessResultOps
 import engine.service.core.{GamePlay, GameService, GameStatus}
 import game.number.distributed.{AddResult, Monitor, SettingsCodec, StoreWithTtl}
 import game.number.distributed.client.GuessGameApi
+import game.number.distributed.domain.GameId
 import game.number.distributed.server.service.BusinessError.GameNotFound
 
 import java.time.Instant

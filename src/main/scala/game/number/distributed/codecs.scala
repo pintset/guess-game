@@ -1,9 +1,9 @@
 package game.number.distributed
 
-import cats.implicits.{ catsSyntaxFoldOps, toBifunctorOps, toFunctorOps}
-import engine.core.domain.GameId
+import cats.implicits.{catsSyntaxFoldOps, toBifunctorOps, toFunctorOps}
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.GameStatus
+import game.number.distributed.domain.GameId
 import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.{Codec, Decoder, Encoder, Json, JsonObject}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}

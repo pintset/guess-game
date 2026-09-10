@@ -1,17 +1,16 @@
 package game.number
 
-import cats.Functor
-import cats.effect.implicits.{genSpawnOps, genSpawnOps_, monadCancelOps_}
 import cats.effect.std.{Console, Random}
-import cats.effect.{Async, Resource, Spawn, Sync, std}
-import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
-import engine.core.{ConsoleHost, GuessGameApp, domain}
+import cats.effect.{Async, Resource, Sync, std}
+import cats.implicits.{catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
+import engine.core.ConsoleHost
 import engine.core.domain.GuessResult
 import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core.{DefaultGameService, GameConfig, GameService, GameSettings, GuessParser}
+import engine.service.core.{GameConfig, GameSettings}
+import engine.service.feedback.GameService
 import game.number.distributed.client.GuessGameApp.GuessGameAppOps
-import game.number.distributed.client.{ClientGuessGameApi, HttpClientGameService, RemoteGameServiceDto, RemoteGameServiceDto2}
+import game.number.distributed.client.{HttpClientGameService, RemoteGameServiceDto, RemoteGameServiceDto2}
 import game.number.distributed.codecs.GuessResultDto
 import game.number.distributed.game_specific_codecs.GuessNumberGameSettingsDto
 import game.number.distributed.server.ServerApp
@@ -20,8 +19,6 @@ import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.common.Validations
 import game.number.standalone.model.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings, GuessParser}
 import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
-import io.circe.{Decoder, Encoder}
-import org.http4s.server.Server
 
 // Может просто GuessNumber.Console.settings? А потом Worlde.Console.settings?
 
@@ -201,7 +198,7 @@ object GuessNumberGame {
     implicit val gameConfig: GameConfig[GuessNumberGameSettings] = _.maxNumberOfAttempts
 
     Random.scalaUtilRandom[F].map { implicit random =>
-      DefaultGameService.make[F](
+      GameService.make[F](
         NumberGameSecretGenerator.make[F],
         NumberGameGuessAnalyzer.make
       )
