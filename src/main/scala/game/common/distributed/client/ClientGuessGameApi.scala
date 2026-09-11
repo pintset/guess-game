@@ -1,27 +1,28 @@
-package game.number.distributed.client
+package game.common.distributed.client
 
 import cats.MonadThrow
 import cats.effect.std.Console
 import cats.effect.{Async, Concurrent, Resource}
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
 import engine.core.GuessGameApp
+import game.common.distributed.GuessGameApi
+import game.common.distributed.domain.{GameId, GuessRequest}
+import game.common.distributed.server.Http.ErrorResponse
 import io.circe.{Decoder, Encoder}
-import org.http4s.client.dsl.Http4sClientDsl
-import org.http4s.{InvalidMessageBodyFailure, Method, Request, Status, Uri}
-import game.number.distributed.client.GuessGameApiError.{RequestServingFailed, ServerUnavailable}
-import game.number.distributed.server.Http.{ErrorResponse, GuessRequest}
-import io.circe.generic.auto._
-import game.number.distributed.codecs._
-import game.number.distributed.domain.GameId
 import org.http4s.circe.CirceEntityCodec._
+import org.http4s.client.dsl.Http4sClientDsl
 import org.http4s.ember.client.EmberClientBuilder
+import org.http4s.{InvalidMessageBodyFailure, Method, Request, Status, Uri}
+import game.common.distributed.codecs.gameIdCodec
+import game.common.distributed.codecs.guessRequestEncoder
 
 import scala.util.control.NoStackTrace
 
-trait GuessGameApi[F[_], S, G, R] {
-  def startGame(settings: S): F[GameId]
-  def guess(gameId: GameId, guess: G): F[R]
-}
+// TODO Поддумай над тем, как передавать общие кодеки. Может сделать так, чтобы они все были зависимостями
+// Пример — GameId. Сделать его не через import выше, а через явный параметр. Потому что тогда у тебя получается фигня
+// С другой стороны, у тебя вылезет лишнаяя зависимость. А GameId чисто внутренняя штука. А чисто внутренние штуки
+// должны быть скрыты от пользователя и импортироваться отдельно, внутри этих штук. Там где клиенты создаются они
+// торчать не должны, т.к. для изменения по сути не предусмотрены.
 
 sealed trait GuessGameApiError extends NoStackTrace
 

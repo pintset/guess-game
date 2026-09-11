@@ -1,22 +1,17 @@
-package game.number.distributed.server.service
+package game.common.distributed.server.service
 
-import cats.effect.implicits.genSpawnOps
-import cats.{Functor, Monad, MonadThrow}
-import cats.effect.{Async, Clock, Ref, Resource, Temporal}
-import cats.effect.kernel.{GenConcurrent, Sync}
-import cats.effect.std.{MapRef, Semaphore, UUIDGen}
-import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxApplicativeId, catsSyntaxApplyOps, catsSyntaxFlatMapOps, catsSyntaxMonadError, toFlatMapOps, toFunctorOps, toTraverseOps}
+import cats.MonadThrow
+import cats.effect.kernel.Sync
+import cats.effect.std.UUIDGen
+import cats.effect.{Async, Resource}
+import cats.implicits.{catsSyntaxApplicativeErrorId, toFlatMapOps, toFunctorOps}
 import engine.core.syntax.GuessResultOps
 import engine.service.core.{GamePlay, GameService, GameStatus}
-import game.number.distributed.{AddResult, Monitor, SettingsCodec, StoreWithTtl}
-import game.number.distributed.client.GuessGameApi
-import game.number.distributed.domain.GameId
-import game.number.distributed.server.service.BusinessError.GameNotFound
+import game.common.distributed.domain.GameId
+import game.common.distributed.{AddResult, GuessGameApi, Monitor, StoreWithTtl}
+import BusinessError.GameNotFound
 
-import java.time.Instant
 import scala.util.control.NoStackTrace
-import java.util.concurrent.ConcurrentHashMap
-import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
 sealed trait BusinessError extends NoStackTrace
 object BusinessError {

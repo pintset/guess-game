@@ -4,22 +4,13 @@ import cats._
 import cats.effect.Ref
 import cats.implicits._
 import engine.core.domain.{GameResult, GuessResult}
-import engine.core.syntax.GuessResultOps
 import engine.service.core.GamePlay.GamePlayState
 
-// TODO данному сервису, через имплиститы, можено присоединить gameLoop
-// И добавить функцию play. Получится условно:
-// val game = createGame(gameSettings)
-// val gameResult = game.play() (play запускает этот самый gameLoop)
 trait GamePlay[F[_], G, R] {
   def makeGuess(guess: G): F[R]
 }
 
-// Реализация GamePlay здесь будет СЕРВЕРНАЯ. Но указания на этого никакого не будет. Это будет
-// как-бы обычная реализация. Просто потом сделаем сверху клиент-серверный слой. Тоже общий.
 object GamePlay {
-  // TODO attemptsLeft as setting
-  // Серверный GamePlayState.
   case class GamePlayState[A](attemptsLeft: Int, guesses: List[A]) {
     def addGuess(guess: A): GamePlayState[A] =
       // Number of attempts 5 - 1. Так проверка идет после первого хода
@@ -31,62 +22,6 @@ object GamePlay {
   object GamePlayState {
     def initial[A](numberOfAttempts: Int) = GamePlayState[A](numberOfAttempts - 1, List.empty)
   }
-}
-
-// TODO Может даже это лучше сделать программой, но пока пусть так
-// Я ведь тут все параметры передаю. Тут — чистая статика. Чистая статическая функция, без стейта. Которой ничего не нужно.
-object DefaultGuessGameAnalyzer {
-  def make[G](implicit eqG: Eq[G]): GuessAnalyzer[G, GamePlayState[G], GuessResult[G]] = new GuessAnalyzer[G, GamePlayState[G],  GuessResult[G]] {
-    def analyze(guess: G, secret: G, view: GamePlayState[G]): GuessResult[G] =
-      if (secret === guess)
-        GuessResult.GameFinished(GameResult.Won)
-      else if (view.attemptsLeft == 0)
-        GuessResult.GameFinished(GameResult.Lost(secret))
-      else
-        GuessResult.AttemptsAvailable
-  }
-
-//  final class PartiallyApplied(val dummy: Boolean = true) extends AnyVal {
-//    def apply[G: Eq]: GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] = new GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] {
-//      def analyze(guess: G, secret: G, view: GamePlayState[G]): GuessResult[G] =
-//        if (secret === guess)
-//          GuessResult.GameFinished(GameResult.Won)
-//        else if (view.attemptsLeft == 0)
-//          GuessResult.GameFinished(GameResult.Lost(secret))
-//        else
-//          GuessResult.AttemptsAvailable
-//    }
-//  }
-//
-//  def make = new PartiallyApplied()
-
-  ////////
-
-//  final class PartiallyApplied(val dummy: Boolean = true) extends AnyVal {
-//    def apply[G: Eq]: GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] = new GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] {
-//      def analyze(guess: G, secret: G, view: GamePlayState[G]): GuessResult[G] =
-//        if (secret === guess)
-//          GuessResult.GameFinished(GameResult.Won)
-//        else if (view.attemptsLeft == 0)
-//          GuessResult.GameFinished(GameResult.Lost(secret))
-//        else
-//          GuessResult.AttemptsAvailable
-//    }
-//  }
-//
-//  def make = new PartiallyApplied()
-
-  ////
-
-//  def apply[G: Eq]: GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] = new GuessAnalyzer[G, GuessResult[G], GamePlayState[G]] {
-//    def analyze(guess: G, secret: G, view: GamePlayState[G]): GuessResult[G] =
-//      if (secret === guess)
-//        GuessResult.GameFinished(GameResult.Won)
-//      else if (view.attemptsLeft == 0)
-//        GuessResult.GameFinished(GameResult.Lost(secret))
-//      else
-//        GuessResult.AttemptsAvailable
-//  }
 }
 
 object DefaultGamePlay {

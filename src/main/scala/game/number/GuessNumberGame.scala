@@ -9,16 +9,17 @@ import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.service.core.{GameConfig, GameSettings}
 import engine.service.feedback.GameService
-import game.number.distributed.client.GuessGameApp.GuessGameAppOps
-import game.number.distributed.client.{HttpClientGameService, RemoteGameServiceDto, RemoteGameServiceDto2}
-import game.number.distributed.codecs.GuessResultDto
+import game.common.distributed.client.{HttpClientGameService, RemoteGameServiceDto, RemoteGameServiceDto2}
+import game.common.distributed.client.GuessGameApp.GuessGameAppOps
+import game.common.distributed.codecs.GuessResultDto
+import game.common.distributed.server.Server
+import game.common.distributed.server.service.ServerGameService
 import game.number.distributed.game_specific_codecs.GuessNumberGameSettingsDto
 import game.number.distributed.server.ServerApp
-import game.number.distributed.server.service.ServerGameService
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.common.Validations
-import game.number.standalone.model.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings, GuessParser}
-import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
+import game.number.standalone.model.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
+import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}
 
 // Может просто GuessNumber.Console.settings? А потом Worlde.Console.settings?
 
@@ -85,7 +86,7 @@ object GuessNumberGame {
         ConsoleHost.make[F](
           service,
           settings,
-          GuessParser.make[F]
+          NumberGameGuessParser.make[F]
         )
       }
     }
@@ -116,7 +117,7 @@ object GuessNumberGame {
     // Тогда можно будет передавать любой клиент, и на его основе будет работать сразу вся программа.
     def httpClientApp[F[_]: Async: Console] = {
       import GameShowInstances._
-      import game.number.distributed.codecs._
+      import game.common.distributed.codecs._
       import game.number.distributed.game_specific_codecs._
 
       HttpClientGameService.make[F, NumberGameProtocolDto].map { serviceDto =>
@@ -125,7 +126,7 @@ object GuessNumberGame {
         ConsoleHost.make[F](
           RemoteGameServiceDto.make(serviceDto),
           settings,
-          GuessParser.make[F]
+          NumberGameGuessParser.make[F]
         )
       }
     }
@@ -176,7 +177,7 @@ object GuessNumberGame {
       Resource.eval(serviceWithValidationF[F]) >>= { service =>
         import game.number.distributed.game_specific_codecs._
 
-        ServerApp.programResource(service)
+        Server.programResource(service)
       }
 
 //    def distributedApp[F[_]: Async: Console] =

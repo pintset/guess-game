@@ -1,12 +1,12 @@
-package game.number.distributed.client
+package game.common.distributed.client
 
-import cats.{ApplicativeThrow, MonadThrow}
+import cats.MonadThrow
+import cats.effect.Concurrent
 import cats.effect.implicits.genConcurrentOps_
 import cats.implicits._
-import cats.effect.Concurrent
 import engine.service.core.{GamePlay, GameService}
-import game.number.distributed.server.service.ServerGameService.ValidationError
-import game.number.distributed.{GuessCodec, ResultCodec, SettingsCodec}
+import game.common.distributed.{GuessCodec, GuessGameApi, ResultCodec, SettingsCodec}
+import game.common.distributed.server.service.ServerGameService.ValidationError
 
 object RemoteGameService {
   def make[F[_]: Concurrent, S, G, R](client: GuessGameApi[F, S, G, R]): GameService[F, S, G, R] = settings =>

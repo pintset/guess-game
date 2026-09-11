@@ -1,24 +1,23 @@
-package game.number.distributed.server
+package game.common.distributed.server
 
 import cats.MonadThrow
-import cats.implicits._
 import cats.effect._
-import engine.core.domain
+import cats.implicits._
+import game.common.distributed.GuessGameApi
+import game.common.distributed.codecs.gameIdCodec
+import game.common.distributed.codecs.guessRequestDecoder
+import game.common.distributed.domain.{GameId, GuessRequest}
+import game.common.distributed.server.service.BusinessError
+import game.common.distributed.server.service.ServerGameService.ValidationError
+import game.common.distributed.server.service.ServerGuessGameApi.{ConcurrentRequestError, ServerIsFullError}
+import io.circe.generic.semiauto.deriveCodec
 import io.circe.{Codec, Decoder, Encoder}
-import org.http4s.{HttpRoutes, Request, Response}
-import org.http4s.dsl.Http4sDsl
-import game.number.distributed.client.GuessGameApi
-import game.number.distributed.server.service._
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.circe.{JsonDecoder, toMessageSyntax}
-import game.number.distributed.codecs._
-import game.number.distributed.domain.GameId
-import game.number.distributed.server.service.ServerGameService.ValidationError
-import game.number.distributed.server.service.ServerGuessGameApi.{ConcurrentRequestError, ServerIsFullError}
-import io.circe.generic.semiauto.deriveCodec
+import org.http4s.dsl.Http4sDsl
+import org.http4s.{HttpRoutes, Request, Response}
 
 import java.util.UUID
-import scala.util.control.NoStackTrace
 
 //
 //object Http {
@@ -110,16 +109,9 @@ import scala.util.control.NoStackTrace
 //}
 
 object Http {
-  final case class GuessRequest[A](gameId: UUID, guess: A)
-
   final case class ErrorResponse(error: String)
   object ErrorResponse {
     implicit val codec: Codec[ErrorResponse] = deriveCodec
-  }
-
-  object GuessRequest {
-    import io.circe.generic.semiauto._
-    implicit def guessRequestDecoder[A: Decoder]: Decoder[GuessRequest[A]] = deriveDecoder[GuessRequest[A]]
   }
 
   implicit class RequestDecoder[F[_]: JsonDecoder: MonadThrow](req: Request[F]) extends Http4sDsl[F] {

@@ -1,23 +1,11 @@
-package game.number.distributed.server.service
+package game.common.distributed.server.service
 
 import cats._
-import cats.arrow.FunctionK
-import cats.data.StateT
+import cats.effect.std.Queue
 import cats.implicits._
-import cats.effect._
-import cats.effect.std.{Queue, Semaphore}
-import cats.mtl.Stateful
-import engine.core.domain.GuessResult
-import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GamePlay, GameSecretGenerator, GameService, GameSettings, GameStatus, GameTerminal}
-import game.number.distributed.{GuessCodec, ResultCodec, SettingsCodec}
-import game.number.standalone.model.domain.GuessNumberGameSettings
-import game.number.standalone.service.NumberGameSecretGenerator
+import engine.service.core.{GamePlay, GameService, GameTerminal}
+import game.common.distributed.{GuessCodec, ResultCodec, SettingsCodec}
 
-import java.time.Instant
-import scala.concurrent.duration.DurationInt
-import scala.jdk.DurationConverters.ScalaDurationOps
 import scala.util.control.NoStackTrace
 
 object GameTerminal {
@@ -29,12 +17,6 @@ object GameTerminal {
     // Тут у меня сервер шлёт респонз по сути. Попробовать это прооптимизировать без очереди
     override def showGuessResult(guessResult: GuessResult): F[Unit] =
       guessResultQueue.offer(guessResult)
-  }
-}
-
-object GameSettings {
-  def make[F[_]: Applicative, S](settings: S): GameSettings[F, S] = new GameSettings[F, S] {
-    def getSettings: F[S] = settings.pure[F]
   }
 }
 

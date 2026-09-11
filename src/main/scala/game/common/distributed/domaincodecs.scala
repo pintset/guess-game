@@ -1,8 +1,4 @@
-package game.number.distributed
-
-import cats.Monad
-import cats.implicits.{toFlatMapOps, toFunctorOps}
-import engine.service.core.{GamePlay, GameService}
+package game.common.distributed
 
 // T – Transfer Object
 // D – Domain Object
@@ -22,9 +18,9 @@ trait ResultCodec[S, D, T] {
 }
 
 object ResultCodec {
+  import codecs.{GuessResultDto, GuessResultStatusDto}
   import engine.core.domain.{GameResult, GuessResult}
   import engine.feedback.domain.GuessResultWithFeedback
-  import codecs.{GuessResultDto, GuessResultStatusDto}
 
   implicit def guessResultCodec[S, G, GT](implicit gCodec: GuessCodec[S, G, GT]) = new ResultCodec[S, GuessResult[G], GuessResultDto[GT]] {
     def toDomain(settings: S, dto: GuessResultDto[GT]): Either[String, GuessResult[G]] =

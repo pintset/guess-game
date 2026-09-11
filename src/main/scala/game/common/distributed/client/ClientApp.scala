@@ -1,16 +1,9 @@
-package game.number.distributed.client
+package game.common.distributed.client
 
-import cats._
 import cats.effect._
-import cats.effect.std.Console
-import cats.implicits.toFunctorOps
-import engine.core.domain.GuessResult
-import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core
-import engine.service.core.{GameService, GameSettings, GameStatus, GuessParser}
-import game.number.distributed.client.GuessGameApp.GuessGameAppOps
+import engine.service.core.GameService
+import game.common.distributed.client.GuessGameApp.GuessGameAppOps
 import game.number.{GuessGameProtocol, GuessNumberGame}
-import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.{Decoder, Encoder}
 import org.http4s.implicits.http4sLiteralsSyntax
 // import io.circe.generic.auto._

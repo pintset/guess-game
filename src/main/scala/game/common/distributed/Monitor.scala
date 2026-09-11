@@ -1,7 +1,7 @@
-package game.number.distributed
+package game.common.distributed
 
-import cats.effect.{Async, Resource}
 import cats.effect.kernel.{Ref, Sync}
+import cats.effect.{Async, Resource}
 import cats.implicits.toFunctorOps
 
 trait Monitor[F[_], R] {
@@ -10,17 +10,17 @@ trait Monitor[F[_], R] {
 
 object Monitor {
   def make[F[_]: Async, R]: F[Monitor[F, R]] =
-    Ref.of[F, Set[R]](Set.empty).map { activeGamesRef =>
+    Ref.of[F, Set[R]](Set.empty).map { setRef =>
       new Monitor[F, R] {
         def tryEnter(resource: R): Resource[F, Boolean] =
           Resource.make {
-            activeGamesRef.modify { set =>
+            setRef.modify { set =>
               if (set.contains(resource)) (set, false)
               else (set + resource, true)
             }
           } { acquired =>
             Sync[F].whenA(acquired) {
-              activeGamesRef.update(_ - resource)
+              setRef.update(_ - resource)
             }
           }
       }

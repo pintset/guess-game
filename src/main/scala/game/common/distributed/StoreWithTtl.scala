@@ -1,8 +1,8 @@
-package game.number.distributed
+package game.common.distributed
 
 import cats.effect.implicits.genSpawnOps
-import cats.effect.{Async, Resource, Sync, Temporal}
 import cats.effect.kernel.Clock
+import cats.effect.{Async, Resource, Sync, Temporal}
 import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxApplyOps, catsSyntaxFlatMapOps, toFlatMapOps, toFunctorOps}
 
 import java.time.Instant
