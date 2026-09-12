@@ -1,10 +1,10 @@
-package game.number.standalone.service
+package game.number.common.service
 
 import cats.Functor
 import cats.effect.std.Random
 import cats.implicits.toFunctorOps
-import game.number.standalone.model.domain.{Guess, GuessNumberGameSettings}
 import engine.service.core.GameSecretGenerator
+import game.number.common.domain.{Guess, GuessNumberGameSettings}
 
 object NumberGameSecretGenerator {
   def make[F[_]: Random: Functor]: GameSecretGenerator[F, GuessNumberGameSettings, Guess] =

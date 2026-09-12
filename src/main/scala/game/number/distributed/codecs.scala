@@ -2,7 +2,7 @@ package game.number.distributed
 
 import cats.implicits.{catsSyntaxFoldOps, toBifunctorOps, toFunctorOps}
 import game.common.distributed.{GuessCodec, SettingsCodec}
-import game.number.standalone.model.domain.{GuessNumberGameFeedback, GuessNumberGameSettings}
+import game.number.common.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.{Codec, Decoder, Encoder}
 // import io.circe.generic.auto._
 import io.circe.generic.semiauto.deriveCodec
@@ -23,7 +23,6 @@ object game_specific_codecs {
 
 object game_specific_domain_codecs {
   import game_specific_codecs.GuessNumberGameSettingsDto
-  import game.number.standalone.model.domain.Guess
 
   implicit val settingsCodec = new SettingsCodec[GuessNumberGameSettings, GuessNumberGameSettingsDto] {
     def toDomain(dto: GuessNumberGameSettingsDto): Either[String, GuessNumberGameSettings] =

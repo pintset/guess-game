@@ -14,12 +14,13 @@ import game.common.distributed.client.GuessGameApp.GuessGameAppOps
 import game.common.distributed.codecs.GuessResultDto
 import game.common.distributed.server.Server
 import game.common.distributed.server.service.ServerGameService
+import game.number.common.Validations
+import game.number.common.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
+import game.number.common.service.{NumberGameGuessAnalyzer, NumberGameSecretGenerator}
 import game.number.distributed.game_specific_codecs.GuessNumberGameSettingsDto
 import game.number.distributed.server.ServerApp
 import game.number.standalone.app.config.GameShowInstances
-import game.number.standalone.common.Validations
-import game.number.standalone.model.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
-import game.number.standalone.service.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}
+import game.number.standalone.service.NumberGameGuessParser
 
 // Может просто GuessNumber.Console.settings? А потом Worlde.Console.settings?
 

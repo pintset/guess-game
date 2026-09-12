@@ -1,8 +1,8 @@
-package game.number.standalone.service
+package game.number.common.service
 
 import engine.service.core.GamePlay.GamePlayState
 import engine.service.core.GuessAnalyzer
-import game.number.standalone.model.domain.{Guess, GuessNumberGameFeedback}
+import game.number.common.domain.{Guess, GuessNumberGameFeedback}
 
 // Feedback Result
 object NumberGameGuessAnalyzer {
