@@ -59,13 +59,40 @@ object codecs {
 
   //
 
+  case class FeedbackDto[FB](feedback: FB)
+  object FeedbackDto {
+    implicit def feedbackDtoDecoder[FB: Decoder]: Decoder[FeedbackDto[FB]] = deriveDecoder[FeedbackDto[FB]]
+    implicit def feedbackDtoEncoder[FB: Encoder]: Encoder[FeedbackDto[FB]] = deriveEncoder[FeedbackDto[FB]].mapJson(_.dropNullValues)
+  }
+
+  //
+
+//  implicit def resultWithFeedbackFlatDecoder[R: Decoder, FB: Decoder]: Decoder[GuessResultWithFeedback[R, FB]] =
+//    Decoder
+//      .instance { c =>
+//        for {
+//          dto <- c.as[R] // Читает result и secret прямо из корня JSON
+//          fb  <- c.downField("feedback").as[FB]
+//          // fb  <- c.as[FB]
+//        } yield GuessResultWithFeedback(dto, fb)
+//      }
+//
+//  implicit def resultWithFeedbackFlatEncoder[R: Encoder, FB: Encoder]: Encoder[GuessResultWithFeedback[R, FB]] =
+//    Encoder
+//      .instance[GuessResultWithFeedback[R, FB]] { r =>
+//        val guessResultJson = Encoder[R].apply(r.guessResult).asObject.getOrElse(JsonObject.empty)
+//        val feedbackJson    = Encoder[FB].apply(r.feedback)
+//
+//        Json.fromJsonObject(guessResultJson.add("feedback", feedbackJson))
+//      }
+//      .mapJson(_.dropNullValues)
+
   implicit def resultWithFeedbackFlatDecoder[R: Decoder, FB: Decoder]: Decoder[GuessResultWithFeedback[R, FB]] =
     Decoder
       .instance { c =>
         for {
           dto <- c.as[R] // Читает result и secret прямо из корня JSON
-          fb  <- c.downField("feedback").as[FB]
-          // fb  <- c.as[FB]
+          fb  <- c.as[FB]
         } yield GuessResultWithFeedback(dto, fb)
       }
 
@@ -73,9 +100,9 @@ object codecs {
     Encoder
       .instance[GuessResultWithFeedback[R, FB]] { r =>
         val guessResultJson = Encoder[R].apply(r.guessResult).asObject.getOrElse(JsonObject.empty)
-        val feedbackJson    = Encoder[FB].apply(r.feedback)
+        val feedbackJson    = Encoder[FB].apply(r.feedback).asObject.getOrElse(JsonObject.empty)
 
-        Json.fromJsonObject(guessResultJson.add("feedback", feedbackJson))
+        Json.fromJsonObject(guessResultJson.deepMerge(feedbackJson))
       }
       .mapJson(_.dropNullValues)
 

@@ -58,6 +58,29 @@ object GameTerminal {
 //  }
 //}
 
+//object ServerGameService {
+//  case class ValidationError(message: String) extends NoStackTrace
+//
+//  def make[F[_]: MonadThrow, S, G, R, DS, DG, DR](gameService: GameService[F, S, G, R])(implicit
+//    sCodec: SettingsCodec[S, DS],
+//    gCodec: GuessCodec[S, G, DG],
+//    rCodec: ResultCodec[S, R, DR]
+//  ): GameService[F, DS, DG, DR] = new GameService[F, DS, DG, DR] {
+//    def createGame(settingsDto: DS): F[GamePlay[F, DG, DR]] =
+//      sCodec.toDomain(settingsDto).leftMap(ValidationError).liftTo[F]
+//        .flatMap { settings =>
+//          gameService.createGame(settings)
+//            .map { gamePlay =>
+//              new GamePlay[F, DG, DR] {
+//                def makeGuess(guessDto: DG): F[DR] =
+//                  gCodec.toDomain(settings, guessDto).leftMap(ValidationError).liftTo[F]
+//                    .flatMap(guess => gamePlay.makeGuess(guess).map(rCodec.toDto))
+//              }
+//            }
+//        }
+//  }
+//}
+
 object ServerGameService {
   case class ValidationError(message: String) extends NoStackTrace
 

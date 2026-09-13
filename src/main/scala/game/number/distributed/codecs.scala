@@ -1,7 +1,10 @@
 package game.number.distributed
 
 import cats.implicits.{catsSyntaxFoldOps, toBifunctorOps, toFunctorOps}
-import game.common.distributed.{GuessCodec, SettingsCodec}
+import engine.core.domain.GuessResult
+import engine.feedback.domain.GuessResultWithFeedback
+import game.common.distributed.codecs.{FeedbackDto, GuessResultDto}
+import game.common.distributed.{GuessCodec, ResultCodec, ResultCodecs, SettingsCodec}
 import game.number.common.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.{Codec, Decoder, Encoder}
 // import io.circe.generic.auto._
@@ -42,4 +45,12 @@ object game_specific_domain_codecs {
     def toDto(domain: Guess): Int =
       domain.value
   }
+
+  import ResultCodecs._
+  implicit val resultCodec = ResultCodecs.guessResultCodecWithFeedback[GuessNumberGameSettings, GuessResult[Guess], GuessResultDto[Int], Option[GuessNumberGameFeedback], FeedbackDto[Option[GuessNumberGameFeedback]]]
+
+//  implicit val resultCodec: ResultCodec[GuessNumberGameSettings, GuessResultWithFeedback[GuessResult[Guess], Option[GuessNumberGameFeedback]], GuessResultWithFeedback[GuessResultDto[Int], FeedbackDto[Option[GuessNumberGameFeedback]]]] =
+//    ResultCodecs.guessResultCodecWithFeedback
+
+  // implicit val resultCodec = ResultCodecs.guessResultCodecWithFeedback
 }

@@ -1,5 +1,8 @@
 package game.common.distributed
 
+import cats.implicits.toTraverseOps
+import game.common.distributed.codecs.FeedbackDto
+
 // T – Transfer Object
 // D – Domain Object
 trait SettingsCodec[D, T] {
@@ -17,10 +20,23 @@ trait ResultCodec[S, D, T] {
   def toDto(domain: D): T
 }
 
-object ResultCodec {
+//object ResultCodec {
+//  type Aux[S, D, T0] = ResultCodec[S, D] { type T = T0 }
+//}
+
+trait LowPriorityResultCodecs {
+  implicit def feedbackResultCodec[S, FB] = new ResultCodec[S, FB, FeedbackDto[FB]] {
+    def toDomain(settings: S, dto: FeedbackDto[FB]): Either[String, FB] =
+      Right(dto.feedback)
+
+    def toDto(domain: FB): FeedbackDto[FB] =
+      FeedbackDto(domain)
+  }
+}
+
+trait MidPriorityResultCodecs extends LowPriorityResultCodecs {
   import codecs.{GuessResultDto, GuessResultStatusDto}
   import engine.core.domain.{GameResult, GuessResult}
-  import engine.feedback.domain.GuessResultWithFeedback
 
   implicit def guessResultCodec[S, G, GT](implicit gCodec: GuessCodec[S, G, GT]) = new ResultCodec[S, GuessResult[G], GuessResultDto[GT]] {
     def toDomain(settings: S, dto: GuessResultDto[GT]): Either[String, GuessResult[G]] =
@@ -46,17 +62,48 @@ object ResultCodec {
           }
       }
   }
+}
 
-  implicit def guessResultCodecWithFeedback[S, G, GT, FB](implicit rCodec: ResultCodec[S, GuessResult[G], GuessResultDto[GT]]): ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FB]] = new ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FB]] {
-    def toDomain(settings: S, dto: GuessResultWithFeedback[GuessResultDto[GT], FB]): Either[String, GuessResultWithFeedback[GuessResult[G], FB]] =
-      rCodec.toDomain(settings, dto.guessResult).map { guessResult =>
-        GuessResultWithFeedback(guessResult, dto.feedback)
-      }
+object ResultCodecs extends MidPriorityResultCodecs {
+  import engine.feedback.domain.GuessResultWithFeedback
 
-    def toDto(domain: GuessResultWithFeedback[GuessResult[G], FB]): GuessResultWithFeedback[GuessResultDto[GT], FB] =
+  //
+
+  implicit def optionResultCodec[S, D, T](implicit nonOptionResultCodec: ResultCodec[S, D, T]) = new ResultCodec[S, Option[D], Option[T]] {
+    def toDomain(settings: S, dtoOpt: Option[T]): Either[String, Option[D]] =
+      dtoOpt.traverse(dto => nonOptionResultCodec.toDomain(settings, dto))
+
+    def toDto(domainOpt: Option[D]): Option[T] =
+      domainOpt.map(nonOptionResultCodec.toDto)
+  }
+
+  //
+
+//  implicit def guessResultCodecWithFeedback[S, G, GT, FB](implicit rCodec: ResultCodec[S, GuessResult[G], GuessResultDto[GT]], fbCodec: ResultCodec[S, FB, FeedbackDto[FB]]): ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]]] = new ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]]] {
+//    def toDomain(settings: S, dto: GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]]): Either[String, GuessResultWithFeedback[GuessResult[G], FB]] =
+//      for {
+//        guessResult <- rCodec.toDomain(settings, dto.guessResult)
+//        feedback <- fbCodec.toDomain(settings, dto.feedback)
+//      } yield GuessResultWithFeedback(guessResult, feedback)
+//
+//    def toDto(domain: GuessResultWithFeedback[GuessResult[G], FB]): GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]] =
+//      GuessResultWithFeedback(
+//        rCodec.toDto(domain.guessResult),
+//        fbCodec.toDto(domain.feedback)
+//      )
+//  }
+
+  implicit def guessResultCodecWithFeedback[S, R, RT, FB, FBT](implicit rCodec: ResultCodec[S, R, RT], fbCodec: ResultCodec[S, FB, FBT]): ResultCodec[S, GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] = new ResultCodec[S, GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] {
+    def toDomain(settings: S, dto: GuessResultWithFeedback[RT, FBT]): Either[String, GuessResultWithFeedback[R, FB]] =
+      for {
+        guessResult <- rCodec.toDomain(settings, dto.guessResult)
+        feedback <- fbCodec.toDomain(settings, dto.feedback)
+      } yield GuessResultWithFeedback(guessResult, feedback)
+
+    override def toDto(domain: GuessResultWithFeedback[R, FB]): GuessResultWithFeedback[RT, FBT] =
       GuessResultWithFeedback(
         rCodec.toDto(domain.guessResult),
-        domain.feedback
+        fbCodec.toDto(domain.feedback)
       )
   }
 }
