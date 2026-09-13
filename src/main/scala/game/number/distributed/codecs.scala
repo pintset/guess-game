@@ -47,7 +47,17 @@ object game_specific_domain_codecs {
   }
 
   import ResultCodecs._
-  implicit val resultCodec = ResultCodecs.guessResultCodecWithFeedback[GuessNumberGameSettings, GuessResult[Guess], GuessResultDto[Int], Option[GuessNumberGameFeedback], FeedbackDto[Option[GuessNumberGameFeedback]]]
+  // implicit val resultCodec = ResultCodecs.guessResultCodecWithFeedback[GuessNumberGameSettings, GuessResult[Guess], GuessResultDto[Int], Option[GuessNumberGameFeedback], FeedbackDto[Option[GuessNumberGameFeedback]]]
+
+  // Works
+//  implicit def resultCodec[S, G, GT](implicit guessCodec: GuessCodec[S, G, GT]) =
+//    ResultCodecs.guessResultCodecWithFeedback[S, GuessResult[G], GuessResultDto[GT], Option[GuessNumberGameFeedback], FeedbackDto[Option[GuessNumberGameFeedback]]]
+
+  // Works but needs fbResultCodec with specific types
+  import ResultCodecs._
+  implicit def fbResultCodec[S, FB] = ResultCodecs.feedbackResultCodec[S, Option[FB]]
+  implicit def resultCodec[S, G, GT, FBT](implicit guessCodec: GuessCodec[S, G, GT], fbResultCodec: ResultCodec[S, Option[FBT], FeedbackDto[Option[FBT]]]) =
+    ResultCodecs.guessResultCodecWithFeedback[S, GuessResult[G], GuessResultDto[GT], Option[FBT], FeedbackDto[Option[FBT]]]
 
 //  implicit val resultCodec: ResultCodec[GuessNumberGameSettings, GuessResultWithFeedback[GuessResult[Guess], Option[GuessNumberGameFeedback]], GuessResultWithFeedback[GuessResultDto[Int], FeedbackDto[Option[GuessNumberGameFeedback]]]] =
 //    ResultCodecs.guessResultCodecWithFeedback
