@@ -29,7 +29,7 @@ object CommonGameType {
   type Dto[C[_[_], _, _, _], F[_], S, G, FB] = C[F, S, G, GuessResultWithFeedback[GuessResultDto[G], FeedbackDto[FB]]]
 }
 
-object GuessNumberGame {
+object Type {
   object Common {
     type Domain[C[_[_], _, _, _], F[_]] = CommonGameType.Domain[C, F, GuessNumberGameSettings, Guess, Option[GuessNumberGameFeedback]]
     type Dto[C[_[_], _, _, _], F[_]] = CommonGameType.Dto[C, F, GuessNumberGameSettingsDto, Int, Option[GuessNumberGameFeedback]]
@@ -41,7 +41,9 @@ object GuessNumberGame {
   }
 
   type App[F[_]] = Common.Domain[GuessGameApp, F]
+}
 
+object GuessNumberGame {
   object Console {
     def settings[F[_]: Sync: std.Console]: GameSettings[F, GuessNumberGameSettings] = new GameSettings[F, GuessNumberGameSettings] {
       import GuessNumberGameSettings._
@@ -83,7 +85,7 @@ object GuessNumberGame {
     // являются теми типами, которые определяют типа для терминала, или для всего приложения.
     // Как вариант, как и раньше, остаётся только отдавать хост. Ещё вариант, это сделать
     // другой терминал, который будет работать с другими типами
-    def app[F[_]: Async: Console]: F[GuessNumberGame.App[F]] = {
+    def app[F[_]: Async: Console]: F[Type.App[F]] = {
       import GameShowInstances._
 
       GuessNumberGame.serviceF.map { service =>
@@ -99,12 +101,12 @@ object GuessNumberGame {
     // получается дженерик, и следовательно зацепиться вообще не за что.
     // TODO Что ещё можно сделать? Можно сделать зависимость от RemoteClient, и передавать его.
     // Тогда можно будет передавать любой клиент, и на его основе будет работать сразу вся программа.
-    def httpClientApp[F[_]: Async: Console]: Resource[F, GuessNumberGame.App[F]] = {
+    def httpClientApp[F[_]: Async: Console]: Resource[F, Type.App[F]] = {
       import GameShowInstances._
       import game.common.distributed.codecs._
       import game.number.distributed.game_specific_codecs._
 
-      val serviceResource: Resource[F, GuessNumberGame.Service.Dto[F]] =
+      val serviceResource: Resource[F, Type.Service.Dto[F]] =
         HttpClientGameService.make
 
       serviceResource.map { serviceDto =>
@@ -183,7 +185,7 @@ object GuessNumberGame {
 
   // TODO GenConcurrent vs Concurrent (Concurrent and Sync? => Async)
   // Вот эта сущность самая основная. Это и есть игра.
-  def serviceF[F[_]: Async]: F[GuessNumberGame.Service.Domain[F]] = {
+  def serviceF[F[_]: Async]: F[Type.Service.Domain[F]] = {
     implicit val gameConfig: GameConfig[GuessNumberGameSettings] = _.maxNumberOfAttempts
 
     Random.scalaUtilRandom[F].map { implicit random =>
@@ -194,7 +196,7 @@ object GuessNumberGame {
     }
   }
 
-  def serviceWithValidationF[F[_]: Async]: F[GuessNumberGame.Service.Dto[F]] =
+  def serviceWithValidationF[F[_]: Async]: F[Type.Service.Dto[F]] =
     serviceF[F].map { service =>
       import game.number.distributed.game_specific_domain_codecs._
       import game.common.distributed.ResultCodecs._
