@@ -7,6 +7,7 @@ import engine.core.ConsoleHost
 import engine.core.domain.GuessResult
 import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
+import engine.service.core
 import engine.service.core.{GameConfig, GameSettings}
 import engine.service.feedback.GameService
 import game.common.distributed.client.{HttpClientGameService, RemoteGameServiceDto, RemoteGameServiceDto2}
@@ -123,6 +124,7 @@ object GuessNumberGame {
 
       HttpClientGameService.make[F, NumberGameProtocolDto].map { serviceDto =>
         import game.number.distributed.game_specific_domain_codecs._
+        import game.common.distributed.ResultCodecs._
 
         ConsoleHost.make[F](
           RemoteGameServiceDto.make(serviceDto),
@@ -209,10 +211,8 @@ object GuessNumberGame {
 
   def serviceWithValidationF[F[_]: Async] = {
     serviceF[F].map { service =>
-      // import game.number.distributed.domain_codecs
       import game.number.distributed.game_specific_domain_codecs._
-      import game.common.distributed.ResultCodecs.guessResultCodecWithFeedback
-      // import game.common.distributed.ResultCodecs._
+      import game.common.distributed.ResultCodecs._
 
       ServerGameService.make(service)
     }
