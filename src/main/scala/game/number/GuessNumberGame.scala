@@ -3,7 +3,7 @@ package game.number
 import cats.effect.std.{Console, Random}
 import cats.effect.{Async, Resource, Sync, std}
 import cats.implicits.{catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
-import engine.core.ConsoleHost
+import engine.core.{ConsoleHost, GuessGameApp}
 import engine.core.domain.GuessResult
 import engine.core.domain.GuessResult._
 import engine.feedback.domain.GuessResultWithFeedback
@@ -22,26 +22,28 @@ import game.number.distributed.game_specific_codecs.GuessNumberGameSettingsDto
 import game.number.distributed.server.ServerApp
 import game.number.standalone.app.config.GameShowInstances
 import game.number.standalone.service.NumberGameGuessParser
+import org.http4s.server.Server
 
-// Может просто GuessNumber.Console.settings? А потом Worlde.Console.settings?
-
-trait GuessGameProtocol {
-  type Settings
-  type Guess
-  type Result
-}
-
-object GuessGameProtocol {
-  type Aux[S, G, R] = GuessGameProtocol {
-    type Settings = S
-    type Guess    = G
-    type Result   = R
-  }
+object CommonGameType {
+  type Domain[C[_[_], _, _, _], F[_], S, G, FB] = C[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]]
+  type Dto[C[_[_], _, _, _], F[_], S, G, FB] = C[F, S, G, GuessResultWithFeedback[GuessResultDto[G], FeedbackDto[FB]]]
 }
 
 object GuessNumberGame {
+  object Common {
+    type Domain[C[_[_], _, _, _], F[_]] = CommonGameType.Domain[C, F, GuessNumberGameSettings, Guess, Option[GuessNumberGameFeedback]]
+    type Dto[C[_[_], _, _, _], F[_]] = CommonGameType.Dto[C, F, GuessNumberGameSettingsDto, Int, Option[GuessNumberGameFeedback]]
+  }
+
+  object Service {
+    type Domain[F[_]] = Common.Domain[core.GameService, F]
+    type Dto[F[_]] = Common.Dto[core.GameService, F]
+  }
+
+  type App[F[_]] = Common.Domain[GuessGameApp, F]
+
   object Console {
-    def settings[F[_]: Sync: std.Console] = new GameSettings[F, GuessNumberGameSettings] {
+    def settings[F[_]: Sync: std.Console]: GameSettings[F, GuessNumberGameSettings] = new GameSettings[F, GuessNumberGameSettings] {
       import GuessNumberGameSettings._
 
       def getSettings: F[GuessNumberGameSettings] = {
@@ -81,7 +83,7 @@ object GuessNumberGame {
     // являются теми типами, которые определяют типа для терминала, или для всего приложения.
     // Как вариант, как и раньше, остаётся только отдавать хост. Ещё вариант, это сделать
     // другой терминал, который будет работать с другими типами
-    def app[F[_]: Async: Console] = {
+    def app[F[_]: Async: Console]: F[GuessNumberGame.App[F]] = {
       import GameShowInstances._
 
       GuessNumberGame.serviceF.map { service =>
@@ -93,36 +95,19 @@ object GuessNumberGame {
       }
     }
 
-    type DefaultGameProtocol[S, G, FB] = GuessGameProtocol {
-      type Settings = S
-      type Guess = G
-      type Result = GuessResultWithFeedback[GuessResult[G], FB]
-    }
-
-    type NumberGameProtocol = DefaultGameProtocol[GuessNumberGameSettings, Guess, Option[GuessNumberGameFeedback]]
-
-    type DtoGameProtocol[S, G, FB] = GuessGameProtocol {
-      type Settings = S
-      type Guess = G
-      type Result = GuessResultWithFeedback[GuessResultDto[G], FeedbackDto[FB]]
-    }
-
-    type NumberGameProtocolDto = DtoGameProtocol[GuessNumberGameSettingsDto, Int, Option[GuessNumberGameFeedback]]
-
-//    type DtoGameProtocol[S, G, FB] = GuessGameProtocol.Aux[S, G, GuessResultWithFeedback[GuessResultDto[G], FB]]
-//
-//    type NumberGameProtocolDto = DtoGameProtocol[GuessNumberGameSettingsDto, Int, Option[GuessNumberGameFeedback]]
-
     // Нужны фиксированные типы, к сожалению. Потому что всё полностью получается дженерик. Сервис
     // получается дженерик, и следовательно зацепиться вообще не за что.
     // TODO Что ещё можно сделать? Можно сделать зависимость от RemoteClient, и передавать его.
     // Тогда можно будет передавать любой клиент, и на его основе будет работать сразу вся программа.
-    def httpClientApp[F[_]: Async: Console] = {
+    def httpClientApp[F[_]: Async: Console]: Resource[F, GuessNumberGame.App[F]] = {
       import GameShowInstances._
       import game.common.distributed.codecs._
       import game.number.distributed.game_specific_codecs._
 
-      HttpClientGameService.make[F, NumberGameProtocolDto].map { serviceDto =>
+      val serviceResource: Resource[F, GuessNumberGame.Service.Dto[F]] =
+        HttpClientGameService.make
+
+      serviceResource.map { serviceDto =>
         import game.number.distributed.game_specific_domain_codecs._
         import game.common.distributed.ResultCodecs._
 
@@ -176,7 +161,7 @@ object GuessNumberGame {
 //      }
 //    }
 
-    def httpServerApp[F[_]: Async] =
+    def httpServerApp[F[_]: Async]: Resource[F, Server] =
       Resource.eval(serviceWithValidationF[F]) >>= { service =>
         import game.number.distributed.game_specific_codecs._
 
@@ -190,7 +175,7 @@ object GuessNumberGame {
 //        }
 //      }
 
-    def distributedApp[F[_]: Async: Console] =
+    def distributedApp[F[_]: Async: Console]: Resource[F, Unit] =
       httpServerApp[F].flatMap { _ =>
         httpClientApp[F].evalMap { client => client.runWithRecovery }
       }
@@ -198,7 +183,7 @@ object GuessNumberGame {
 
   // TODO GenConcurrent vs Concurrent (Concurrent and Sync? => Async)
   // Вот эта сущность самая основная. Это и есть игра.
-  def serviceF[F[_]: Async] = {
+  def serviceF[F[_]: Async]: F[GuessNumberGame.Service.Domain[F]] = {
     implicit val gameConfig: GameConfig[GuessNumberGameSettings] = _.maxNumberOfAttempts
 
     Random.scalaUtilRandom[F].map { implicit random =>
@@ -209,12 +194,11 @@ object GuessNumberGame {
     }
   }
 
-  def serviceWithValidationF[F[_]: Async] = {
+  def serviceWithValidationF[F[_]: Async]: F[GuessNumberGame.Service.Dto[F]] =
     serviceF[F].map { service =>
       import game.number.distributed.game_specific_domain_codecs._
       import game.common.distributed.ResultCodecs._
 
       ServerGameService.make(service)
     }
-  }
 }

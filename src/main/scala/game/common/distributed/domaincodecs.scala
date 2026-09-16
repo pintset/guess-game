@@ -101,35 +101,35 @@ object ResultCodecs extends MidPriorityResultCodecs {
   //
 
   //
-  implicit def guessResultCodecWithFeedback[S, G, GT, FB](implicit rCodec: ResultCodec[S, GuessResult[G], GuessResultDto[GT]], fbCodec: ResultCodec[S, FB, FeedbackDto[FB]]): ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]]] = new ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]]] {
-    def toDomain(settings: S, dto: GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]]): Either[String, GuessResultWithFeedback[GuessResult[G], FB]] =
-      for {
-        guessResult <- rCodec.toDomain(settings, dto.guessResult)
-        feedback <- fbCodec.toDomain(settings, dto.feedback)
-      } yield GuessResultWithFeedback(guessResult, feedback)
-
-    def toDto(domain: GuessResultWithFeedback[GuessResult[G], FB]): GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]] =
-      GuessResultWithFeedback(
-        rCodec.toDto(domain.guessResult),
-        fbCodec.toDto(domain.feedback)
-      )
-  }
-
-  // This function takes 2 any result codecs and combines them into product
-  // The order of combination does not matter
-//  implicit def guessResultCodecWithFeedback[S, R, RT, FB, FBT](implicit rCodec: ResultCodec[S, R, RT], fbCodec: ResultCodec[S, FB, FBT]): ResultCodec[S, GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] = new ResultCodec[S, GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] {
-//    def toDomain(settings: S, dto: GuessResultWithFeedback[RT, FBT]): Either[String, GuessResultWithFeedback[R, FB]] =
+//  implicit def guessResultCodecWithFeedback[S, G, GT, FB](implicit rCodec: ResultCodec[S, GuessResult[G], GuessResultDto[GT]], fbCodec: ResultCodec[S, FB, FeedbackDto[FB]]): ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]]] = new ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]]] {
+//    def toDomain(settings: S, dto: GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]]): Either[String, GuessResultWithFeedback[GuessResult[G], FB]] =
 //      for {
 //        guessResult <- rCodec.toDomain(settings, dto.guessResult)
 //        feedback <- fbCodec.toDomain(settings, dto.feedback)
 //      } yield GuessResultWithFeedback(guessResult, feedback)
 //
-//    override def toDto(domain: GuessResultWithFeedback[R, FB]): GuessResultWithFeedback[RT, FBT] =
+//    def toDto(domain: GuessResultWithFeedback[GuessResult[G], FB]): GuessResultWithFeedback[GuessResultDto[GT], FeedbackDto[FB]] =
 //      GuessResultWithFeedback(
 //        rCodec.toDto(domain.guessResult),
 //        fbCodec.toDto(domain.feedback)
 //      )
 //  }
+
+  // This function takes 2 any result codecs and combines them into product
+  // The order of combination does not matter
+  implicit def guessResultCodecWithFeedback[S, R, RT, FB, FBT](implicit rCodec: ResultCodec[S, R, RT], fbCodec: ResultCodec[S, FB, FBT]): ResultCodec[S, GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] = new ResultCodec[S, GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] {
+    def toDomain(settings: S, dto: GuessResultWithFeedback[RT, FBT]): Either[String, GuessResultWithFeedback[R, FB]] =
+      for {
+        guessResult <- rCodec.toDomain(settings, dto.guessResult)
+        feedback <- fbCodec.toDomain(settings, dto.feedback)
+      } yield GuessResultWithFeedback(guessResult, feedback)
+
+    override def toDto(domain: GuessResultWithFeedback[R, FB]): GuessResultWithFeedback[RT, FBT] =
+      GuessResultWithFeedback(
+        rCodec.toDto(domain.guessResult),
+        fbCodec.toDto(domain.feedback)
+      )
+  }
 
 //  implicit def guessResultCodecWithFeedback[S, G, GT, FB, FBT](implicit rCodec: ResultCodec[S, GuessResult[G], GuessResultDto[GT]], fbCodec: ResultCodec[S, FB, FBT]) = new ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FBT]] {
 //    def toDomain(settings: S, dto: GuessResultWithFeedback[GuessResultDto[GT], FBT]): Either[String, GuessResultWithFeedback[GuessResult[G], FB]] =
