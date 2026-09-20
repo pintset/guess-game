@@ -1,4 +1,4 @@
-package game.number.standalone.app.config
+package game.number.common
 
 import cats.Show
 import cats.implicits.toShow

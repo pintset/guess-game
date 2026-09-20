@@ -5,9 +5,8 @@ import cats.effect.std.Console
 import cats.effect.{Async, Concurrent, Resource}
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
 import engine.core.GuessGameApp
-import game.common.distributed.GuessGameApi
 import game.common.distributed.domain.{GameId, GuessRequest}
-import game.common.distributed.server.Http.ErrorResponse
+import game.common.distributed.server.GuessGameApiRoutes.ErrorResponse
 import io.circe.{Decoder, Encoder}
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.client.dsl.Http4sClientDsl
@@ -15,6 +14,7 @@ import org.http4s.ember.client.EmberClientBuilder
 import org.http4s.{InvalidMessageBodyFailure, Method, Request, Status, Uri}
 import game.common.distributed.codecs.gameIdCodec
 import game.common.distributed.codecs.guessRequestEncoder
+import game.common.distributed.services.GuessGameApi
 
 import scala.util.control.NoStackTrace
 
@@ -31,23 +31,6 @@ object GuessGameApiError {
   case class UnsupportedServerResponse(message: String) extends GuessGameApiError
   case class RequestServingFailed(serverResponse: String) extends GuessGameApiError
   case object GameNotFound extends GuessGameApiError
-}
-
-object GuessGameApp {
-  implicit class GuessGameAppOps[F[_], S, G, R](private val app: GuessGameApp[F, S, G, R]) extends AnyVal {
-    def runWithRecovery(implicit F: MonadThrow[F], C: Console[F]): F[Unit] = {
-      def formatError(ex: GuessGameApiError): String = ex match {
-        case GuessGameApiError.ServerUnavailable(message) => s"Server connection error\n$message"
-        case GuessGameApiError.UnsupportedServerResponse(message) => s"Unsupported server response\n$message"
-        case GuessGameApiError.RequestServingFailed(message) => s"Server has failed to process request\n$message"
-        case GuessGameApiError.GameNotFound => "Game is no longer available"
-      }
-
-      app.run.recoverWith {
-        case err: GuessGameApiError => Console[F].println(formatError(err))
-      }
-    }
-  }
 }
 
 object ClientGuessGameApi {

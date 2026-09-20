@@ -1,7 +1,7 @@
 package game.number.common.service
 
-import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.GuessAnalyzer
+import engine.core.service.GamePlay.GamePlayState
+import engine.core.service.GuessAnalyzer
 import game.number.common.domain.{Guess, GuessNumberGameFeedback}
 
 // Feedback Result

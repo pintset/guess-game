@@ -3,13 +3,13 @@ package game.common.distributed.server
 import cats.MonadThrow
 import cats.effect._
 import cats.implicits._
-import game.common.distributed.GuessGameApi
 import game.common.distributed.codecs.gameIdCodec
 import game.common.distributed.codecs.guessRequestDecoder
 import game.common.distributed.domain.{GameId, GuessRequest}
 import game.common.distributed.server.service.BusinessError
-import game.common.distributed.server.service.ServerGameService.ValidationError
+import game.common.distributed.server.service.ServerDomainToDtoGameService.ValidationError
 import game.common.distributed.server.service.ServerGuessGameApi.{ConcurrentRequestError, ServerIsFullError}
+import game.common.distributed.services.GuessGameApi
 import io.circe.generic.semiauto.deriveCodec
 import io.circe.{Codec, Decoder, Encoder}
 import org.http4s.circe.CirceEntityCodec._
@@ -108,7 +108,7 @@ import java.util.UUID
 //  }
 //}
 
-object Http {
+object GuessGameApiRoutes {
   final case class ErrorResponse(error: String)
   object ErrorResponse {
     implicit val codec: Codec[ErrorResponse] = deriveCodec

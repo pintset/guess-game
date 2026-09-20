@@ -36,14 +36,6 @@ trait LowPriorityResultCodecs {
     def toDto(domain: FB): FeedbackDto[FBT] =
       FeedbackDto(fbCodec.toDto(domain))
   }
-  //
-
-//  implicit def optionFeedbackResultCodec2[S, FB, FBT](implicit fbCodec: ResultCodec[S, FB, FeedbackDto[FBT]]) = new ResultCodec[S, Option[FB], FeedbackDto[Option[FBT]]] {
-//    def toDomain(settings: S, dto: FeedbackDto[Option[FBT]]): Either[String, Option[FB]] =
-//      fbCodec.toDomain(settings, )
-//
-//    def toDto(domain: Option[FB]): FeedbackDto[Option[FBT]] = ???
-//  }
 
   // Тут разница в том, что нет входного имплисита. Параметр не нужен. А выше — нужен.
 //  implicit def feedbackResultCodec[S, FB] = new ResultCodec[S, FB, FeedbackDto[FB]] {

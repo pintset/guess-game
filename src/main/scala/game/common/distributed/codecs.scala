@@ -1,8 +1,8 @@
 package game.common.distributed
 
 import cats.implicits.toFunctorOps
+import engine.core.service.GameStatus
 import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core.GameStatus
 import game.common.distributed.domain.{GameId, GuessRequest}
 import io.circe.generic.semiauto.{deriveCodec, deriveDecoder, deriveEncoder}
 import io.circe.{Codec, Decoder, Encoder, Json, JsonObject}

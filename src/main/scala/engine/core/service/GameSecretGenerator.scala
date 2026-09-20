@@ -1,4 +1,4 @@
-package engine.service.core
+package engine.core.service
 
 trait GameSecretGenerator[F[_], S, G] {
   // В качестве настроек потом можно передать пути к файлам, где хранятся слова

@@ -10,10 +10,10 @@ import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.implicits.http4sKleisliResponseSyntaxOptionT
 import cats.implicits._
 import engine.core.domain
+import engine.core.service.{GamePlay, GameService, GameSettings, GameStatus}
 import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus}
-import game.common.distributed.server.{Http, Server}
+import engine.core.service.GamePlay.GamePlayState
+import game.common.distributed.server.{GuessGameApiRoutes, Server}
 import game.common.distributed.server.service.ServerGuessGameApi
 import game.number.GuessNumberGame
 import io.circe.{Decoder, Encoder}

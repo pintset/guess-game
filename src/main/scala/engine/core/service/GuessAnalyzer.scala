@@ -1,9 +1,9 @@
-package engine.service.core
+package engine.core.service
 
 import cats.implicits.catsSyntaxEq
 import cats.{Apply, Eq}
 import engine.core.domain.{GameResult, GuessResult}
-import engine.service.core.GamePlay.GamePlayState
+import GamePlay.GamePlayState
 
 trait GuessAnalyzer[G, V, R] {
   def analyze(guess: G, secret: G, view: V): R

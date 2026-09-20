@@ -1,4 +1,4 @@
-package engine.service.core
+package engine.core.service
 
 import cats.effect.Concurrent
 import cats.implicits.{toFlatMapOps, toFunctorOps}

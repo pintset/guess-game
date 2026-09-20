@@ -1,4 +1,4 @@
-package engine.service.core
+package engine.core.service
 
 import cats._
 import cats.effect.std._

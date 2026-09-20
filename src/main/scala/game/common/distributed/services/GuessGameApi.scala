@@ -1,4 +1,4 @@
-package game.common.distributed
+package game.common.distributed.services
 
 import game.common.distributed.domain.GameId
 

@@ -6,10 +6,11 @@ import cats.effect.std.UUIDGen
 import cats.effect.{Async, Resource}
 import cats.implicits.{catsSyntaxApplicativeErrorId, toFlatMapOps, toFunctorOps}
 import engine.core.syntax.GuessResultOps
-import engine.service.core.{GamePlay, GameService, GameStatus}
 import game.common.distributed.domain.GameId
-import game.common.distributed.{AddResult, GuessGameApi, Monitor, StoreWithTtl}
+import game.common.distributed.{AddResult, Monitor, StoreWithTtl}
 import BusinessError.GameNotFound
+import engine.core.service.{GamePlay, GameService, GameStatus}
+import game.common.distributed.services.GuessGameApi
 
 import scala.util.control.NoStackTrace
 

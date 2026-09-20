@@ -10,10 +10,10 @@ import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.implicits.http4sKleisliResponseSyntaxOptionT
 import cats.implicits._
 import engine.core.domain
+import engine.core.service.{GamePlay, GameService, GameSettings, GameStatus}
 import engine.feedback.domain.GuessResultWithFeedback
-import engine.service.core.GamePlay.GamePlayState
-import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus}
-import game.common.distributed.server.Http
+import engine.core.service.GamePlay.GamePlayState
+import game.common.distributed.server.GuessGameApiRoutes
 import game.common.distributed.server.service.ServerGuessGameApi
 import game.number.GuessNumberGame
 import io.circe.{Decoder, Encoder}
@@ -25,7 +25,7 @@ object Server {
   def httpApp[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, HttpApp[F]] =
     ServerGuessGameApi.make[F, S, G, R](gameService).flatMap { guessGameApi =>
       Resource.eval(ServerGuessGameApi.makeMonitored(guessGameApi)).map { guessGameApi =>
-        Http.make(guessGameApi).orNotFound
+        GuessGameApiRoutes.make(guessGameApi).orNotFound
       }
     }
 

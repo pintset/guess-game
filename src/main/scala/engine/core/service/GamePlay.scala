@@ -1,10 +1,9 @@
-package engine.service.core
+package engine.core.service
 
 import cats._
 import cats.effect.Ref
 import cats.implicits._
-import engine.core.domain.{GameResult, GuessResult}
-import engine.service.core.GamePlay.GamePlayState
+import GamePlay.GamePlayState
 
 trait GamePlay[F[_], G, R] {
   def makeGuess(guess: G): F[R]

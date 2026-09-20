@@ -1,6 +1,6 @@
 package engine.core
 
-import engine.service.core.GameStatus
+import engine.core.service.GameStatus
 
 object syntax {
   implicit class GuessResultOps[GuessResult](private val guessResult: GuessResult) extends AnyVal {

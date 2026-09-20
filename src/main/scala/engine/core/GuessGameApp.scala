@@ -3,7 +3,7 @@ package engine.core
 import cats._
 import cats.effect.std.Console
 import cats.implicits._
-import engine.service.core.{GamePlay, GameService, GameSettings, GameStatus, GameTerminal, GuessParser}
+import engine.core.service.{GamePlay, GameService, GameSettings, GameStatus, GameTerminal, GuessParser}
 import engine.core.syntax._
 
 case class GuessGameApp[F[_]: Monad, S, G, R: GameStatus](

@@ -1,6 +1,6 @@
 import cats._
 import cats.implicits._
-import engine.service.core.{GamePlay, GameSettings, GameStatus, GameTerminal}
+import engine.core.service.{GamePlay, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
 trait GameService[F[_], Guess, GuessResult] {

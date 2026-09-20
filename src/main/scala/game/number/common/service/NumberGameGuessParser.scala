@@ -1,8 +1,8 @@
-package game.number.standalone.service
+package game.number.common.service
 
 import cats.MonadThrow
-import engine.service.core.GuessParser
 import cats.syntax.either._
+import engine.core.service.GuessParser
 import game.number.common.domain.{Guess, GuessNumberGameSettings}
 
 object NumberGameGuessParser {

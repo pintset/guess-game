@@ -3,7 +3,7 @@ package game.number.common.service
 import cats.Functor
 import cats.effect.std.Random
 import cats.implicits.toFunctorOps
-import engine.service.core.GameSecretGenerator
+import engine.core.service.GameSecretGenerator
 import game.number.common.domain.{Guess, GuessNumberGameSettings}
 
 object NumberGameSecretGenerator {

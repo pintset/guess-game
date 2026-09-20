@@ -1,7 +1,7 @@
 package engine.feedback
 
+import engine.core.service.GameStatus
 import engine.core.syntax._
-import engine.service.core.GameStatus
 
 object domain {
   case class GuessResultWithFeedback[R, FB](
