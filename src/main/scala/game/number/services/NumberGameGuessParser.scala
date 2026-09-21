@@ -1,9 +1,9 @@
-package game.number.common.service
+package game.number.services
 
 import cats.MonadThrow
 import cats.syntax.either._
-import engine.core.service.GuessParser
-import game.number.common.domain.{Guess, GuessNumberGameSettings}
+import engine.core.services.GuessParser
+import game.number.domain.{Guess, GuessNumberGameSettings}
 
 object NumberGameGuessParser {
   def make[F[_]: MonadThrow](guessNumberGameSettings: GuessNumberGameSettings): GuessParser[F, Guess] = s =>

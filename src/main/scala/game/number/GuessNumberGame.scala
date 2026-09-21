@@ -3,37 +3,38 @@ package game.number
 import cats.effect.std.{Console, Random}
 import cats.effect.{Async, Resource, Sync, std}
 import cats.implicits.{catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
-import engine.core.{ConsoleHost, GuessGameApp, service}
+import engine.core.services
 import engine.core.domain.GuessResult
 import engine.core.domain.GuessResult._
-import engine.core.service.{GameConfig, GameSettings}
+import engine.core.programs.GuessGame
+import engine.core.services.{GameConfig, GameSettings}
 import engine.feedback.domain.GuessResultWithFeedback
-import engine.feedback.service.FeedbackGameService
-import game.common.CommonGameType
+import engine.feedback.services.FeedbackGameService
+import game.common.GameType
 import game.common.distributed.client.{HttpClientGameService, RemoteGameServiceDto}
 import game.common.distributed.client.GuessGameApp.GuessGameAppOps
 import game.common.distributed.codecs.{FeedbackDto, GuessResultDto}
 import game.common.distributed.server.Server
 import game.common.distributed.server.service.ServerDomainToDtoGameService
+import game.number.apps.distributed.server.ServerApp
 import game.number.common.{GameShowInstances, Validations}
-import game.number.common.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
-import game.number.common.service.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}
-import game.number.distributed.game_specific_codecs.GuessNumberGameSettingsDto
-import game.number.distributed.server.ServerApp
+import domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
+import game.number.apps.distributed.game_specific_codecs.GuessNumberGameSettingsDto
+import game.number.services.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}
 import org.http4s.server.Server
 
 object Type {
   object Common {
-    type Domain[C[_[_], _, _, _], F[_]] = CommonGameType.Domain[C, F, GuessNumberGameSettings, Guess, Option[GuessNumberGameFeedback]]
-    type Dto[C[_[_], _, _, _], F[_]] = CommonGameType.Dto[C, F, GuessNumberGameSettingsDto, Int, Option[GuessNumberGameFeedback]]
+    type Domain[C[_[_], _, _, _], F[_]] = GameType.Domain[C, F, GuessNumberGameSettings, Guess, Option[GuessNumberGameFeedback]]
+    type Dto[C[_[_], _, _, _], F[_]] = GameType.Dto[C, F, GuessNumberGameSettingsDto, Int, Option[GuessNumberGameFeedback]]
   }
 
   object Service {
-    type Domain[F[_]] = Common.Domain[service.GameService, F]
-    type Dto[F[_]] = Common.Dto[service.GameService, F]
+    type Domain[F[_]] = Common.Domain[services.GameService, F]
+    type Dto[F[_]] = Common.Dto[services.GameService, F]
   }
 
-  type App[F[_]] = Common.Domain[GuessGameApp, F]
+  type App[F[_]] = Common.Domain[GuessGame, F]
 }
 
 object GuessNumberGame {
@@ -82,7 +83,7 @@ object GuessNumberGame {
       import GameShowInstances._
 
       GuessNumberGame.serviceF.map { service =>
-        ConsoleHost.make[F](
+        GuessGame.mkConsoleGame[F](
           service,
           settings,
           NumberGameGuessParser.make[F]
@@ -97,16 +98,16 @@ object GuessNumberGame {
     def httpClientApp[F[_]: Async: Console]: Resource[F, Type.App[F]] = {
       import GameShowInstances._
       import game.common.distributed.codecs._
-      import game.number.distributed.game_specific_codecs._
+      import game.number.apps.distributed.game_specific_codecs._
 
       val serviceResource: Resource[F, Type.Service.Dto[F]] =
         HttpClientGameService.make
 
       serviceResource.map { serviceDto =>
-        import game.number.distributed.game_specific_domain_codecs._
+        import game.number.apps.distributed.game_specific_domain_codecs._
         import game.common.distributed.ResultCodecs._
 
-        ConsoleHost.make[F](
+        GuessGame.mkConsoleGame[F](
           RemoteGameServiceDto.make(serviceDto),
           settings,
           NumberGameGuessParser.make[F]
@@ -116,7 +117,7 @@ object GuessNumberGame {
 
     def httpServerApp[F[_]: Async]: Resource[F, Server] =
       Resource.eval(serviceWithValidationF[F]) >>= { service =>
-        import game.number.distributed.game_specific_codecs._
+        import game.number.apps.distributed.game_specific_codecs._
 
         Server.programResource(service)
       }
@@ -149,7 +150,7 @@ object GuessNumberGame {
 
   def serviceWithValidationF[F[_]: Async]: F[Type.Service.Dto[F]] =
     serviceF[F].map { service =>
-      import game.number.distributed.game_specific_domain_codecs._
+      import game.number.apps.distributed.game_specific_domain_codecs._
       import game.common.distributed.ResultCodecs._
 
       ServerDomainToDtoGameService.make(service)

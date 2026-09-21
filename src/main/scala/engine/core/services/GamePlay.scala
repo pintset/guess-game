@@ -1,9 +1,8 @@
-package engine.core.service
+package engine.core.services
 
 import cats._
 import cats.effect.Ref
 import cats.implicits._
-import GamePlay.GamePlayState
 
 trait GamePlay[F[_], G, R] {
   def makeGuess(guess: G): F[R]
@@ -21,9 +20,7 @@ object GamePlay {
   object GamePlayState {
     def initial[A](numberOfAttempts: Int) = GamePlayState[A](numberOfAttempts - 1, List.empty)
   }
-}
 
-object DefaultGamePlay {
   // TODO Check Ref combinators
   // TODO. Rename: StepResult ???
   // TODO Think about moving out business logic. Формально, как я понимаю, интепретатор внутри себя может использвоать другую прорграмму

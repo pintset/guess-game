@@ -1,4 +1,4 @@
-package game.number.distributed
+package game.number.apps.distributed
 
 import cats.data.NonEmptyChainImpl.catsDataInstancesForNonEmptyChainBinCompat1
 import cats.implicits.{catsSyntaxFoldOps, toBifunctorOps, toFunctorOps, toTraverseOps}
@@ -6,7 +6,7 @@ import engine.core.domain.GuessResult
 import engine.feedback.domain.GuessResultWithFeedback
 import game.common.distributed.codecs.{FeedbackDto, GuessResultDto}
 import game.common.distributed.{GuessCodec, ResultCodec, ResultCodecs, SettingsCodec}
-import game.number.common.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
+import game.number.domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
 import io.circe.{Codec, Decoder, Encoder}
 // import io.circe.generic.auto._
 import io.circe.generic.semiauto.deriveCodec

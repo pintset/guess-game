@@ -2,7 +2,7 @@ package game.common.distributed.client
 
 import cats.MonadThrow
 import cats.implicits.{toFlatMapOps, toFunctorOps}
-import engine.core.service.{GamePlay, GameService}
+import engine.core.services.{GamePlay, GameService}
 import game.common.distributed.{GuessCodec, ResultCodec, SettingsCodec}
 import game.common.distributed.server.service.ServerDomainToDtoGameService.ValidationError
 import cats.syntax.either._

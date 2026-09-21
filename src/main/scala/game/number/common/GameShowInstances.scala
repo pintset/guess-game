@@ -5,7 +5,7 @@ import cats.implicits.toShow
 import engine.core.domain
 import engine.core.domain.GuessResult
 import engine.feedback.domain.GuessResultWithFeedback
-import game.number.common.domain.GuessNumberGameFeedback
+import game.number.domain.GuessNumberGameFeedback
 
 // TODO В самой игре (Number) тоже тоже можно выделить общую часть, которая используется и standalone и distributed частями
 object GameShowInstances {

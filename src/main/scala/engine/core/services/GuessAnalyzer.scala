@@ -1,4 +1,4 @@
-package engine.core.service
+package engine.core.services
 
 import cats.implicits.catsSyntaxEq
 import cats.{Apply, Eq}

@@ -1,11 +1,11 @@
-package engine.feedback.service
+package engine.feedback.services
 
 import cats.Eq
 import cats.effect.Concurrent
 import cats.implicits.catsSyntaxTuple2Semigroupal
 import engine.core.domain.GuessResult
-import engine.core.service.GamePlay.GamePlayState
-import engine.core.service.{DefaultGamePlay, GameConfig, GameSecretGenerator, GameService, GuessAnalyzer}
+import engine.core.services.GamePlay.GamePlayState
+import engine.core.services.{GameConfig, GamePlay, GameSecretGenerator, GameService, GuessAnalyzer}
 import engine.feedback.domain.GuessResultWithFeedback
 
 object FeedbackGameService {
@@ -13,13 +13,12 @@ object FeedbackGameService {
     def apply[S: GameConfig, G: Eq, FB](
       secretGenerator: GameSecretGenerator[F, S, G],
       feedbackGuessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB]
-    )(implicit C: Concurrent[F]): GameService[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] = {
-      engine.core.service.GameService.make(
+    )(implicit C: Concurrent[F]): GameService[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] =
+      GameService.make(
         secretGenerator,
         (GuessAnalyzer.make[G], feedbackGuessAnalyzer).mapN(GuessResultWithFeedback.apply),
-        DefaultGamePlay.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]]
+        GamePlay.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]]
       )
-    }
   }
 
   def make[F[_]] = new PartiallyApplied[F]

@@ -1,4 +1,4 @@
-package game.common.distributed
+package game.common.distributed.utils
 
 import cats.effect.implicits.genSpawnOps
 import cats.effect.kernel.Clock

@@ -1,4 +1,4 @@
-package game.number.standalone.app
+package game.number.apps.standalone
 
 import cats.effect.IO
 import game.number.GuessNumberGame

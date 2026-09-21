@@ -1,4 +1,4 @@
-package engine.core.service
+package engine.core.services
 
 trait GameConfig[S] {
   def maxAttempts(settings: S): Int

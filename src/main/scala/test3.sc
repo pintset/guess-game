@@ -1,6 +1,6 @@
 import cats._
 import cats.implicits._
-import engine.core.service.{GamePlay, GameSettings, GameStatus, GameTerminal}
+import engine.core.services.{GamePlay, GameSettings, GameStatus, GameTerminal}
 import engine.core.syntax._
 
 trait GameService[F[_], Guess, GuessResult] {
@@ -19,9 +19,9 @@ trait GuessGameApp[F[_]] {
   implicit val gameStatus: GameStatus[GuessResult]
 
   private def play(game: GamePlay[F, Guess, GuessResult]): F[GuessResult] =
-    terminal.getNextGuess
+    terminal.getGuess
       .flatMap(game.makeGuess)
-      .flatTap(terminal.showGuessResult)
+      .flatTap(terminal.displayGuessResult)
       .iterateUntil(_.gameIsFinished)
 
   def run: F[GuessResult] =

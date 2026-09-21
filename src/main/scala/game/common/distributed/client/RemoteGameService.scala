@@ -3,7 +3,7 @@ package game.common.distributed.client
 import cats.effect.Concurrent
 import cats.effect.implicits.genConcurrentOps_
 import cats.implicits._
-import engine.core.service.GameService
+import engine.core.services.GameService
 import game.common.distributed.services.GuessGameApi
 
 object RemoteGameService {

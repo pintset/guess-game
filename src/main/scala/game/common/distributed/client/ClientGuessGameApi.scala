@@ -4,7 +4,7 @@ import cats.MonadThrow
 import cats.effect.std.Console
 import cats.effect.{Async, Concurrent, Resource}
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
-import engine.core.GuessGameApp
+import engine.core.programs.GuessGame
 import game.common.distributed.domain.{GameId, GuessRequest}
 import game.common.distributed.server.GuessGameApiRoutes.ErrorResponse
 import io.circe.{Decoder, Encoder}
@@ -24,16 +24,16 @@ import scala.util.control.NoStackTrace
 // должны быть скрыты от пользователя и импортироваться отдельно, внутри этих штук. Там где клиенты создаются они
 // торчать не должны, т.к. для изменения по сути не предусмотрены.
 
-sealed trait GuessGameApiError extends NoStackTrace
-
-object GuessGameApiError {
-  case class ServerUnavailable(message: String) extends GuessGameApiError
-  case class UnsupportedServerResponse(message: String) extends GuessGameApiError
-  case class RequestServingFailed(serverResponse: String) extends GuessGameApiError
-  case object GameNotFound extends GuessGameApiError
-}
-
 object ClientGuessGameApi {
+  sealed trait Error extends NoStackTrace
+
+  object Error {
+    case class ServerUnavailable(message: String) extends Error
+    case class UnsupportedServerResponse(message: String) extends Error
+    case class RequestServingFailed(serverResponse: String) extends Error
+    case object GameNotFound extends Error
+  }
+
   def make[F[_]: Concurrent, S: Encoder, G: Encoder, R: Decoder](client: org.http4s.client.Client[F], host: Uri): GuessGameApi[F, S, G, R] = {
     val dsl = new Http4sClientDsl[F] {}
     import dsl._
@@ -49,10 +49,10 @@ object ClientGuessGameApi {
         if (response.status.isSuccess)
           response.as[Response].adaptError {
             case failure: InvalidMessageBodyFailure =>
-              GuessGameApiError.UnsupportedServerResponse(failure.message)
+              Error.UnsupportedServerResponse(failure.message)
           }
         else if (response.status == Status.NotFound)
-          GuessGameApiError.GameNotFound.raiseError[F, Response]
+          Error.GameNotFound.raiseError[F, Response]
         else {
           response.body
             .through(fs2.text.utf8.decode)
@@ -65,12 +65,12 @@ object ClientGuessGameApi {
                 }
 
               val message = if (trimmedBody.nonEmpty) s"; Message: $trimmedBody" else ""
-              GuessGameApiError.RequestServingFailed(s"Status code: ${response.status.code}$message").raiseError[F, Response]
+              Error.RequestServingFailed(s"Status code: ${response.status.code}$message").raiseError[F, Response]
             }
         }
       }.adaptError {
         case ex: java.net.ConnectException =>
-          GuessGameApiError.ServerUnavailable(ex.getMessage)
+          Error.ServerUnavailable(ex.getMessage)
       }
 
     new GuessGameApi[F, S, G, R] {

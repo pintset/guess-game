@@ -1,6 +1,6 @@
 package engine.feedback
 
-import engine.core.service.GameStatus
+import engine.core.services.GameStatus
 import engine.core.syntax._
 
 object domain {

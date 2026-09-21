@@ -1,7 +1,7 @@
 package game.common.distributed.client
 
 import cats.effect.{Async, Resource}
-import engine.core.service.GameService
+import engine.core.services.GameService
 import io.circe.{Decoder, Encoder}
 import org.http4s.implicits.http4sLiteralsSyntax
 

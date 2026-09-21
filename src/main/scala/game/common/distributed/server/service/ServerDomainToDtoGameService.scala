@@ -3,7 +3,7 @@ package game.common.distributed.server.service
 import cats._
 import cats.effect.std.Queue
 import cats.implicits._
-import engine.core.service.{GamePlay, GameService, GameTerminal}
+import engine.core.services.{GamePlay, GameService, GameTerminal}
 import game.common.distributed.{GuessCodec, ResultCodec, SettingsCodec}
 
 import scala.util.control.NoStackTrace

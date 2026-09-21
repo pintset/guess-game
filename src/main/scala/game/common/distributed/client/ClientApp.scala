@@ -1,7 +1,7 @@
 package game.common.distributed.client
 
 import cats.effect._
-import engine.core.service.GameService
+import engine.core.services.GameService
 import game.common.distributed.client.GuessGameApp.GuessGameAppOps
 import game.number.GuessNumberGame
 import io.circe.{Decoder, Encoder}

@@ -1,4 +1,4 @@
-package game.common.distributed
+package game.common.distributed.utils
 
 import cats.effect.kernel.{Ref, Sync}
 import cats.effect.{Async, Resource}

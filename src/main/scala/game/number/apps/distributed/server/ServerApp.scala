@@ -1,4 +1,4 @@
-package game.number.distributed.server
+package game.number.apps.distributed.server
 
 import cats.{Applicative, FlatMap, Monad}
 import cats.data.{Kleisli, StateT}
@@ -10,16 +10,16 @@ import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.implicits.http4sKleisliResponseSyntaxOptionT
 import cats.implicits._
 import engine.core.domain
-import engine.core.service.{GamePlay, GameService, GameSettings, GameStatus}
+import engine.core.services.{GamePlay, GameService, GameSettings, GameStatus}
 import engine.feedback.domain.GuessResultWithFeedback
-import engine.core.service.GamePlay.GamePlayState
+import engine.core.services.GamePlay.GamePlayState
 import game.common.distributed.server.{GuessGameApiRoutes, Server}
 import game.common.distributed.server.service.ServerGuessGameApi
 import game.number.GuessNumberGame
 import io.circe.{Decoder, Encoder}
 import org.http4s.{HttpApp, Request, Response}
 import org.http4s.server.Server
-import game.number.distributed.game_specific_codecs._
+import game.number.apps.distributed.game_specific_codecs._
 
 object ServerApp extends IOApp.Simple {
   def run: IO[Unit] =

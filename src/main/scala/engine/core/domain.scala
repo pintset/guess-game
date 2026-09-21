@@ -2,7 +2,7 @@ package engine.core
 
 import cats.Show
 import cats.implicits.toShow
-import engine.core.service.GameStatus
+import engine.core.services.GameStatus
 
 object domain {
   sealed abstract class GameResult[+G]

@@ -1,8 +1,8 @@
-package game.number.common.service
+package game.number.services
 
-import engine.core.service.GamePlay.GamePlayState
-import engine.core.service.GuessAnalyzer
-import game.number.common.domain.{Guess, GuessNumberGameFeedback}
+import engine.core.services.GamePlay.GamePlayState
+import engine.core.services.GuessAnalyzer
+import game.number.domain.{Guess, GuessNumberGameFeedback}
 
 // Feedback Result
 object NumberGameGuessAnalyzer {

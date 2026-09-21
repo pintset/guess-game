@@ -1,9 +1,7 @@
-package game.number.standalone
+package game.number.apps.standalone
 
 import cats.effect
 import cats.effect.{ExitCode, IOApp}
-import engine.core.service.GamePlay.GamePlayState
-import game.number.standalone.app.App
 
 // import game.number.standalone.app.NewConfiguration.AppState
 
