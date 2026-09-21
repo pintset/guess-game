@@ -1,8 +1,9 @@
 package game.common.distributed.client
 
 import cats.effect._
+import engine.core.effects.Terminal
 import engine.core.services.GameService
-import game.common.distributed.client.GuessGameApp.GuessGameAppOps
+import game.common.distributed.client.HttpGuessGameApp.HttpGuessGameAppOps
 import game.number.GuessNumberGame
 import io.circe.{Decoder, Encoder}
 import org.http4s.implicits.http4sLiteralsSyntax
@@ -20,6 +21,8 @@ object ClientApp extends IOApp.Simple {
 //      .use { app => app.run }
 //      .void
 //  }
+
+  implicit val terminal: Terminal[IO] = Terminal.make[IO]
 
   def run: IO[Unit] =
     GuessNumberGame.Console.httpClientApp[IO].use(_.runWithRecovery).void

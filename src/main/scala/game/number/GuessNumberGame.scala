@@ -12,13 +12,14 @@ import engine.feedback.domain.GuessResultWithFeedback
 import engine.feedback.services.FeedbackGameService
 import game.common.GameType
 import game.common.distributed.client.{HttpClientGameService, RemoteGameServiceDto}
-import game.common.distributed.client.GuessGameApp.GuessGameAppOps
+import game.common.distributed.client.HttpGuessGameApp.HttpGuessGameAppOps
 import game.common.distributed.codecs.{FeedbackDto, GuessResultDto}
 import game.common.distributed.server.Server
 import game.common.distributed.server.service.ServerDomainToDtoGameService
 import game.number.apps.distributed.server.ServerApp
 import game.number.common.{GameShowInstances, Validations}
 import domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
+import engine.core.effects.Terminal
 import game.number.apps.distributed.game_specific_codecs.GuessNumberGameSettingsDto
 import game.number.services.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}
 import org.http4s.server.Server
@@ -35,11 +36,12 @@ object Type {
   }
 
   type App[F[_]] = Common.Domain[GuessGame, F]
+  type HttpApp[F[_]] = Common.Domain[GameType.HttpGuessGame, F]
 }
 
 object GuessNumberGame {
   object Console {
-    def settings[F[_]: Sync: std.Console]: GameSettings[F, GuessNumberGameSettings] = new GameSettings[F, GuessNumberGameSettings] {
+    def settings[F[_]: Sync: Terminal]: GameSettings[F, GuessNumberGameSettings] = new GameSettings[F, GuessNumberGameSettings] {
       import GuessNumberGameSettings._
 
       def getSettings: F[GuessNumberGameSettings] = {
@@ -51,13 +53,13 @@ object GuessNumberGame {
           }
 
           val readNumber: F[Either[String, Int]] = for {
-            _ <- std.Console[F].print(s"Enter $numberType number from $min to $max (press ENTER for default: $default): ")
-            s <- std.Console[F].readLine.map(_.trim)
+            _ <- Terminal[F].print(s"Enter $numberType number from $min to $max (press ENTER for default: $default): ")
+            s <- Terminal[F].readLine.map(_.trim)
           } yield parseNumber(s)
 
           readNumber
             .flatTap {
-              case Left(err) => std.Console[F].println(err)
+              case Left(err) => Terminal[F].printLine(err)
               case _ => Sync[F].unit
             }
             .iterateUntil(_.isRight)
@@ -79,7 +81,7 @@ object GuessNumberGame {
     // являются теми типами, которые определяют типа для терминала, или для всего приложения.
     // Как вариант, как и раньше, остаётся только отдавать хост. Ещё вариант, это сделать
     // другой терминал, который будет работать с другими типами
-    def app[F[_]: Async: Console]: F[Type.App[F]] = {
+    def app[F[_]: Async: Terminal]: F[Type.App[F]] = {
       import GameShowInstances._
 
       GuessNumberGame.serviceF.map { service =>
@@ -95,7 +97,7 @@ object GuessNumberGame {
     // получается дженерик, и следовательно зацепиться вообще не за что.
     // TODO Что ещё можно сделать? Можно сделать зависимость от RemoteClient, и передавать его.
     // Тогда можно будет передавать любой клиент, и на его основе будет работать сразу вся программа.
-    def httpClientApp[F[_]: Async: Console]: Resource[F, Type.App[F]] = {
+    def httpClientApp[F[_]: Async: Terminal]: Resource[F, Type.HttpApp[F]] = {
       import GameShowInstances._
       import game.common.distributed.codecs._
       import game.number.apps.distributed.game_specific_codecs._
@@ -111,7 +113,7 @@ object GuessNumberGame {
           RemoteGameServiceDto.make(serviceDto),
           settings,
           NumberGameGuessParser.make[F]
-        )
+        ).asInstanceOf[Type.HttpApp[F]]
       }
     }
 
@@ -129,7 +131,7 @@ object GuessNumberGame {
 //        }
 //      }
 
-    def distributedApp[F[_]: Async: Console]: Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Terminal]: Resource[F, Unit] =
       httpServerApp[F].flatMap { _ =>
         httpClientApp[F].evalMap { client => client.runWithRecovery }
       }

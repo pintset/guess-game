@@ -1,8 +1,8 @@
 package engine.core.programs
 
 import cats._
-import cats.effect.std.Console
 import cats.implicits._
+import engine.core.effects.Terminal
 import engine.core.services._
 import engine.core.syntax._
 
@@ -31,7 +31,7 @@ object GuessGame {
       gameService: GameService[F, S, G, R],
       gameSettings: GameSettings[F, S],
       makeParser: S => GuessParser[F, G]
-    )(implicit M: MonadThrow[F], C: Console[F]): GuessGame[F, S, G, R] = GuessGame[F, S, G, R](
+    )(implicit M: MonadThrow[F], T: Terminal[F]): GuessGame[F, S, G, R] = GuessGame[F, S, G, R](
       gameSettings,
       gameService,
       settings => GameTerminal.make(makeParser(settings))

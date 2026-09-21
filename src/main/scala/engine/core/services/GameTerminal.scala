@@ -1,8 +1,8 @@
 package engine.core.services
 
 import cats._
-import cats.effect.std._
 import cats.implicits._
+import engine.core.effects.Terminal
 
 trait GameTerminal[F[_], G, R] {
   def getGuess: F[G]
@@ -10,18 +10,18 @@ trait GameTerminal[F[_], G, R] {
 }
 
 object GameTerminal {
-  def make[F[_]: MonadThrow: Console, G, R: Show](
+  def make[F[_]: MonadThrow: Terminal, G, R: Show](
     guessParser: GuessParser[F, G]
   ): GameTerminal[F, G, R] = new GameTerminal[F, G, R] {
     def getGuess: F[G] =
-      (Console[F].print("Enter your guess: ") >> Console[F].readLine >>= guessParser.parse).handleErrorWith { e =>
+      (Terminal[F].print("Enter your guess: ") >> Terminal[F].readLine >>= guessParser.parse).handleErrorWith { e =>
         val msg = Option(e.getMessage)
           .fold("Input processing error. Try again")(m => s"Input processing error: $m. Try again")
 
-        Console[F].println(msg) >> getGuess
+        Terminal[F].printLine(msg) >> getGuess
       }
 
     def displayGuessResult(guessResult: R): F[Unit] =
-      Console[F].println(guessResult.show)
+      Terminal[F].printLine(guessResult.show)
   }
 }
