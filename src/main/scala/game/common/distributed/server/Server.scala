@@ -2,7 +2,7 @@ package game.common.distributed.server
 
 import cats.{Applicative, FlatMap, Monad}
 import cats.data.{Kleisli, StateT}
-import cats.effect.kernel.Ref
+import cats.effect.kernel.{Concurrent, Ref}
 import cats.effect.{Async, IO, IOApp, Resource, Sync}
 import cats.mtl.Stateful
 import com.comcast.ip4s.IpLiteralSyntax
@@ -29,6 +29,18 @@ object Server {
       Resource.eval(guessGameApi.guarded).map { guessGameApi =>
         GuessGameApiRoutes.make(guessGameApi).orNotFound
       }
+    }
+
+  def server[F[_]: Async](httpAppResource: Resource[F, HttpApp[F]]): Resource[F, Server] =
+    httpAppResource.flatMap { httpApp =>
+      EmberServerBuilder
+        .default[F]
+        .withHost(host"localhost")
+        .withPort(port"9001")
+        .withMaxConnections(1000)
+        .withHttpApp(httpApp)
+        // .withHttpWebSocketApp(httpApp(gameServer))
+        .build
     }
 
   def programResource[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, Server] =

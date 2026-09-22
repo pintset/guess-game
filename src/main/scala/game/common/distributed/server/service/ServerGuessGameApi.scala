@@ -1,10 +1,9 @@
 package game.common.distributed.server.service
 
-import cats.MonadThrow
-import cats.effect.kernel.Sync
+import cats.effect.kernel.Ref
 import cats.effect.std.UUIDGen
-import cats.effect.{Async, Resource}
-import cats.implicits.{catsSyntaxApplicativeErrorId, toFlatMapOps, toFunctorOps}
+import cats.effect.{Async, MonadCancelThrow, Resource}
+import cats.implicits.{catsSyntaxApplicativeByName, catsSyntaxApplicativeErrorId, catsSyntaxOption, toFlatMapOps, toFunctorOps}
 import engine.core.domain.GuessResult.GuessResultOps
 import game.common.distributed.domain.GameId
 import engine.core.services.{GamePlay, GameService, GameStatus}
@@ -62,7 +61,7 @@ object ServerGuessGameApi {
     case object ServerIsFull extends Error
   }
 
-  def make[F[_] : Async, S, G, R: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, GuessGameApi[F, S, G, R]] = {
+  def make[F[_]: Async, S, G, R: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, GuessGameApi[F, S, G, R]] = {
     StoreWithTtl.make[F, GameId, GamePlay[F, G, R]]().map { gamePlayStore =>
       new GuessGameApi[F, S, G, R] {
         def startGame(settings: S): F[GameId] =
@@ -70,7 +69,7 @@ object ServerGuessGameApi {
             gameId <- UUIDGen[F].randomUUID.map(GameId)
             game <- gameService.createGame(settings)
             addResult <- gamePlayStore.add(gameId, game)
-            _ <- Sync[F].whenA(addResult == AddResult.NoCapacity)(Error.ServerIsFull.raiseError[F, GameId])
+            _ <- Error.ServerIsFull.raiseError[F, GameId].whenA(addResult == AddResult.NoCapacity)
           } yield gameId
 
         def guess(gameId: GameId, guess: G): F[R] =
@@ -84,7 +83,7 @@ object ServerGuessGameApi {
             // game <- gameRepository.find(gameId).flatMap(_.liftTo[F](GameNotFound(gameId))
 
             gameOpt <- gamePlayStore.findAndTouch(gameId)
-            game <- MonadThrow[F].fromOption(gameOpt, Error.GameNotFound(gameId))
+            game <- gameOpt.liftTo[F](Error.GameNotFound(gameId))
 
             guessResult <- game.makeGuess(guess)
             // guessResult <- Async[F].sleep(5.seconds) >> game.makeGuess(guess)
@@ -95,8 +94,7 @@ object ServerGuessGameApi {
             // часа получать результат игры. С другой стороны, это позволит делая запрос раз в 1 час, держать
             // игру в памяти. В целом, у меня нет в этом необходимости. Т.к. клиент у меня отображает результат,
             // а потом клиент завершается, и игра уже не нужна.
-            _ <- Sync[F].whenA(guessResult.gameIsFinished)(gamePlayStore.remove(gameId))
-            // _ <- guessResult.gameIsFinished.whenA(gameRepository.remove(gameId))
+            _ <- gamePlayStore.remove(gameId).whenA(guessResult.gameIsFinished)
           } yield guessResult
       }
     }
@@ -108,7 +106,7 @@ object GuardedGuessGameApi {
     case object ConcurrentGuessRequest extends NoStackTrace
   }
 
-  def make[F[_]: Async, S, G, R](guessGameApi: GuessGameApi[F, S, G, R]): F[GuessGameApi[F, S, G, R]] =
+  def make[F[_]: MonadCancelThrow: Ref.Make, S, G, R](guessGameApi: GuessGameApi[F, S, G, R]): F[GuessGameApi[F, S, G, R]] =
     Monitor.make[F, GameId].map { monitor =>
       new GuessGameApi[F, S, G, R] {
         def startGame(settings: S): F[GameId] =
@@ -123,7 +121,7 @@ object GuardedGuessGameApi {
     }
 
   implicit class GuessGameApiOps[F[_], S, G, R](private val api: GuessGameApi[F, S, G, R]) extends AnyVal {
-    def guarded(implicit F: Async[F]): F[GuessGameApi[F, S, G, R]] =
+    def guarded(implicit F: MonadCancelThrow[F], RM: Ref.Make[F]): F[GuessGameApi[F, S, G, R]] =
       GuardedGuessGameApi.make[F, S, G, R](api)
   }
 

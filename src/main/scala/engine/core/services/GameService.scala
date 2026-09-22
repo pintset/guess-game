@@ -1,6 +1,6 @@
 package engine.core.services
 
-import cats.effect.Concurrent
+import cats.FlatMap
 import cats.implicits.{toFlatMapOps, toFunctorOps}
 
 trait GameService[F[_], S, G, R] {
@@ -11,7 +11,7 @@ object GameService {
   private type NumberOfAttempts = Int
   private type GamePlayFactory[F[_], G, V, R] = (G, NumberOfAttempts, GuessAnalyzer[G, V, R]) => F[GamePlay[F, G, R]]
 
-  def make[F[_]: Concurrent, S: GameConfig, G, V, R](
+  def make[F[_]: FlatMap, S: GameConfig, G, V, R](
     secretGenerator: GameSecretGenerator[F, S, G],
     guessAnalyzer: GuessAnalyzer[G, V, R],
     gamePlayFactory: GamePlayFactory[F, G, V, R]

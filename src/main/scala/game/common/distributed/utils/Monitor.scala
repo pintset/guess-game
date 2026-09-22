@@ -1,15 +1,16 @@
 package game.common.distributed.utils
 
-import cats.effect.kernel.{Ref, Sync}
-import cats.effect.{Async, Resource}
-import cats.implicits.toFunctorOps
+import cats.Monad
+import cats.effect.kernel.Ref
+import cats.effect.Resource
+import cats.implicits.{catsSyntaxApplicativeByName, toFunctorOps}
 
 trait Monitor[F[_], R] {
   def tryEnter(resource: R): Resource[F, Boolean]
 }
 
 object Monitor {
-  def make[F[_]: Async, R]: F[Monitor[F, R]] =
+  def make[F[_]: Monad: Ref.Make, R]: F[Monitor[F, R]] =
     Ref.of[F, Set[R]](Set.empty).map { setRef =>
       new Monitor[F, R] {
         def tryEnter(resource: R): Resource[F, Boolean] =
@@ -19,9 +20,7 @@ object Monitor {
               else (set + resource, true)
             }
           } { acquired =>
-            Sync[F].whenA(acquired) {
-              setRef.update(_ - resource)
-            }
+            setRef.update(_ - resource).whenA(acquired)
           }
       }
     }

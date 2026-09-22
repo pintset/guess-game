@@ -2,6 +2,7 @@ package game.common.distributed.client
 
 import cats.MonadThrow
 import cats.effect.std.Console
+import cats.effect.MonadCancelThrow
 import cats.effect.{Async, Concurrent, Resource}
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
 import engine.core.programs.GuessGame
@@ -34,6 +35,7 @@ object ClientGuessGameApi {
     case object GameNotFound extends Error
   }
 
+  // Concurrent is needed by Circe
   def make[F[_]: Concurrent, S: Encoder, G: Encoder, R: Decoder](client: org.http4s.client.Client[F], host: Uri): GuessGameApi[F, S, G, R] = {
     val dsl = new Http4sClientDsl[F] {}
     import dsl._

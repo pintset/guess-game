@@ -1,6 +1,6 @@
 package game.common.distributed.server
 
-import cats.MonadThrow
+import cats.{ApplicativeThrow, MonadThrow}
 import cats.effect._
 import cats.implicits._
 import game.common.distributed.codecs.gameIdCodec
@@ -124,7 +124,7 @@ object GuessGameApiRoutes {
       }
   }
 
-  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder](guessGameApi: GuessGameApi[F, S, G, R]): HttpRoutes[F] = {
+  def make[F[_]: Concurrent, S: Decoder, G: Decoder, R: Encoder](guessGameApi: GuessGameApi[F, S, G, R]): HttpRoutes[F] = {
     val dsl = new Http4sDsl[F] {}
     import dsl._
 

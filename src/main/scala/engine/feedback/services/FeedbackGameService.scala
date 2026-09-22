@@ -1,7 +1,7 @@
 package engine.feedback.services
 
-import cats.Eq
-import cats.effect.Concurrent
+import cats.effect.kernel.Ref
+import cats.{Eq, Monad}
 import cats.implicits.catsSyntaxTuple2Semigroupal
 import engine.core.domain.GuessResult
 import engine.core.services.GamePlay.GamePlayState
@@ -13,7 +13,7 @@ object FeedbackGameService {
     def apply[S: GameConfig, G: Eq, FB](
       secretGenerator: GameSecretGenerator[F, S, G],
       feedbackGuessAnalyzer: GuessAnalyzer[G, GamePlayState[G], FB]
-    )(implicit C: Concurrent[F]): GameService[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] =
+    )(implicit F: Monad[F], RM: Ref.Make[F]): GameService[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] =
       GameService.make(
         secretGenerator,
         (GuessAnalyzer.make[G], feedbackGuessAnalyzer).mapN(GuessResultWithFeedback.apply),

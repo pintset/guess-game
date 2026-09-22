@@ -21,17 +21,18 @@ object RemoteGameServiceDto {
     sCodec: SettingsCodec[S, DS],
     gCodec: GuessCodec[S, G, DG],
     rCodec: ResultCodec[S, R, DR]
-  ): GameService[F, S, G, R] = new GameService[F, S, G, R] {
-    def createGame(settings: S): F[GamePlay[F, G, R]] =
-      service.createGame(sCodec.toDto(settings)).map { gamePlay =>
-        new GamePlay[F, G, R] {
-          def makeGuess(guess: G): F[R] =
-            gamePlay.makeGuess(gCodec.toDto(guess)).flatMap { r =>
-              rCodec.toDomain(settings, r)
-                .leftMap(ServerDomainToDtoGameService.Error.ValidationFailure)
-                .liftTo[F]
-            }
+  ): GameService[F, S, G, R] =
+    new GameService[F, S, G, R] {
+      def createGame(settings: S): F[GamePlay[F, G, R]] =
+        service.createGame(sCodec.toDto(settings)).map { gamePlay =>
+          new GamePlay[F, G, R] {
+            def makeGuess(guess: G): F[R] =
+              gamePlay.makeGuess(gCodec.toDto(guess)).flatMap { r =>
+                rCodec.toDomain(settings, r)
+                  .leftMap(ServerDomainToDtoGameService.Error.ValidationFailure)
+                  .liftTo[F]
+              }
+          }
         }
-      }
-  }
+    }
 }

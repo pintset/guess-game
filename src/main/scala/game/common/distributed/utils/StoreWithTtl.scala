@@ -1,13 +1,16 @@
 package game.common.distributed.utils
 
 import cats.effect.implicits.genSpawnOps
-import cats.effect.kernel.Clock
+import cats.effect.Clock
 import cats.effect.{Async, Resource, Sync, Temporal}
-import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxApplyOps, catsSyntaxFlatMapOps, toFlatMapOps, toFunctorOps}
+// import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxApplyOps, catsSyntaxFlatMapOps, toFlatMapOps, toFunctorOps}
 
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
+
+import cats.syntax.all._
+import cats.effect.syntax.all._
 
 final case class Timed[V](
   value: V,
@@ -56,7 +59,7 @@ object StoreWithTtl {
     cleanupInterval: FiniteDuration = 1.minute
   ): Resource[F, StoreWithTtl[F, K, V]] = {
     def removeExpired(chm: ConcurrentHashMap[K, Timed[V]]): F[Unit] =
-      Clock[F].realTimeInstant.flatMap { now =>
+      Temporal[F].realTimeInstant.flatMap { now => // Clock[F].realTimeInstant
         Sync[F].delay {
           val threshold = now.minusMillis(ttl.toMillis)
           chm.entrySet().removeIf(entry => entry.getValue.lastAccessedAt.isBefore(threshold))

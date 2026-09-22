@@ -121,6 +121,7 @@ object GuessNumberGame {
       Resource.eval(serviceWithValidationF[F]) >>= { service =>
         import game.number.apps.distributed.game_specific_codecs._
 
+        // TODO Refactor?
         Server.programResource(service)
       }
 
