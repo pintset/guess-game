@@ -5,7 +5,7 @@ import cats.effect.kernel.Sync
 import cats.effect.std.UUIDGen
 import cats.effect.{Async, Resource}
 import cats.implicits.{catsSyntaxApplicativeErrorId, toFlatMapOps, toFunctorOps}
-import engine.core.syntax.GuessResultOps
+import engine.core.domain.GuessResult.GuessResultOps
 import game.common.distributed.domain.GameId
 import engine.core.services.{GamePlay, GameService, GameStatus}
 import game.common.distributed.services.GuessGameApi
@@ -108,8 +108,7 @@ object GuardedGuessGameApi {
     case object ConcurrentGuessRequest extends NoStackTrace
   }
 
-  // TODO OPS (throttled)
-  def makeMonitored[F[_]: Async, S, G, R](guessGameApi: GuessGameApi[F, S, G, R]): F[GuessGameApi[F, S, G, R]] =
+  def make[F[_]: Async, S, G, R](guessGameApi: GuessGameApi[F, S, G, R]): F[GuessGameApi[F, S, G, R]] =
     Monitor.make[F, GameId].map { monitor =>
       new GuessGameApi[F, S, G, R] {
         def startGame(settings: S): F[GameId] =
@@ -122,6 +121,11 @@ object GuardedGuessGameApi {
           }
       }
     }
+
+  implicit class GuessGameApiOps[F[_], S, G, R](private val api: GuessGameApi[F, S, G, R]) extends AnyVal {
+    def guarded(implicit F: Async[F]): F[GuessGameApi[F, S, G, R]] =
+      GuardedGuessGameApi.make[F, S, G, R](api)
+  }
 
 //  def make2[F[_]: Sync, S, G, R: GameStatus](guessGameApi: GuessGameApi[F, S, G, R]): F[GuessGameApi[F, S, G, R]] = {
 //    val TimeOutDurationInSeconds = 5.minutes.toSeconds

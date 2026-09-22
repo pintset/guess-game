@@ -14,16 +14,19 @@ import engine.core.services.{GamePlay, GameService, GameSettings, GameStatus}
 import engine.feedback.domain.GuessResultWithFeedback
 import engine.core.services.GamePlay.GamePlayState
 import game.common.distributed.server.GuessGameApiRoutes
-import game.common.distributed.server.service.ServerGuessGameApi
+import game.common.distributed.server.service.GuardedGuessGameApi.GuessGameApiOps
+import game.common.distributed.server.service.{GuardedGuessGameApi, ServerGuessGameApi}
 import game.number.GuessNumberGame
 import io.circe.{Decoder, Encoder}
 import org.http4s.{HttpApp, Request, Response}
 import org.http4s.server.Server
 
 object Server {
-  def httpApp[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, HttpApp[F]] =
-    ServerGuessGameApi.make[F, S, G, R](gameService).flatMap { guessGameApi =>
-      Resource.eval(ServerGuessGameApi.makeMonitored(guessGameApi)).map { guessGameApi =>
+  def httpApp[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](
+    gameService: GameService[F, S, G, R]
+  ): Resource[F, HttpApp[F]] =
+    ServerGuessGameApi.make[F, S, G, R](gameService) >>= { guessGameApi =>
+      Resource.eval(guessGameApi.guarded).map { guessGameApi =>
         GuessGameApiRoutes.make(guessGameApi).orNotFound
       }
     }

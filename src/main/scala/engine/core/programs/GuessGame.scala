@@ -2,9 +2,9 @@ package engine.core.programs
 
 import cats._
 import cats.implicits._
+import engine.core.domain.GuessResult.GuessResultOps
 import engine.core.effects.Terminal
 import engine.core.services._
-import engine.core.syntax._
 
 case class GuessGame[F[_]: Monad, S, G, R: GameStatus](
   gameSettings: GameSettings[F, S],
