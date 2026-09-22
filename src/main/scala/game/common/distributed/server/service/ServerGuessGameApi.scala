@@ -7,62 +7,62 @@ import cats.effect.{Async, Resource}
 import cats.implicits.{catsSyntaxApplicativeErrorId, toFlatMapOps, toFunctorOps}
 import engine.core.syntax.GuessResultOps
 import game.common.distributed.domain.GameId
-import BusinessError.GameNotFound
 import engine.core.services.{GamePlay, GameService, GameStatus}
 import game.common.distributed.services.GuessGameApi
 import game.common.distributed.utils.{AddResult, Monitor, StoreWithTtl}
 
 import scala.util.control.NoStackTrace
 
-sealed trait BusinessError extends NoStackTrace
-object BusinessError {
-  case class GameNotFound(gameId: GameId) extends BusinessError
-}
-
 object ServerGuessGameApi {
-//  final class GameRepository[F[_]: Sync, G, R] private(storage: ConcurrentHashMap[GameId, GamePlay[F, G, R]]) {
-//    def find(id: GameId): F[Option[GamePlay[F, G, R]]] =
-//      Sync[F].delay(Option(storage.get(id))) // Option: null -> None conversion
-//
-//    def add(id: GameId, play: GamePlay[F, G, R]): F[Unit] =
-//      Sync[F].delay(storage.put(id, play)).void
-//
-//    def remove(id: GameId): F[Unit] =
-//      Sync[F].delay(storage.remove(id)).void
-//  }
-//
-//  object GameRepository {
-//    def make[F[_]: Sync, G, R]: F[GameRepository[F, G, R]] =
-//      Sync[F].delay(new ConcurrentHashMap[GameId, GamePlay[F, G, R]]())
-//        .map(new GameRepository(_))
-//  }
-//
-//  final case class GameSession[F[_], G, R](
-//    play: GamePlay[F, G, R],
-//    lastAccessedAt: Instant
-//  )
+  //  final class GameRepository[F[_]: Sync, G, R] private(storage: ConcurrentHashMap[GameId, GamePlay[F, G, R]]) {
+  //    def find(id: GameId): F[Option[GamePlay[F, G, R]]] =
+  //      Sync[F].delay(Option(storage.get(id))) // Option: null -> None conversion
+  //
+  //    def add(id: GameId, play: GamePlay[F, G, R]): F[Unit] =
+  //      Sync[F].delay(storage.put(id, play)).void
+  //
+  //    def remove(id: GameId): F[Unit] =
+  //      Sync[F].delay(storage.remove(id)).void
+  //  }
+  //
+  //  object GameRepository {
+  //    def make[F[_]: Sync, G, R]: F[GameRepository[F, G, R]] =
+  //      Sync[F].delay(new ConcurrentHashMap[GameId, GamePlay[F, G, R]]())
+  //        .map(new GameRepository(_))
+  //  }
+  //
+  //  final case class GameSession[F[_], G, R](
+  //    play: GamePlay[F, G, R],
+  //    lastAccessedAt: Instant
+  //  )
 
-//  final class GameRepository[F[_]: Sync, G, R] private (
-//    storage: MapRef[F, GameId, Option[GameSession[F, G, R]]]
-//  ) {
-//    def findAndTouch(id: GameId): F[Option[GamePlay[F, G, R]]] =
-//      Clock[F].realTimeInstant.flatMap { now =>
-//        storage(id).modify {
-//          case Some(session) => (Some(session.copy(lastAccessedAt = now)), Some(session.play))
-//          case None => (None, None)
-//        }
-//      }
-//
-//    def add(id: GameId, play: GamePlay[F, G, R]): F[Unit] =
-//      Clock[F].realTimeInstant.flatMap { now =>
-//        storage.setKeyValue(id, GameSession(play, now))
-//      }
-//
-//    def remove(id: GameId): F[Unit] =
-//      storage.unsetKey(id)
-//  }
+  //  final class GameRepository[F[_]: Sync, G, R] private (
+  //    storage: MapRef[F, GameId, Option[GameSession[F, G, R]]]
+  //  ) {
+  //    def findAndTouch(id: GameId): F[Option[GamePlay[F, G, R]]] =
+  //      Clock[F].realTimeInstant.flatMap { now =>
+  //        storage(id).modify {
+  //          case Some(session) => (Some(session.copy(lastAccessedAt = now)), Some(session.play))
+  //          case None => (None, None)
+  //        }
+  //      }
+  //
+  //    def add(id: GameId, play: GamePlay[F, G, R]): F[Unit] =
+  //      Clock[F].realTimeInstant.flatMap { now =>
+  //        storage.setKeyValue(id, GameSession(play, now))
+  //      }
+  //
+  //    def remove(id: GameId): F[Unit] =
+  //      storage.unsetKey(id)
+  //  }
+  sealed trait Error extends NoStackTrace
 
-  def make[F[_]: Async, S, G, R: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, GuessGameApi[F, S, G, R]] = {
+  object Error {
+    case class GameNotFound(gameId: GameId) extends Error
+    case object ServerIsFull extends Error
+  }
+
+  def make[F[_] : Async, S, G, R: GameStatus](gameService: GameService[F, S, G, R]): Resource[F, GuessGameApi[F, S, G, R]] = {
     StoreWithTtl.make[F, GameId, GamePlay[F, G, R]]().map { gamePlayStore =>
       new GuessGameApi[F, S, G, R] {
         def startGame(settings: S): F[GameId] =
@@ -70,7 +70,7 @@ object ServerGuessGameApi {
             gameId <- UUIDGen[F].randomUUID.map(GameId)
             game <- gameService.createGame(settings)
             addResult <- gamePlayStore.add(gameId, game)
-            _ <- Sync[F].whenA(addResult == AddResult.NoCapacity)(ServerIsFullError.raiseError[F, GameId])
+            _ <- Sync[F].whenA(addResult == AddResult.NoCapacity)(Error.ServerIsFull.raiseError[F, GameId])
           } yield gameId
 
         def guess(gameId: GameId, guess: G): F[R] =
@@ -84,7 +84,7 @@ object ServerGuessGameApi {
             // game <- gameRepository.find(gameId).flatMap(_.liftTo[F](GameNotFound(gameId))
 
             gameOpt <- gamePlayStore.findAndTouch(gameId)
-            game <- MonadThrow[F].fromOption(gameOpt, GameNotFound(gameId))
+            game <- MonadThrow[F].fromOption(gameOpt, Error.GameNotFound(gameId))
 
             guessResult <- game.makeGuess(guess)
             // guessResult <- Async[F].sleep(5.seconds) >> game.makeGuess(guess)
@@ -101,9 +101,12 @@ object ServerGuessGameApi {
       }
     }
   }
+}
 
-  case object ConcurrentRequestError extends NoStackTrace
-  case object ServerIsFullError extends NoStackTrace
+object GuardedGuessGameApi {
+  object Error {
+    case object ConcurrentGuessRequest extends NoStackTrace
+  }
 
   // TODO OPS (throttled)
   def makeMonitored[F[_]: Async, S, G, R](guessGameApi: GuessGameApi[F, S, G, R]): F[GuessGameApi[F, S, G, R]] =
@@ -115,7 +118,7 @@ object ServerGuessGameApi {
         def guess(gameId: GameId, guess: G): F[R] =
           monitor.tryEnter(gameId).use { acquired =>
             if (acquired) guessGameApi.guess(gameId, guess)
-            else ConcurrentRequestError.raiseError[F, R]
+            else Error.ConcurrentGuessRequest.raiseError[F, R]
           }
       }
     }

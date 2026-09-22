@@ -86,7 +86,9 @@ import scala.util.control.NoStackTrace
 // GameService[F, S, G, R] => GameService[F, TS, TG, TR]
 // TG means (Data) Transfer Guess
 object ServerDomainToDtoGameService {
-  case class ValidationError(message: String) extends NoStackTrace
+  object Error {
+    case class ValidationFailure(message: String) extends NoStackTrace
+  }
 
   def make[F[_]: MonadThrow, S, G, R, TS, TG, TR](gameService: GameService[F, S, G, R])(implicit
     sCodec: SettingsCodec[S, TS],
@@ -94,13 +96,13 @@ object ServerDomainToDtoGameService {
     rCodec: ResultCodec[S, R, TR]
   ): GameService[F, TS, TG, TR] = new GameService[F, TS, TG, TR] {
     def createGame(settingsDto: TS): F[GamePlay[F, TG, TR]] =
-      sCodec.toDomain(settingsDto).leftMap(ValidationError).liftTo[F]
+      sCodec.toDomain(settingsDto).leftMap(Error.ValidationFailure).liftTo[F]
         .flatMap { settings =>
           gameService.createGame(settings)
             .map { gamePlay =>
               new GamePlay[F, TG, TR] {
                 def makeGuess(guessDto: TG): F[TR] =
-                  gCodec.toDomain(settings, guessDto).leftMap(ValidationError).liftTo[F]
+                  gCodec.toDomain(settings, guessDto).leftMap(Error.ValidationFailure).liftTo[F]
                     .flatMap(guess => gamePlay.makeGuess(guess).map(rCodec.toDto))
               }
             }

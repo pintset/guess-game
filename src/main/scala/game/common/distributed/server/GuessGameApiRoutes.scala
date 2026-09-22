@@ -6,9 +6,7 @@ import cats.implicits._
 import game.common.distributed.codecs.gameIdCodec
 import game.common.distributed.codecs.guessRequestDecoder
 import game.common.distributed.domain.{GameId, GuessRequest}
-import game.common.distributed.server.service.BusinessError
-import game.common.distributed.server.service.ServerDomainToDtoGameService.ValidationError
-import game.common.distributed.server.service.ServerGuessGameApi.{ConcurrentRequestError, ServerIsFullError}
+import game.common.distributed.server.service.{GuardedGuessGameApi, ServerDomainToDtoGameService, ServerGuessGameApi}
 import game.common.distributed.services.GuessGameApi
 import io.circe.generic.semiauto.deriveCodec
 import io.circe.{Codec, Decoder, Encoder}
@@ -141,9 +139,12 @@ object GuessGameApiRoutes {
               // TODO У меня тут зависимость на валидацию и ошибки. GameNotFound ок, что делать с валидацией пока не ясно
               // В идеале нужно что-то общее. Т.е. нужно создать что-то вроде BadRequestError. И от неё наследоваться.
               // Хотя NotFound и BadRequest не то же самое. Подумать.
-              case BusinessError.GameNotFound(gameId) => NotFound(ErrorResponse(s"Game with id ${gameId.uuid} does not exist."))
-              case ValidationError(err) => BadRequest(ErrorResponse(err))
-              case ConcurrentRequestError => Conflict(ErrorResponse(s"The previous guess processing is still in progress. Submit your guesses one at a time."))
+              case ServerDomainToDtoGameService.Error.ValidationFailure(err) =>
+                BadRequest(ErrorResponse(err))
+              case ServerGuessGameApi.Error.GameNotFound(gameId) =>
+                NotFound(ErrorResponse(s"Game with id ${gameId.uuid} does not exist."))
+              case GuardedGuessGameApi.Error.ConcurrentGuessRequest =>
+                Conflict(ErrorResponse("The previous guess processing is still in progress. Submit your guesses one at a time."))
             }
 //            .handleErrorWith {
 //              ex => InternalServerError(ex.getMessage)
@@ -155,7 +156,8 @@ object GuessGameApiRoutes {
           guessGameApi.startGame(settings)
             .flatMap(Created(_))
             .handleErrorWith {
-              case ServerIsFullError => ServiceUnavailable(s"Max games capacity reached. Try again later.")
+              case ServerGuessGameApi.Error.ServerIsFull =>
+                ServiceUnavailable(s"Max games capacity reached. Try again later.")
             }
         }
     }

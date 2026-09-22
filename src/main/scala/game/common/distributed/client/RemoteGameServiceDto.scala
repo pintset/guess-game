@@ -4,8 +4,8 @@ import cats.MonadThrow
 import cats.implicits.{toFlatMapOps, toFunctorOps}
 import engine.core.services.{GamePlay, GameService}
 import game.common.distributed.{GuessCodec, ResultCodec, SettingsCodec}
-import game.common.distributed.server.service.ServerDomainToDtoGameService.ValidationError
 import cats.syntax.either._
+import game.common.distributed.server.service.ServerDomainToDtoGameService
 
 // TODO По идее, подав другие (обратные функции) я должен получить фактически одинаковые реализации
 // Вопрос такой. Можно ли подать сюда ординарные функции, и получить обратный функционал?
@@ -28,7 +28,7 @@ object RemoteGameServiceDto {
           def makeGuess(guess: G): F[R] =
             gamePlay.makeGuess(gCodec.toDto(guess)).flatMap { r =>
               rCodec.toDomain(settings, r)
-                .leftMap(ValidationError)
+                .leftMap(ServerDomainToDtoGameService.Error.ValidationFailure)
                 .liftTo[F]
             }
         }
