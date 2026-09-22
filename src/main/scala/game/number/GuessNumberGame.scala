@@ -146,7 +146,7 @@ object GuessNumberGame {
     Random.scalaUtilRandom[F].map { implicit random =>
       FeedbackGameService.make[F](
         NumberGameSecretGenerator.make[F],
-        NumberGameGuessAnalyzer.make
+        NumberGameGuessAnalyzer.default
       )
     }
   }

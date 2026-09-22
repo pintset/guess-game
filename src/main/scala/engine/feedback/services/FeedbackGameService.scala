@@ -7,6 +7,7 @@ import engine.core.domain.GuessResult
 import engine.core.services.GamePlay.GamePlayState
 import engine.core.services.{GameConfig, GamePlay, GameSecretGenerator, GameService, GuessAnalyzer}
 import engine.feedback.domain.GuessResultWithFeedback
+import engine.core.services.GuessAnalyzer._
 
 object FeedbackGameService {
   final class PartiallyApplied[F[_]](val dummy: Boolean = true) extends AnyVal {
@@ -16,7 +17,7 @@ object FeedbackGameService {
     )(implicit F: Monad[F], RM: Ref.Make[F]): GameService[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]] =
       GameService.make(
         secretGenerator,
-        (GuessAnalyzer.make[G], feedbackGuessAnalyzer).mapN(GuessResultWithFeedback.apply),
+        (GuessAnalyzer.default[G] _, feedbackGuessAnalyzer).mapN(GuessResultWithFeedback.apply),
         GamePlay.make[F, G, GuessResultWithFeedback[GuessResult[G], FB]]
       )
   }

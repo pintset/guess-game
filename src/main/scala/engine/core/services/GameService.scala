@@ -2,6 +2,7 @@ package engine.core.services
 
 import cats.FlatMap
 import cats.implicits.{toFlatMapOps, toFunctorOps}
+import engine.core.services.GuessAnalyzer.GuessAnalyzer
 
 trait GameService[F[_], S, G, R] {
   def createGame(settings: S): F[GamePlay[F, G, R]]
