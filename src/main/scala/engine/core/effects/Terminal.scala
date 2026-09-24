@@ -13,7 +13,7 @@ trait Terminal[F[_]] {
 object Terminal {
   def apply[F[_]: Terminal]: Terminal[F] = implicitly
 
-  def make[F[_]: Console]: Terminal[F] =
+  def console[F[_]: Console]: Terminal[F] =
     new Terminal[F] {
       def readLine: F[String] = Console[F].readLine
 

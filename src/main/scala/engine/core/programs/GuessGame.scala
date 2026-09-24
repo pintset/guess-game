@@ -2,7 +2,8 @@ package engine.core.programs
 
 import cats._
 import cats.implicits._
-import engine.core.domain.GuessResult.GuessResultOps
+import engine.core.domain.GameStatus
+import engine.core.domain.result.GuessResult.GuessResultOps
 import engine.core.effects.Terminal
 import engine.core.services._
 

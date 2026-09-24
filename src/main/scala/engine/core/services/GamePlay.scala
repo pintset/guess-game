@@ -19,14 +19,17 @@ object GamePlay {
     def initial[A](numberOfAttempts: Int) = GamePlayState[A](numberOfAttempts - 1, List.empty)
   }
 
-  def make[F[_]: Functor: Ref.Make, G, R](secret: G, numberOfAttempts: Int, analyze: GuessAnalyzer[G, GamePlayState[G], R]): F[GamePlay[F, G, R]] =
+  def make[F[_]: Functor: Ref.Make, G, R](
+    secret: G,
+    numberOfAttempts: Int,
+    analyze: GuessAnalyzer[G, GamePlayState[G], R]
+  ): F[GamePlay[F, G, R]] =
     Ref.of[F, GamePlayState[G]](GamePlayState.initial(numberOfAttempts)).map { ref =>
-      guess => {
+      guess =>
         ref.modify { state =>
           val result = analyze(guess, secret, state)
           val updatedState = state.addGuess(guess)
           (updatedState, result)
         }
-      }
     }
 }

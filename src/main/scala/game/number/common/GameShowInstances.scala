@@ -2,9 +2,9 @@ package game.number.common
 
 import cats.Show
 import cats.implicits.toShow
-import engine.core.domain
-import engine.core.domain.GuessResult
-import engine.feedback.domain.GuessResultWithFeedback
+import engine.core.domain.result
+import result.GuessResult
+import engine.feedback.domain.result.GuessResultWithFeedback
 import game.number.domain.GuessNumberGameFeedback
 
 // TODO В самой игре (Number) тоже тоже можно выделить общую часть, которая используется и standalone и distributed частями
@@ -23,7 +23,7 @@ object GameShowInstances {
 
   // Вот это, по идее, нужно переписать тоже. На некоторый общий GuessResult, который складывается из дефолтного (Win/Lost) и дополнительного
   // Код этот вроде общий, и для Number и для Wordle
-  implicit def guessResultShowWithFB[G, FB](implicit guessResult: Show[domain.GuessResult[G]], fbShow: Show[FB]): Show[GuessResultWithFeedback[domain.GuessResult[G], FB]] = Show.show { result =>
+  implicit def guessResultShowWithFB[G, FB](implicit guessResult: Show[result.GuessResult[G]], fbShow: Show[FB]): Show[GuessResultWithFeedback[result.GuessResult[G], FB]] = Show.show { result =>
     val feedback = fbShow.show(result.feedback)
     if (feedback == "") result.guessResult.show
     else feedback

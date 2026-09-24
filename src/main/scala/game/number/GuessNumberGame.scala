@@ -4,11 +4,11 @@ import cats.effect.std.{Console, Random}
 import cats.effect.{Async, Resource, Sync, std}
 import cats.implicits.{catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
 import engine.core.services
-import engine.core.domain.GuessResult
-import engine.core.domain.GuessResult._
+import engine.core.domain.result.GuessResult
+import engine.core.domain.result.GuessResult._
 import engine.core.programs.GuessGame
-import engine.core.services.{GameConfig, GameSettings}
-import engine.feedback.domain.GuessResultWithFeedback
+import engine.core.services.GameSettings
+import engine.feedback.domain.result.GuessResultWithFeedback
 import engine.feedback.services.FeedbackGameService
 import game.common.GameType
 import game.common.distributed.client.{HttpClientGameService, RemoteGameServiceDto}
@@ -19,6 +19,7 @@ import game.common.distributed.server.service.ServerDomainToDtoGameService
 import game.number.apps.distributed.server.ServerApp
 import game.number.common.{GameShowInstances, Validations}
 import domain.{Guess, GuessNumberGameFeedback, GuessNumberGameSettings}
+import engine.core.domain.GameConfig
 import engine.core.effects.Terminal
 import game.number.apps.distributed.game_specific_codecs.GuessNumberGameSettingsDto
 import game.number.services.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}

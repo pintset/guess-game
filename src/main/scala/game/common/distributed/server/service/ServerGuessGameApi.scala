@@ -4,9 +4,10 @@ import cats.effect.kernel.Ref
 import cats.effect.std.UUIDGen
 import cats.effect.{Async, MonadCancelThrow, Resource}
 import cats.implicits.{catsSyntaxApplicativeByName, catsSyntaxApplicativeErrorId, catsSyntaxOption, toFlatMapOps, toFunctorOps}
-import engine.core.domain.GuessResult.GuessResultOps
+import engine.core.domain.GameStatus
+import engine.core.domain.result.GuessResult.GuessResultOps
 import game.common.distributed.domain.GameId
-import engine.core.services.{GamePlay, GameService, GameStatus}
+import engine.core.services.{GamePlay, GameService}
 import game.common.distributed.services.GuessGameApi
 import game.common.distributed.utils.{AddResult, Monitor, StoreWithTtl}
 

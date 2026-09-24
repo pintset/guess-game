@@ -1,6 +1,7 @@
 import cats._
 import cats.implicits._
-import engine.core.services.{GamePlay, GameSettings, GameStatus, GameTerminal}
+import engine.core.domain.GameStatus
+import engine.core.services.{GamePlay, GameSettings, GameTerminal}
 
 trait GameService[F[_], Guess, GuessResult] {
   def createGame: F[GamePlay[F, Guess, GuessResult]]

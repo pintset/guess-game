@@ -22,7 +22,7 @@ object ClientApp extends IOApp.Simple {
 //      .void
 //  }
 
-  implicit val terminal: Terminal[IO] = Terminal.make[IO]
+  implicit val terminal: Terminal[IO] = Terminal.console[IO]
 
   def run: IO[Unit] =
     GuessNumberGame.Console.httpClientApp[IO].use(_.runWithRecovery).void

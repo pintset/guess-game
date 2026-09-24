@@ -1,8 +1,8 @@
 package game.common
 
-import engine.core.domain.GuessResult
+import engine.core.domain.result.GuessResult
 import engine.core.programs.GuessGame
-import engine.feedback.domain.GuessResultWithFeedback
+import engine.feedback.domain.result.GuessResultWithFeedback
 import game.common.distributed.codecs.{FeedbackDto, GuessResultDto}
 
 object GameType {

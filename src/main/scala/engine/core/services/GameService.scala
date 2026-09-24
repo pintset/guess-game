@@ -2,6 +2,7 @@ package engine.core.services
 
 import cats.FlatMap
 import cats.implicits.{toFlatMapOps, toFunctorOps}
+import engine.core.domain.GameConfig
 import engine.core.services.GuessAnalyzer.GuessAnalyzer
 
 trait GameService[F[_], S, G, R] {
@@ -17,10 +18,9 @@ object GameService {
     guessAnalyzer: GuessAnalyzer[G, V, R],
     gamePlayFactory: GamePlayFactory[F, G, V, R]
   ): GameService[F, S, G, R] =
-    settings => {
+    settings =>
       for {
         secret   <- secretGenerator.generateSecret(settings)
         gamePlay <- gamePlayFactory(secret, GameConfig[S].maxAttempts(settings), guessAnalyzer)
       } yield gamePlay
-    }
 }

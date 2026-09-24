@@ -6,7 +6,7 @@ import game.common.distributed.client.HttpGuessGameApp.HttpGuessGameAppOps
 import game.number.GuessNumberGame
 
 object App {
-  implicit val terminal: Terminal[IO] = Terminal.make[IO]
+  implicit val terminal: Terminal[IO] = Terminal.console[IO]
 
   //  def run() =
   //    Configuration.numberGuessGameWithFeedbackApp.run

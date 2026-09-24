@@ -9,9 +9,9 @@ import com.comcast.ip4s.IpLiteralSyntax
 import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.implicits.http4sKleisliResponseSyntaxOptionT
 import cats.implicits._
-import engine.core.domain
-import engine.core.services.{GamePlay, GameService, GameSettings, GameStatus}
-import engine.feedback.domain.GuessResultWithFeedback
+import engine.core.domain.{GameStatus, result}
+import engine.core.services.{GamePlay, GameService, GameSettings}
+import engine.feedback.domain.result.GuessResultWithFeedback
 import engine.core.services.GamePlay.GamePlayState
 import game.common.distributed.server.{GuessGameApiRoutes, Server}
 import game.common.distributed.server.service.ServerGuessGameApi

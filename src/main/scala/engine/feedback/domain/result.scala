@@ -1,9 +1,9 @@
-package engine.feedback
+package engine.feedback.domain
 
-import engine.core.domain.GuessResult.GuessResultOps
-import engine.core.services.GameStatus
+import engine.core.domain.GameStatus
+import engine.core.domain.result.GuessResult.GuessResultOps
 
-object domain {
+object result {
   case class GuessResultWithFeedback[R, FB](
     guessResult: R,
     feedback: FB

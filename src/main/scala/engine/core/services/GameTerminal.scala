@@ -15,10 +15,8 @@ object GameTerminal {
   ): GameTerminal[F, G, R] = new GameTerminal[F, G, R] {
     def getGuess: F[G] =
       (Terminal[F].print("Enter your guess: ") >> Terminal[F].readLine >>= guessParser.parse).handleErrorWith { e =>
-        val msg = Option(e.getMessage)
-          .fold("Input processing error. Try again")(m => s"Input processing error: $m. Try again")
-
-        Terminal[F].printLine(msg) >> getGuess
+        val msg = Option(e.getMessage).fold("")(m => s""": "$m"""")
+        Terminal[F].printLine(s"Input processing error$msg. Try again") >> getGuess
       }
 
     def displayGuessResult(guessResult: R): F[Unit] =

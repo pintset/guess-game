@@ -3,10 +3,11 @@ package engine.feedback.services
 import cats.effect.kernel.Ref
 import cats.{Eq, Monad}
 import cats.implicits.catsSyntaxTuple2Semigroupal
-import engine.core.domain.GuessResult
+import engine.core.domain.GameConfig
+import engine.core.domain.result.GuessResult
 import engine.core.services.GamePlay.GamePlayState
-import engine.core.services.{GameConfig, GamePlay, GameSecretGenerator, GameService, GuessAnalyzer}
-import engine.feedback.domain.GuessResultWithFeedback
+import engine.core.services.{GamePlay, GameSecretGenerator, GameService, GuessAnalyzer}
+import engine.feedback.domain.result.GuessResultWithFeedback
 import engine.core.services.GuessAnalyzer._
 
 object FeedbackGameService {
