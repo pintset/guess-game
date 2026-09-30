@@ -37,6 +37,7 @@ object Type {
   type HttpApp[F[_]] = Common.Domain[GameType.HttpGuessGame, F]
 }
 
+// Rename: NumberGame => GuessNumber
 object NumberGame {
   object Console {
     def settings[F[_]: Sync : Terminal]: GameSettings[F, NumberGameSettings] =
