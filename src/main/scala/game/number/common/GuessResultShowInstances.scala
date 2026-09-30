@@ -5,10 +5,10 @@ import cats.implicits.toShow
 import engine.core.domain.result
 import result.GuessResult
 import engine.feedback.domain.result.GuessResultWithFeedback
-import game.number.domain.GuessNumberGameFeedback
+import game.number.domain.NumberGameFeedback
 
 // TODO В самой игре (Number) тоже тоже можно выделить общую часть, которая используется и standalone и distributed частями
-object GameShowInstances {
+object GuessResultShowInstances {
   // В целом, это, наверное, всё Game Specific. Т.е. это относиться к Number Guess Game
 
   implicit def optionShow[A](implicit s: Show[A]): Show[Option[A]] = Show.show {
@@ -23,15 +23,20 @@ object GameShowInstances {
 
   // Вот это, по идее, нужно переписать тоже. На некоторый общий GuessResult, который складывается из дефолтного (Win/Lost) и дополнительного
   // Код этот вроде общий, и для Number и для Wordle
-  implicit def guessResultShowWithFB[G, FB](implicit guessResult: Show[result.GuessResult[G]], fbShow: Show[FB]): Show[GuessResultWithFeedback[result.GuessResult[G], FB]] = Show.show { result =>
-    val feedback = fbShow.show(result.feedback)
-    if (feedback == "") result.guessResult.show
-    else feedback
-  }
+  implicit def guessResultShowWithFB[G, FB](implicit
+    guessResult: Show[GuessResult[G]],
+    fbShow: Show[FB]
+  ): Show[GuessResultWithFeedback[GuessResult[G], FB]] =
+    Show.show { result =>
+      val feedback = fbShow.show(result.feedback)
+      if (feedback == "") result.guessResult.show
+      else feedback
+    }
 
   //////////////// Потенциально логику выше нужно описать иначе где-то. Подумать.
 
-  implicit val extendedGuessResultShow: Show[GuessNumberGameFeedback] = Show.show { guessFeedback =>
-    s"Your number is ${guessFeedback.toString.toLowerCase} than the guessed number. Try again!"
-  }
+  implicit val extendedGuessResultShow: Show[NumberGameFeedback] =
+    Show.show { guessFeedback =>
+      s"Your number is ${guessFeedback.toString.toLowerCase} than the guessed number. Try again!"
+    }
 }

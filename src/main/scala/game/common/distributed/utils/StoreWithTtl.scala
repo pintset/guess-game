@@ -3,14 +3,12 @@ package game.common.distributed.utils
 import cats.effect.implicits.genSpawnOps
 import cats.effect.Clock
 import cats.effect.{Async, Resource, Sync, Temporal}
-// import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxApplyOps, catsSyntaxFlatMapOps, toFlatMapOps, toFunctorOps}
 
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
 import cats.syntax.all._
-import cats.effect.syntax.all._
 
 final case class Timed[V](
   value: V,

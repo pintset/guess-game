@@ -5,6 +5,7 @@ import cats.implicits.catsSyntaxApplicativeError
 import engine.core.effects.Terminal
 import engine.core.programs.GuessGame
 import game.common.GameType.Http
+import game.common.distributed.client.services.ClientGuessGameApi
 
 object HttpGuessGameApp {
   implicit class HttpGuessGameAppOps[F[_], S, G, R](private val app: GuessGame[F, S, G, R] with Http) extends AnyVal {

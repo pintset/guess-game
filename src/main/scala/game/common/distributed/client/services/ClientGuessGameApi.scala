@@ -1,29 +1,18 @@
-package game.common.distributed.client
+package game.common.distributed.client.services
 
-import cats.MonadThrow
-import cats.effect.std.Console
-import cats.effect.MonadCancelThrow
-import cats.effect.{Async, Concurrent, Resource}
-import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
-import engine.core.programs.GuessGame
-import game.common.distributed.domain.{GameId, GuessRequest}
+import cats.effect.Concurrent
+import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
+import game.common.distributed.codecs.circe.{gameIdCodec, guessRequestEncoder}
+import game.common.distributed.dto.{GameId, GuessRequest}
 import game.common.distributed.server.GuessGameApiRoutes.ErrorResponse
+import game.common.distributed.services.GuessGameApi
+import io.circe.parser.decode
 import io.circe.{Decoder, Encoder}
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.client.dsl.Http4sClientDsl
-import org.http4s.ember.client.EmberClientBuilder
 import org.http4s.{InvalidMessageBodyFailure, Method, Request, Status, Uri}
-import game.common.distributed.codecs.gameIdCodec
-import game.common.distributed.codecs.guessRequestEncoder
-import game.common.distributed.services.GuessGameApi
 
 import scala.util.control.NoStackTrace
-
-// TODO Поддумай над тем, как передавать общие кодеки. Может сделать так, чтобы они все были зависимостями
-// Пример — GameId. Сделать его не через import выше, а через явный параметр. Потому что тогда у тебя получается фигня
-// С другой стороны, у тебя вылезет лишнаяя зависимость. А GameId чисто внутренняя штука. А чисто внутренние штуки
-// должны быть скрыты от пользователя и импортироваться отдельно, внутри этих штук. Там где клиенты создаются они
-// торчать не должны, т.к. для изменения по сути не предусмотрены.
 
 object ClientGuessGameApi {
   sealed trait Error extends NoStackTrace
@@ -61,7 +50,7 @@ object ClientGuessGameApi {
             .compile
             .string.flatMap { body =>
               val trimmedBody =
-                io.circe.parser.decode[ErrorResponse](body) match {
+                decode[ErrorResponse](body) match {
                   case Right(errorResponse) => errorResponse.error
                   case Left(_) => body.trim
                 }
@@ -83,9 +72,4 @@ object ClientGuessGameApi {
         expect[R](Method.POST(GuessRequest(gameId.uuid, guess), host / "guess"))
     }
   }
-
-  def resource[F[_]: Async, S: Encoder, G: Encoder, R: Decoder](host: Uri): Resource[F, GuessGameApi[F, S, G, R]] =
-    EmberClientBuilder.default[F].build
-      // .map { org.http4s.client.middleware.Logger(logHeaders = false, logBody = true) }
-      .map { client => make(client, host) }
 }

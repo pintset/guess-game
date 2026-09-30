@@ -1,7 +1,6 @@
-package game.common.distributed
+package game.common.distributed.codecs
 
-import engine.core.domain.result.GuessResult
-import game.common.distributed.codecs.{FeedbackDto, GuessResultDto}
+import game.common.distributed.codecs.circe.FeedbackDto
 
 // T – Transfer Object
 // D – Domain Object
@@ -48,8 +47,8 @@ trait LowPriorityResultCodecs {
 }
 
 trait MidPriorityResultCodecs extends LowPriorityResultCodecs {
-  import codecs.{GuessResultDto, GuessResultStatusDto}
   import engine.core.domain.result.{GameResult, GuessResult}
+  import game.common.distributed.codecs.circe.{GuessResultDto, GuessResultStatusDto}
 
   implicit def guessResultCodec[S, G, GT](implicit gCodec: GuessCodec[S, G, GT]) = new ResultCodec[S, GuessResult[G], GuessResultDto[GT]] {
     def toDomain(settings: S, dto: GuessResultDto[GT]): Either[String, GuessResult[G]] =

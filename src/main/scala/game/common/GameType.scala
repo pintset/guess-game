@@ -3,7 +3,7 @@ package game.common
 import engine.core.domain.result.GuessResult
 import engine.core.programs.GuessGame
 import engine.feedback.domain.result.GuessResultWithFeedback
-import game.common.distributed.codecs.{FeedbackDto, GuessResultDto}
+import game.common.distributed.codecs.circe.{FeedbackDto, GuessResultDto}
 
 object GameType {
   type Domain[C[_[_], _, _, _], F[_], S, G, FB] = C[F, S, G, GuessResultWithFeedback[GuessResult[G], FB]]

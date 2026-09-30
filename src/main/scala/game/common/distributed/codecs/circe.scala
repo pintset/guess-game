@@ -1,11 +1,11 @@
-package game.common.distributed
+package game.common.distributed.codecs
 
 import cats.implicits.toFunctorOps
 import engine.core.domain.GameStatus
 import engine.feedback.domain.result.GuessResultWithFeedback
-import game.common.distributed.domain.{GameId, GuessRequest}
-import io.circe.generic.semiauto.{deriveCodec, deriveDecoder, deriveEncoder}
-import io.circe.{Codec, Decoder, Encoder, Json, JsonObject}
+import game.common.distributed.dto.{GameId, GuessRequest}
+import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
+import io.circe._
 
 object common {
   def decodeLeaf[A](target: A): Decoder[A] = {
@@ -22,7 +22,7 @@ object common {
 }
 
 // Generic
-object codecs {
+object circe {
   import common._
 
   // GuessResult in Domain
