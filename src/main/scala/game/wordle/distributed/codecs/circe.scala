@@ -1,7 +1,6 @@
 package game.wordle.distributed.codecs
 
 import game.wordle.distributed.dto.WordleSettingsDto
-import game.wordle.domain.WordleSettings
 import io.circe.{Codec, Decoder, Encoder}
 import io.circe.generic.semiauto.{deriveCodec, deriveDecoder, deriveEncoder}
 

@@ -10,6 +10,7 @@ object WordleClientApp extends IOApp.Simple {
   implicit val terminal: Terminal[IO] = Terminal.console[IO]
 
   def run: IO[Unit] =
-    Wordle.Http.clientApp[IO](uri"http://localhost:9001").use(_.runWithRecovery).void
+    // Wordle.Http.clientApp[IO](uri"http://localhost:9001").use(_.runWithRecovery).void
+    IO.unit
 }
 

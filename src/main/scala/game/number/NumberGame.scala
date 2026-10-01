@@ -2,7 +2,7 @@ package game.number
 
 import cats.effect.std.Random
 import cats.effect.{Async, Resource, Sync}
-import cats.implicits.{catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
+import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
 import engine.core.services
 import engine.core.domain.result.GuessResult._
 import engine.core.programs.GuessGame
@@ -79,7 +79,7 @@ object NumberGame {
         GuessGame.mkConsoleGame[F](
           service,
           settings,
-          NumberGameGuessParser.make[F]
+          s => NumberGameGuessParser.make[F](s).pure[F]
         )
       }
     }
@@ -101,7 +101,7 @@ object NumberGame {
         GuessGame.mkConsoleGame[F](
           DomainClientGameService.make(serviceDto),
           Console.settings,
-          NumberGameGuessParser.make[F]
+          (s: NumberGameSettings) => NumberGameGuessParser.make[F](s).pure[F]
         ).asInstanceOf[Type.HttpApp[F]]
       }
     }

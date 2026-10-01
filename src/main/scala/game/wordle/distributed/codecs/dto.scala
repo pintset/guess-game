@@ -3,7 +3,7 @@ package game.wordle.distributed.codecs
 import fs2.io.file.Path
 import game.common.distributed.codecs.{GuessCodec, ResultCodec, SettingsCodec}
 import game.wordle.distributed.dto.WordleSettingsDto
-import game.wordle.domain.WordleSettings
+import game.wordle.domain.{Guess, ValidationParams, WordleSettings}
 
 object dto {
   implicit val settingsCodec: SettingsCodec[WordleSettings, WordleSettingsDto] =
@@ -11,35 +11,33 @@ object dto {
       def toDomain(dto: WordleSettingsDto): Either[String, WordleSettings] =
         Right(
           WordleSettings(
-            Path(dto.guessWordsPath),
-            Path(dto.validWordsPath),
+            dto.language,
             dto.maxNumberOfAttempts
           )
         )
 
       def toDto(domain: WordleSettings): WordleSettingsDto =
         WordleSettingsDto(
-          domain.guessWordsPath.toString,
-          domain.validWordsPath.toString,
+          domain.language,
           domain.maxNumberOfAttempts
         )
     }
 
   // TODO Сделать Guess[A]?
-  implicit val guessCodec: GuessCodec[WordleSettings, String, String] =
-    new GuessCodec[WordleSettings, String, String] {
-      def toDomain(settings: WordleSettings, dto: String): Either[String, String] =
-        Right(dto)
+  implicit val guessCodec: GuessCodec[ValidationParams, Guess, String] =
+    new GuessCodec[ValidationParams, Guess, String] {
+      def toDomain(params: ValidationParams, dto: String): Either[String, Guess] =
+        Guess.make(params, dto)
 
-      def toDto(domain: String): String =
-        domain
+      def toDto(domain: Guess): String =
+        domain.value
     }
 
   // identity codec
-  implicit val feedbackCodec: ResultCodec[WordleSettings, List[String], List[String]] =
-    new ResultCodec[WordleSettings, List[String], List[String]] {
+  implicit val feedbackCodec: ResultCodec[ValidationParams, List[String], List[String]] =
+    new ResultCodec[ValidationParams, List[String], List[String]] {
       def toDomain(
-        settings: WordleSettings,
+        params: ValidationParams,
         dto: List[String]
       ): Either[String, List[String]] = Right(dto)
 

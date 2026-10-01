@@ -1,7 +1,7 @@
-package game.wordle.standalone.services
+package game.wordle.services
 
 import engine.core.services.GamePlay.GamePlayState
-import game.wordle.domain.LetterPosition
+import game.wordle.domain.{Guess, LetterPosition}
 
 import scala.Console.{BLACK_B, BOLD, GREEN_B, RESET, YELLOW_B}
 
@@ -42,6 +42,6 @@ object WordleGuessAnalyzer {
 
   // TODO Анализ происходит прежде чем меняется стейт. Поэтому приходится руками добавлять guess
   // Не очень это эффективно, т.к. происходит два раза. view обновляется тоже, но чуть позже
-  def default(guess: String, secret: String, view: GamePlayState[String]): List[String] =
-    (guess :: view.guesses).map { guess => colorizeGuess(buildMask(guess, secret)) }.reverse
+  def default(guess: Guess, secret: Guess, view: GamePlayState[Guess]): List[String] =
+    (guess :: view.guesses).map { guess => colorizeGuess(buildMask(guess.value, secret.value)) }.reverse
 }

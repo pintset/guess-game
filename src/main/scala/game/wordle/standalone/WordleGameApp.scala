@@ -9,6 +9,7 @@ object WordleGameApp extends IOApp.Simple {
   implicit val terminal: Terminal[IO] = Terminal.console[IO]
 
   def run: IO[Unit] =
-    // Wordle.Console.app[IO].flatMap(_.run)
-    Wordle.Http.distributedApp[IO](uri"http://localhost:9001").use_
+    Wordle.Console.app[IO].flatMap(_.run)
+    // Wordle.Http.distributedApp[IO](uri"http://localhost:9001").use_
+    // IO.unit
 }
