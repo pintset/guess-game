@@ -77,7 +77,7 @@ object Wordle {
     }
   }
 
-//  object Http {
+  object Http {
 //    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.HttpApp[F]] = {
 //      import game.wordle.common.GuessResultShowInstances._
 //      import game.common.distributed.codecs.circe._
@@ -97,20 +97,20 @@ object Wordle {
 //        ).asInstanceOf[Type.HttpApp[F]]
 //      }
 //    }
-//
-//    def serverApp[F[_]: Async](uri: Uri): Resource[F, Server] =
-//      Resource.eval(dtoService[F]) >>= { service =>
-//        import game.wordle.distributed.codecs.circe._
-//
-//        Server.make(uri, service)
-//      }
-//
+
+    def serverApp[F[_]: Async](uri: Uri): Resource[F, Server] =
+      Resource.eval(dtoService[F]) >>= { service =>
+        import game.wordle.distributed.codecs.circe._
+
+        Server.make(uri, service)
+      }
+
 //    // TODO uri as settings?
 //    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
 //      serverApp[F](uri).flatMap { _ =>
 //        clientApp[F](uri).evalMap { client: HttpApp[F] => client.runWithRecovery }
 //      }
-//  }
+  }
 
   def service[F[_]: Sync: Files]: F[Type.Service.Domain[F]] = {
     implicit val gameConfig: GameConfig[WordleSettings] = _.maxNumberOfAttempts
@@ -123,11 +123,11 @@ object Wordle {
     }
   }
 
-//  def dtoService[F[_]: Async]: F[Type.Service.Dto[F]] =
-//    service[F].map { service =>
-//      import game.wordle.distributed.codecs.dto._
-//      import game.common.distributed.codecs.ResultCodecs._
-//
-//      DtoServerGameService.make(service)
-//    }
+  def dtoService[F[_]: Async]: F[Type.Service.Dto[F]] =
+    service[F].map { service =>
+      import game.wordle.distributed.codecs.dto._
+      import game.common.distributed.codecs.ResultCodecs._
+
+      DtoServerGameService.make(service)
+    }
 }

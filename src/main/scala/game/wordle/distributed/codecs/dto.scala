@@ -24,10 +24,12 @@ object dto {
     }
 
   // TODO Сделать Guess[A]?
-  implicit val guessCodec: GuessCodec[ValidationParams, Guess, String] =
-    new GuessCodec[ValidationParams, Guess, String] {
-      def toDomain(params: ValidationParams, dto: String): Either[String, Guess] =
-        Guess.make(params, dto)
+  // TODO (Do I need validation ad codec level?) Considering that server cannot send back anything wrong back
+  // На клиенте нет необходимости в том, чтобы
+  implicit val guessCodec: GuessCodec[WordleSettings, Guess, String] =
+    new GuessCodec[WordleSettings, Guess, String] {
+      def toDomain(settingsCodec: WordleSettings, dto: String): Either[String, Guess] =
+        Right(Guess.unsafeOf(dto))
 
       def toDto(domain: Guess): String =
         domain.value
