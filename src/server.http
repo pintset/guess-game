@@ -27,15 +27,22 @@ content-type: application/json
 
 ### WORDLE
 
+###
+GET {{host}}/languages
+
+###
 # @name gameIdResponse2
 POST {{host}}/start
 content-type: application/json
 
-{}
+{
+    "language": "ru",
+    "maxNumberOfAttempts": 5
+}
 
 ###
 
-@gameId2 = {{gameIdResponse2.response.body.uuid}}
+@gameId2 = {{gameIdResponse2.response.body.gameId}}
 
 POST {{host}}/guess
 content-type: application/json

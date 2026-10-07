@@ -20,10 +20,14 @@ import game.wordle.Type.HttpApp
 import game.wordle.common
 import game.wordle.distributed.dto.WordleSettingsDto
 import game.wordle.domain.{Guess, WordleSettings}
-import game.wordle.services.{WordleGuessAnalyzer, WordleGuessParser, WordleSecretGenerator, Words}
-import org.http4s.Uri
+import game.wordle.services.{ValidationParamsService, WordleGuessAnalyzer, WordleGuessParser, WordleSecretGenerator, Words}
+import org.http4s.{HttpRoutes, Uri}
 import org.http4s.server.Server
 import cats.implicits._
+import engine.feedback.domain.result
+import game.common.distributed.codecs.circe
+import game.wordle.distributed.server.WordleRoutes
+import game.wordle.distributed.server.services.WordleDtoServerGameService
 
 import scala.util.control.NoStackTrace
 
@@ -50,11 +54,11 @@ object Wordle {
 
     // TODO Add number of attempts
     // TODO In case language is single make it default and skip language selection prompt
-    def settings[F[_]: Sync: Files: Terminal]: GameSettings[F, WordleSettings] =
+    def settings[F[_]: Sync: Files: Terminal](paramsService: ValidationParamsService[F]): GameSettings[F, WordleSettings] =
       new GameSettings[F, WordleSettings] {
         def getSettings: F[WordleSettings] =
           for {
-            supportedLanguages <- Words.getSupportedLanguages(Words.filesPath)
+            supportedLanguages <- paramsService.getSupportedLanguages
             _ <- ApplicativeThrow[F].raiseWhen(supportedLanguages.isEmpty)(FailedToFindWordBanks)
 
             language <-
@@ -67,11 +71,13 @@ object Wordle {
     def app[F[_]: Async: Terminal]: F[Type.App[F]] = {
       import game.wordle.common.GuessResultShowInstances._
 
+      val paramsService = ValidationParamsService.server[F]
+
       Wordle.service.map { service =>
         GuessGame.mkConsoleGame[F](
           service,
-          settings,
-          WordleGuessParser.make[F]
+          settings(paramsService),
+          WordleGuessParser.make[F](paramsService)
         )
       }
     }
@@ -102,7 +108,10 @@ object Wordle {
       Resource.eval(dtoService[F]) >>= { service =>
         import game.wordle.distributed.codecs.circe._
 
-        Server.make(uri, service)
+        val routesF: F[HttpRoutes[F]] =
+          ValidationParamsService.server[F].getSupportedLanguages.map(WordleRoutes.make[F])
+
+        Resource.eval(routesF).flatMap(routes => Server.make(uri, service, routes))
       }
 
 //    // TODO uri as settings?
@@ -125,9 +134,9 @@ object Wordle {
 
   def dtoService[F[_]: Async]: F[Type.Service.Dto[F]] =
     service[F].map { service =>
-      import game.wordle.distributed.codecs.dto._
-      import game.common.distributed.codecs.ResultCodecs._
+//      import game.wordle.distributed.codecs.dto._
+//      import game.common.distributed.codecs.ResultCodecs._
 
-      DtoServerGameService.make(service)
+      WordleDtoServerGameService.make[F](service)
     }
 }

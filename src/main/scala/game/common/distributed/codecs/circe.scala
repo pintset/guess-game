@@ -45,7 +45,7 @@ object circe {
   //
 
   // TODO Можно ли убрать Option в Secret? Нужно найти возможность. Ведь в случае Worlde там будет просто G
-  final case class GuessResultDto[G](result: GuessResultStatusDto, secret: Option[G])
+  final case class GuessResultDto[+G](result: GuessResultStatusDto, secret: Option[G])
 
   object GuessResultDto {
     implicit def gameStatus[G] = new GameStatus[GuessResultDto[G]] {

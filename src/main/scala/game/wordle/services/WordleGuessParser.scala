@@ -15,15 +15,30 @@ import game.wordle.domain.{Guess, ValidationParams, WordleSettings}
 // Validation params получить прямо из файлов. Но тогда тебе нужен язык. Без языка никак.
 // Либо нужно считывать буквально всё.
 object WordleGuessParser {
-  def make[F[_]: Async: Files](settings: WordleSettings): F[GuessParser[F, Guess]] =
-    Words.load(settings.language)
-      .map { words =>
-        ValidationParams(
-          words.length,
-          words.alphabet,
-          words.validWords.toSet
-        )
-      }
+//  def make[F[_]: Async: Files](settings: WordleSettings): F[GuessParser[F, Guess]] =
+//    Words.load(settings.language)
+//      .map { words =>
+//        ValidationParams(
+//          words.length,
+//          words.alphabet,
+//          words.validWords.toSet
+//        )
+//      }
+//      .memoize
+//      .map { paramsF =>
+//        new GuessParser[F, Guess] {
+//          def parse(s: String): F[Guess] =
+//            paramsF >>= { params =>
+//              Guess
+//                .make(params, s)
+//                .leftMap(s => new IllegalArgumentException(s))
+//                .liftTo[F]
+//            }
+//        }
+//      }
+
+  def make[F[_]: Async](paramsService: ValidationParamsService[F])(settings: WordleSettings): F[GuessParser[F, Guess]] =
+    paramsService.getValidationParams(settings.language)
       .memoize
       .map { paramsF =>
         new GuessParser[F, Guess] {
