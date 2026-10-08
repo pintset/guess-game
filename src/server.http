@@ -48,8 +48,18 @@ POST {{host}}/guess
 content-type: application/json
 
 {
-    "gameId": { "uuid": "{{gameId2}}" },
+    "gameId": "{{gameId2}}",
     "guess": "абзац"
+}
+
+###
+
+POST {{host}}/guess/params
+content-type: application/json
+
+{
+    "gameId": { "gameId": "{{gameId2}}" },
+    "language": "ru"
 }
 
 

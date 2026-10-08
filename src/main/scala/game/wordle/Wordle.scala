@@ -26,7 +26,7 @@ import org.http4s.server.Server
 import cats.implicits._
 import engine.feedback.domain.result
 import game.common.distributed.codecs.circe
-import game.wordle.distributed.server.WordleRoutes
+import game.wordle.distributed.server.{WordleRoutes, WordleRoutesValidationParams}
 import game.wordle.distributed.server.services.WordleDtoServerGameService
 
 import scala.util.control.NoStackTrace
@@ -108,8 +108,12 @@ object Wordle {
       Resource.eval(dtoService[F]) >>= { service =>
         import game.wordle.distributed.codecs.circe._
 
+        val paramsService = ValidationParamsService.server
+
         val routesF: F[HttpRoutes[F]] =
-          ValidationParamsService.server[F].getSupportedLanguages.map(WordleRoutes.make[F])
+          paramsService.getSupportedLanguages.map(
+            languages => WordleRoutes.make[F](languages) <+> WordleRoutesValidationParams.make(paramsService)
+          )
 
         Resource.eval(routesF).flatMap(routes => Server.make(uri, service, routes))
       }
