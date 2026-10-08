@@ -17,6 +17,7 @@ import domain.{Guess, NumberGameFeedback, NumberGameSettings}
 import engine.core.domain.GameConfig
 import engine.core.effects.Terminal
 import game.common.distributed.client.services.{DomainClientGameService, HttpClientGameService}
+import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
 import game.number.distributed.dto.NumberGameSettingsDto
 import game.number.services.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}
 import org.http4s.Uri
@@ -99,7 +100,7 @@ object NumberGame {
         import game.common.distributed.codecs.ResultCodecs._
 
         GuessGame.mkConsoleGame[F](
-          DomainClientGameService.make(serviceDto),
+          serviceDto.mapTypes(DomainClientGameService.Codec.make),
           Console.settings,
           (s: NumberGameSettings) => NumberGameGuessParser.make[F](s).pure[F]
         ).asInstanceOf[Type.HttpApp[F]]
@@ -136,6 +137,6 @@ object NumberGame {
       import game.number.distributed.codecs.dto._
       import game.common.distributed.codecs.ResultCodecs._
 
-      DtoServerGameService.make(service)
+      service.mapTypes(DtoServerGameService.Codec.make)
     }
 }
