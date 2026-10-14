@@ -3,7 +3,9 @@ package game.wordle.services
 import cats.effect.{Concurrent, Sync}
 import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps, toFunctorOps}
 import fs2.io.file.Files
+import game.common.distributed.dto.GameId
 import game.common.distributed.server.GuessGameApiRoutes.ErrorResponse
+import game.wordle.distributed.dto.ValidationParamsRequest
 import game.wordle.domain.ValidationParams
 import io.circe.{Decoder, Encoder}
 import io.circe.parser.decode
@@ -11,6 +13,7 @@ import org.http4s.client.dsl.Http4sClientDsl
 import org.http4s.{InvalidMessageBodyFailure, Method, Request, Status, Uri}
 import org.http4s.circe.CirceEntityCodec._
 
+import java.util.UUID
 import scala.util.control.NoStackTrace
 
 
@@ -44,7 +47,7 @@ object ValidationParamsService {
   }
 
   // Concurrent is needed by Circe
-  def client[F[_]: Concurrent, S: Encoder, G: Encoder, R: Decoder](client: org.http4s.client.Client[F], host: Uri): ValidationParamsService[F] = {
+  def client[F[_]: Concurrent](client: org.http4s.client.Client[F], host: Uri): ValidationParamsService[F] = {
     val dsl = new Http4sClientDsl[F] {}
     import dsl._
 
@@ -82,10 +85,13 @@ object ValidationParamsService {
       }
 
     new ValidationParamsService[F] {
+      private val gameId = GameId(UUID.randomUUID())
+
       def getSupportedLanguages: F[Set[String]] =
         expect[Set[String]](Method.GET(host / "languages"))
 
-      def getValidationParams(language: String): F[ValidationParams] = ???
+      def getValidationParams(language: String): F[ValidationParams] =
+        expect[ValidationParams](Method.POST(ValidationParamsRequest(language, gameId), host / "guess" / "params"))
     }
   }
 }

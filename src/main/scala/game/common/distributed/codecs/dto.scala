@@ -4,18 +4,20 @@ import game.common.distributed.codecs.circe.FeedbackDto
 
 // T – Transfer Object
 // D – Domain Object
+
 trait SettingsCodec[D, T] {
   def toDomain(dto: T): Either[String, D]
   def toDto(domain: D): T
 }
 
 trait GuessCodec[S, D, T] {
+  def toDomainUnsafe(dto: T): D
   def toDomain(settings: S, dto: T): Either[String, D]
   def toDto(domain: D): T
 }
 
-trait ResultCodec[S, D, T] {
-  def toDomain(settings: S, dto: T): Either[String, D]
+trait ResultCodec[D, T] {
+  def toDomainUnsafe(dto: T): D
   def toDto(domain: D): T
 }
 
@@ -28,13 +30,25 @@ trait LowPriorityResultCodecs {
 //      FeedbackDto(domainOpt.map(fbCodec.toDto))
 //  }
 
-  implicit def feedbackResultCodec[S, FB, FBT](implicit fbCodec: ResultCodec[S, FB, FBT]) = new ResultCodec[S, FB, FeedbackDto[FBT]] {
-    def toDomain(settings: S, dto: FeedbackDto[FBT]): Either[String, FB] =
-      fbCodec.toDomain(settings, dto.feedback)
+  // --
+
+//  implicit def feedbackResultCodec[S, FB, FBT](implicit fbCodec: ResultCodec[S, FB, FBT]) = new ResultCodec[S, FB, FeedbackDto[FBT]] {
+//    def toDomain(settings: S, dto: FeedbackDto[FBT]): Either[String, FB] =
+//      fbCodec.toDomain(settings, dto.feedback)
+//
+//    def toDto(domain: FB): FeedbackDto[FBT] =
+//      FeedbackDto(fbCodec.toDto(domain))
+//  }
+
+  implicit def feedbackResultCodec[FB, FBT](implicit fbCodec: ResultCodec[FB, FBT]) = new ResultCodec[FB, FeedbackDto[FBT]] {
+    def toDomainUnsafe(dto: FeedbackDto[FBT]): FB =
+      fbCodec.toDomainUnsafe(dto.feedback)
 
     def toDto(domain: FB): FeedbackDto[FBT] =
       FeedbackDto(fbCodec.toDto(domain))
   }
+
+  // --
 
   // Тут разница в том, что нет входного имплисита. Параметр не нужен. А выше — нужен.
 //  implicit def feedbackResultCodec[S, FB] = new ResultCodec[S, FB, FeedbackDto[FB]] {
@@ -50,18 +64,15 @@ trait MidPriorityResultCodecs extends LowPriorityResultCodecs {
   import engine.core.domain.result.{GameResult, GuessResult}
   import game.common.distributed.codecs.circe.{GuessResultDto, GuessResultStatusDto}
 
-  implicit def guessResultCodec[S, G, GT](implicit gCodec: GuessCodec[S, G, GT]) = new ResultCodec[S, GuessResult[G], GuessResultDto[GT]] {
-    def toDomain(settings: S, dto: GuessResultDto[GT]): Either[String, GuessResult[G]] =
+  // S бы тут на входе не нужен был, если бы не GuessCodec. А в нём проблема в том, что он на все три функции требует S, а использует только в одной функции
+  // Что плохо
+  implicit def guessResultCodec[S, G, GT](implicit gCodec: GuessCodec[S, G, GT]) = new ResultCodec[GuessResult[G], GuessResultDto[GT]] {
+    def toDomainUnsafe(dto: GuessResultDto[GT]): GuessResult[G] =
       dto.result match {
-        case GuessResultStatusDto.AttemptsAvailable => Right(GuessResult.AttemptsAvailable)
-        case GuessResultStatusDto.Won => Right(GuessResult.GameFinished(GameResult.Won))
-        case GuessResultStatusDto.Lost =>
-          dto.secret match {
-            case Some(secret) =>
-              gCodec.toDomain(settings, secret)
-                .map(secret => GuessResult.GameFinished(GameResult.Lost(secret)))
-            case None => Left(s"Failed to parse secret.")
-          }
+        case GuessResultStatusDto.AttemptsAvailable => GuessResult.AttemptsAvailable
+        case GuessResultStatusDto.Won => GuessResult.GameFinished(GameResult.Won)
+        // Will fail with exception if server responds improperly due missing Option: dto.secret.get
+        case GuessResultStatusDto.Lost => GuessResult.GameFinished(GameResult.Lost(gCodec.toDomainUnsafe(dto.secret.get)))
       }
 
     def toDto(domain: GuessResult[G]): GuessResultDto[GT] =
@@ -108,14 +119,14 @@ object ResultCodecs extends MidPriorityResultCodecs {
 
   // This function takes 2 any result codecs and combines them into product
   // The order of combination does not matter
-  implicit def guessResultCodecWithFeedback[S, R, RT, FB, FBT](implicit rCodec: ResultCodec[S, R, RT], fbCodec: ResultCodec[S, FB, FBT]): ResultCodec[S, GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] = new ResultCodec[S, GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] {
-    def toDomain(settings: S, dto: GuessResultWithFeedback[RT, FBT]): Either[String, GuessResultWithFeedback[R, FB]] =
-      for {
-        guessResult <- rCodec.toDomain(settings, dto.guessResult)
-        feedback <- fbCodec.toDomain(settings, dto.feedback)
-      } yield GuessResultWithFeedback(guessResult, feedback)
+  implicit def guessResultCodecWithFeedback[R, RT, FB, FBT](implicit rCodec: ResultCodec[R, RT], fbCodec: ResultCodec[FB, FBT]): ResultCodec[GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] = new ResultCodec[GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] {
+    def toDomainUnsafe(dto: GuessResultWithFeedback[RT, FBT]): GuessResultWithFeedback[R, FB] = {
+      val guessResult = rCodec.toDomainUnsafe(dto.guessResult)
+      val feedback = fbCodec.toDomainUnsafe(dto.feedback)
+      GuessResultWithFeedback(guessResult, feedback)
+    }
 
-    override def toDto(domain: GuessResultWithFeedback[R, FB]): GuessResultWithFeedback[RT, FBT] =
+    def toDto(domain: GuessResultWithFeedback[R, FB]): GuessResultWithFeedback[RT, FBT] =
       GuessResultWithFeedback(
         rCodec.toDto(domain.guessResult),
         fbCodec.toDto(domain.feedback)

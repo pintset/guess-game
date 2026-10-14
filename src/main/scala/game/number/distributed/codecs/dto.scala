@@ -21,6 +21,9 @@ object dto {
   // TODO Сделать Guess[A]?
   implicit val guessCodec: GuessCodec[NumberGameSettings, Guess, Int] =
     new GuessCodec[NumberGameSettings, Guess, Int] {
+      def toDomainUnsafe(dto: Int): Guess =
+        Guess.unsafeOf(dto)
+
       def toDomain(settings: NumberGameSettings, dto: Int): Either[String, Guess] =
         Guess.make(settings, dto)
 
@@ -29,12 +32,10 @@ object dto {
     }
 
   // identity codec
-  implicit val feedbackCodec: ResultCodec[NumberGameSettings, Option[NumberGameFeedback], Option[NumberGameFeedback]] =
-    new ResultCodec[NumberGameSettings, Option[NumberGameFeedback], Option[NumberGameFeedback]] {
-      def toDomain(
-        settings: NumberGameSettings,
-        dto: Option[NumberGameFeedback]
-      ): Either[String, Option[NumberGameFeedback]] = Right(dto)
+  implicit val feedbackCodec: ResultCodec[Option[NumberGameFeedback], Option[NumberGameFeedback]] =
+    new ResultCodec[Option[NumberGameFeedback], Option[NumberGameFeedback]] {
+      def toDomainUnsafe(dto: Option[NumberGameFeedback]): Option[NumberGameFeedback] =
+        dto
 
       def toDto(domain: Option[NumberGameFeedback]): Option[NumberGameFeedback] =
         domain

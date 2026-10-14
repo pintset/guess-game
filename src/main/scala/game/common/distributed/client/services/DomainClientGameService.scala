@@ -17,7 +17,7 @@ object DomainClientGameService {
     def make[F[_]: MonadThrow, S, G, R, TS, TG, TR](implicit
       sCodec: SettingsCodec[S, TS],
       gCodec: GuessCodec[S, G, TG],
-      rCodec: ResultCodec[S, R, TR]
+      rCodec: ResultCodec[R, TR]
     ): GameServiceCodec[F, TS, TG, TR, S, G, R] =
       new GameServiceCodec[F, TS, TG, TR, S, G, R] {
         def encodeSettings(settings: S): F[TS] =
@@ -34,9 +34,9 @@ object DomainClientGameService {
             // TODO Но тебе тогда нужен gCodec, который умеет конвертировать в режиме unsafe. А это нужно передавать
             // TODO Какой-то маппер всё равно.
             def decodeResult(result: TR): F[R] =
-              rCodec.toDomain(settings, result)
-                .leftMap(Error.ValidationFailure)
-                .liftTo[F]
+              rCodec.toDomainUnsafe(result).pure[F]
+//                .leftMap(Error.ValidationFailure)
+//                .liftTo[F]
           }
             .pure[F]
       }

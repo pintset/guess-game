@@ -19,7 +19,7 @@ object DtoServerGameService {
     def make[F[_]: MonadThrow, S, G, R, TS, TG, TR](implicit
       sCodec: SettingsCodec[S, TS],
       gCodec: GuessCodec[S, G, TG],
-      rCodec: ResultCodec[S, R, TR]
+      rCodec: ResultCodec[R, TR]
     ): GameServiceCodec[F, S, G, R, TS, TG, TR] =
       new GameServiceCodec[F, S, G, R, TS, TG, TR] {
         def encodeSettings(settingsDto: TS): F[S] =

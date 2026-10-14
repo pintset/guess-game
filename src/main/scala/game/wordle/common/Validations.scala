@@ -6,7 +6,7 @@ object Validations {
     Either.cond(
       length == expectedLength,
       s,
-      s"Provided word is contains ${if (length < expectedLength) "less" else "more"} letters than $length: $expectedLength"
+      s"Provided word contains $length letters instead of $expectedLength"
     )
   }
 
@@ -15,7 +15,7 @@ object Validations {
     Either.cond(
       invalidLetters.isEmpty,
       s,
-      s"Provided word contains unallowable symbols: ${invalidLetters.mkString(", ")}."
+      s"Provided word contains symbol(s) which are not allowed: ${invalidLetters.distinct.mkString(", ")}."
     )
   }
 
@@ -24,5 +24,12 @@ object Validations {
       supportedWords.contains(s),
       s,
       s"This word is not supported: $s"
+    )
+
+  def isSupportedLanguage(supportedLanguages: Set[String], language: String): Either[String, String] =
+    Either.cond(
+      supportedLanguages.contains(language),
+      language,
+      s"""The language "$language" is not supported."""
     )
 }

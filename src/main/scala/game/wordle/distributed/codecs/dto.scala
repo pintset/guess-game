@@ -28,6 +28,9 @@ object dto {
   // На клиенте нет необходимости в том, чтобы
   implicit val guessCodec: GuessCodec[WordleSettings, Guess, String] =
     new GuessCodec[WordleSettings, Guess, String] {
+      def toDomainUnsafe(dto: String): Guess =
+        Guess.unsafeOf(dto)
+
       def toDomain(settingsCodec: WordleSettings, dto: String): Either[String, Guess] =
         Right(Guess.unsafeOf(dto))
 

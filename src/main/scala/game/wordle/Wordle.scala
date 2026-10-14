@@ -19,15 +19,18 @@ import game.common.distributed.server.services.DtoServerGameService
 import game.wordle.Type.HttpApp
 import game.wordle.common
 import game.wordle.distributed.dto.WordleSettingsDto
-import game.wordle.domain.{Guess, WordleSettings}
+import game.wordle.domain.{Guess, WordleSettings, WordleSettingsParser}
 import game.wordle.services.{ValidationParamsService, WordleGuessAnalyzer, WordleGuessParser, WordleSecretGenerator, Words}
 import org.http4s.{HttpRoutes, Uri}
 import org.http4s.server.Server
 import cats.implicits._
 import engine.feedback.domain.result
 import game.common.distributed.codecs.circe
+import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
+import game.wordle.distributed.client.services.WordleDomainClientGameService
 import game.wordle.distributed.server.{WordleRoutes, WordleRoutesValidationParams}
 import game.wordle.distributed.server.services.WordleDtoServerGameService
+import org.http4s.ember.client.EmberClientBuilder
 
 import scala.util.control.NoStackTrace
 
@@ -84,31 +87,38 @@ object Wordle {
   }
 
   object Http {
-//    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.HttpApp[F]] = {
-//      import game.wordle.common.GuessResultShowInstances._
-//      import game.common.distributed.codecs.circe._
-//      import game.wordle.distributed.codecs.circe._
-//
-//      val serviceResource: Resource[F, Type.Service.Dto[F]] =
-//        HttpClientGameService.make(uri)
-//
-//      serviceResource.map { service =>
-//        import game.wordle.distributed.codecs.dto._
-//        import game.common.distributed.codecs.ResultCodecs._
-//
-//        GuessGame.mkConsoleGame[F](
-//          DomainClientGameService.make(service),
-//          Console.settings,
-//          WordleGuessParser.make[F]
-//        ).asInstanceOf[Type.HttpApp[F]]
-//      }
-//    }
+    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.HttpApp[F]] = {
+      import game.wordle.common.GuessResultShowInstances._
+      import game.common.distributed.codecs.circe._
+      import game.wordle.distributed.codecs.circe._
 
-    def serverApp[F[_]: Async](uri: Uri): Resource[F, Server] =
-      Resource.eval(dtoService[F]) >>= { service =>
+      val serviceResource: Resource[F, Type.Service.Dto[F]] =
+        HttpClientGameService.make(uri)
+
+      val paramsServiceResource: Resource[F, ValidationParamsService[F]] =
+        EmberClientBuilder.default[F].build.map { client =>
+          ValidationParamsService.client(client, uri)
+        }
+
+      serviceResource.flatMap { service =>
+        paramsServiceResource.map { paramsService =>
+          import game.wordle.distributed.codecs.dto._
+          import game.common.distributed.codecs.ResultCodecs._
+
+          GuessGame.mkConsoleGame[F](
+            service.mapTypes(WordleDomainClientGameService.Codec.make),
+            Console.settings(paramsService),
+            WordleGuessParser.make[F](paramsService)
+          ).asInstanceOf[Type.HttpApp[F]]
+        }
+      }
+    }
+
+    def serverApp[F[_]: Async](uri: Uri): Resource[F, Server] = {
+      val paramsService = ValidationParamsService.server
+
+      Resource.eval(dtoService[F](paramsService)) >>= { service =>
         import game.wordle.distributed.codecs.circe._
-
-        val paramsService = ValidationParamsService.server
 
         val routesF: F[HttpRoutes[F]] =
           paramsService.getSupportedLanguages.map(
@@ -117,12 +127,13 @@ object Wordle {
 
         Resource.eval(routesF).flatMap(routes => Server.make(uri, service, routes))
       }
+    }
 
-//    // TODO uri as settings?
-//    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
-//      serverApp[F](uri).flatMap { _ =>
-//        clientApp[F](uri).evalMap { client: HttpApp[F] => client.runWithRecovery }
-//      }
+    // TODO uri as settings?
+    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
+      serverApp[F](uri).flatMap { _ =>
+        clientApp[F](uri).evalMap { client: HttpApp[F] => client.runWithRecovery }
+      }
   }
 
   def service[F[_]: Sync: Files]: F[Type.Service.Domain[F]] = {
@@ -136,11 +147,16 @@ object Wordle {
     }
   }
 
-  def dtoService[F[_]: Async]: F[Type.Service.Dto[F]] =
-    service[F].map { service =>
-//      import game.wordle.distributed.codecs.dto._
-//      import game.common.distributed.codecs.ResultCodecs._
+  def dtoService[F[_]: Async](validationParamsService: ValidationParamsService[F]): F[Type.Service.Dto[F]] =
+    service[F].flatMap { service =>
+      import game.wordle.distributed.codecs.dto._
+      import game.common.distributed.codecs.ResultCodecs._
 
-      WordleDtoServerGameService.make[F](service)
+      WordleDtoServerGameService.Codec.make(validationParamsService)
+        .map { codec =>
+          service.mapTypes(codec)
+        }
+      // WordleDtoServerGameService.make[F](service)
+      // service.mapTypes(DtoServerGameService.Codec.make)
     }
 }
