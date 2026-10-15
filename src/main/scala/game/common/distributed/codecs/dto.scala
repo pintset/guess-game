@@ -4,22 +4,63 @@ import game.common.distributed.codecs.circe.FeedbackDto
 
 // T – Transfer Object
 // D – Domain Object
+//trait ToDomainEncoder[P, D, T] {
+//  def toDomain(validationParams: P, dto: T): Either[String, D]
+//}
+//
+//trait ToDomainUnsafeEncoder[D, T] {
+//  def toDomainUnsafe(dto: T): D
+//}
+//
+//trait ToDtoEncoder[D, T] {
+//  def toDto(domain: D): T
+//}
 
-trait SettingsCodec[D, T] {
-  def toDomain(dto: T): Either[String, D]
-  def toDto(domain: D): T
+//
+
+trait ValidatedEncoder[P, ST, DT] {
+  def encode(validationParams: P, sourceType: ST): Either[String, DT]
 }
 
-trait GuessCodec[S, D, T] {
-  def toDomainUnsafe(dto: T): D
-  def toDomain(settings: S, dto: T): Either[String, D]
-  def toDto(domain: D): T
+trait UnsafeEncoder[ST, DT] {
+  def encode(sourceType: ST): DT
 }
 
-trait ResultCodec[D, T] {
-  def toDomainUnsafe(dto: T): D
-  def toDto(domain: D): T
-}
+//
+
+
+//trait SettingsCodec[D, T] {
+//  def toDomain(dto: T): Either[String, D]
+//  def toDto(domain: D): T
+//}
+//
+//trait UnsafeCodec[S, D, T] {
+//  def toDomain(settings: S, dto: T): Either[String, D]
+//  def toDto(domain: D): T
+//}
+//
+//trait SafeCodec[D, T] {
+//  def toDomain(dto: T): Either[String, D]
+//  def toDto(domain: D): T
+//}
+//
+//trait GuessCodec[S, D, T] {
+//  def toDomainUnsafe(dto: T): D
+//  def toDomain(settings: S, dto: T): Either[String, D]
+//  def toDto(domain: D): T
+//}
+//
+//trait ResultCodec[D, T] {
+//  def toDomainUnsafe(dto: T): D
+//  def toDto(domain: D): T
+//}
+
+//trait SettingsCodec[D, T] extends ToDomainEncoder[Any, D, T] with ToDtoEncoder[D, T]
+//
+//trait SafeGuessCodec[S, D, T] extends ToDomainEncoder[S, D, T] with ToDomainUnsafeEncoder[D, T] with ToDtoEncoder[D, T]
+//trait GuessCodec[D, T] extends ToDomainUnsafeEncoder[D, T] with ToDtoEncoder[D, T]
+//
+//trait ResultCodec[D, T] extends ToDomainUnsafeEncoder[D, T] with ToDtoEncoder[D, T]
 
 trait LowPriorityResultCodecs {
 //  implicit def optionFeedbackResultCodec[S, FB, FBT](implicit fbCodec: ResultCodec[S, FB, FBT]) = new ResultCodec[S, Option[FB], FeedbackDto[Option[FBT]]] {
@@ -40,12 +81,18 @@ trait LowPriorityResultCodecs {
 //      FeedbackDto(fbCodec.toDto(domain))
 //  }
 
-  implicit def feedbackResultCodec[FB, FBT](implicit fbCodec: ResultCodec[FB, FBT]) = new ResultCodec[FB, FeedbackDto[FBT]] {
-    def toDomainUnsafe(dto: FeedbackDto[FBT]): FB =
-      fbCodec.toDomainUnsafe(dto.feedback)
+  // Both unsafe
+  // FB => FeedbackDto[FBT]
+  // FeedbackDto[FBT] => FB
 
-    def toDto(domain: FB): FeedbackDto[FBT] =
-      FeedbackDto(fbCodec.toDto(domain))
+  implicit def toDomainFeedbackEncoder[FBT, FB](implicit toDomainFBEncoder: UnsafeEncoder[FBT, FB]) = new UnsafeEncoder[FeedbackDto[FBT], FB] {
+    def encode(dto: FeedbackDto[FBT]): FB =
+      toDomainFBEncoder.encode(dto.feedback)
+  }
+
+  implicit def toDtoFeedbackEncoder[FB, FBT](implicit toDtoFBEncoder: UnsafeEncoder[FB, FBT]) = new UnsafeEncoder[FB, FeedbackDto[FBT]] {
+    def encode(domain: FB): FeedbackDto[FBT] =
+      FeedbackDto(toDtoFBEncoder.encode(domain))
   }
 
   // --
@@ -66,22 +113,24 @@ trait MidPriorityResultCodecs extends LowPriorityResultCodecs {
 
   // S бы тут на входе не нужен был, если бы не GuessCodec. А в нём проблема в том, что он на все три функции требует S, а использует только в одной функции
   // Что плохо
-  implicit def guessResultCodec[S, G, GT](implicit gCodec: GuessCodec[S, G, GT]) = new ResultCodec[GuessResult[G], GuessResultDto[GT]] {
-    def toDomainUnsafe(dto: GuessResultDto[GT]): GuessResult[G] =
+  implicit def guessResultToDomainEncoder[GT, G](implicit toDomainGEncoder: UnsafeEncoder[GT, G]) = new UnsafeEncoder[GuessResultDto[GT], GuessResult[G]] {
+    def encode(dto: GuessResultDto[GT]): GuessResult[G] =
       dto.result match {
         case GuessResultStatusDto.AttemptsAvailable => GuessResult.AttemptsAvailable
         case GuessResultStatusDto.Won => GuessResult.GameFinished(GameResult.Won)
         // Will fail with exception if server responds improperly due missing Option: dto.secret.get
-        case GuessResultStatusDto.Lost => GuessResult.GameFinished(GameResult.Lost(gCodec.toDomainUnsafe(dto.secret.get)))
+        case GuessResultStatusDto.Lost => GuessResult.GameFinished(GameResult.Lost(toDomainGEncoder.encode(dto.secret.get)))
       }
+  }
 
-    def toDto(domain: GuessResult[G]): GuessResultDto[GT] =
+  implicit def guessResultToDtoEncoder[G, GT](implicit toDtoGEncoder: UnsafeEncoder[G, GT]) = new UnsafeEncoder[GuessResult[G], GuessResultDto[GT]] {
+    def encode(domain: GuessResult[G]): GuessResultDto[GT] =
       domain match {
         case GuessResult.AttemptsAvailable => GuessResultDto(GuessResultStatusDto.AttemptsAvailable, None)
         case GuessResult.GameFinished(gameResult) =>
           gameResult match {
             case GameResult.Won => GuessResultDto(GuessResultStatusDto.Won, None)
-            case GameResult.Lost(secret) => GuessResultDto(GuessResultStatusDto.Lost, Option(gCodec.toDto(secret)))
+            case GameResult.Lost(secret) => GuessResultDto(GuessResultStatusDto.Lost, Option(toDtoGEncoder.encode(secret)))
           }
       }
   }
@@ -119,19 +168,24 @@ object ResultCodecs extends MidPriorityResultCodecs {
 
   // This function takes 2 any result codecs and combines them into product
   // The order of combination does not matter
-  implicit def guessResultCodecWithFeedback[R, RT, FB, FBT](implicit rCodec: ResultCodec[R, RT], fbCodec: ResultCodec[FB, FBT]): ResultCodec[GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] = new ResultCodec[GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] {
-    def toDomainUnsafe(dto: GuessResultWithFeedback[RT, FBT]): GuessResultWithFeedback[R, FB] = {
-      val guessResult = rCodec.toDomainUnsafe(dto.guessResult)
-      val feedback = fbCodec.toDomainUnsafe(dto.feedback)
+  // Обе штуки ниже одинаковые
+  implicit def guessResultToDomainEncoderWithFeedback[RT, R, FBT, FB](implicit rCodec: UnsafeEncoder[RT, R], fbCodec: UnsafeEncoder[FBT, FB]): UnsafeEncoder[GuessResultWithFeedback[RT, FBT], GuessResultWithFeedback[R, FB]] = new UnsafeEncoder[GuessResultWithFeedback[RT, FBT], GuessResultWithFeedback[R, FB]] {
+    def encode(dto: GuessResultWithFeedback[RT, FBT]): GuessResultWithFeedback[R, FB] = {
+      val guessResult = rCodec.encode(dto.guessResult)
+      val feedback = fbCodec.encode(dto.feedback)
       GuessResultWithFeedback(guessResult, feedback)
     }
-
-    def toDto(domain: GuessResultWithFeedback[R, FB]): GuessResultWithFeedback[RT, FBT] =
-      GuessResultWithFeedback(
-        rCodec.toDto(domain.guessResult),
-        fbCodec.toDto(domain.feedback)
-      )
   }
+
+//  implicit def guessResultToDtoEncoderWithFeedback[R, RT, FB, FBT](implicit rCodec: UnsafeEncoder[R, RT], fbCodec: UnsafeEncoder[FB, FBT]): UnsafeEncoder[GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] = new UnsafeEncoder[GuessResultWithFeedback[R, FB], GuessResultWithFeedback[RT, FBT]] {
+//    def encode(domain: GuessResultWithFeedback[R, FB]): GuessResultWithFeedback[RT, FBT] =
+//      GuessResultWithFeedback(
+//        rCodec.encode(domain.guessResult),
+//        fbCodec.encode(domain.feedback)
+//      )
+//  }
+
+//////
 
 //  implicit def guessResultCodecWithFeedback[S, G, GT, FB, FBT](implicit rCodec: ResultCodec[S, GuessResult[G], GuessResultDto[GT]], fbCodec: ResultCodec[S, FB, FBT]) = new ResultCodec[S, GuessResultWithFeedback[GuessResult[G], FB], GuessResultWithFeedback[GuessResultDto[GT], FBT]] {
 //    def toDomain(settings: S, dto: GuessResultWithFeedback[GuessResultDto[GT], FBT]): Either[String, GuessResultWithFeedback[GuessResult[G], FB]] =

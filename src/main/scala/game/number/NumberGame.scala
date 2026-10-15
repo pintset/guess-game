@@ -99,8 +99,11 @@ object NumberGame {
         import game.number.distributed.codecs.dto._
         import game.common.distributed.codecs.ResultCodecs._
 
+        val service: Type.Service.Domain[F] =
+          serviceDto.mapTypes(DomainClientGameService.Codec.make)
+
         GuessGame.mkConsoleGame[F](
-          serviceDto.mapTypes(DomainClientGameService.Codec.make),
+          service,
           Console.settings,
           (s: NumberGameSettings) => NumberGameGuessParser.make[F](s).pure[F]
         ).asInstanceOf[Type.HttpApp[F]]
