@@ -18,9 +18,13 @@ import game.common.distributed.codecs.circe.FeedbackDto
 
 //
 
-trait ValidatedEncoder[P, ST, DT] {
-  def encode(validationParams: P, sourceType: ST): Either[String, DT]
+trait ValidatedEncoder[F[_], P, ST, DT] {
+  def encode(validationParams: P, sourceType: ST): F[Either[String, DT]]
 }
+
+//trait ValidatedEncoder[F[_], P, ST, DT] {
+//  def encode(validationParams: F[P], sourceType: ST): F[Either[String, DT]]
+//}
 
 trait UnsafeEncoder[ST, DT] {
   def encode(sourceType: ST): DT

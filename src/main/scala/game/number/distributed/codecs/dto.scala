@@ -1,18 +1,20 @@
 package game.number.distributed.codecs
 
+import cats.{Applicative, Id}
 import cats.data.NonEmptyChainImpl.catsDataInstancesForNonEmptyChainBinCompat1
-import cats.implicits.{catsSyntaxFoldOps, toBifunctorOps}
+import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxFoldOps, toBifunctorOps}
 import game.common.distributed.codecs.{UnsafeEncoder, ValidatedEncoder}
 import game.number.distributed.dto.NumberGameSettingsDto
 import game.number.domain.{Guess, NumberGameFeedback, NumberGameSettings}
 
 object dto {
-  implicit val settingsToDomainEncoder: ValidatedEncoder[Any, NumberGameSettingsDto, NumberGameSettings] =
-    new ValidatedEncoder[Any, NumberGameSettingsDto, NumberGameSettings] {
-      def encode(validationParams: Any, dto: NumberGameSettingsDto): Either[String, NumberGameSettings] =
+  implicit def settingsToDomainEncoder[F[_]: Applicative]: ValidatedEncoder[F, Any, NumberGameSettingsDto, NumberGameSettings] =
+    new ValidatedEncoder[F, Any, NumberGameSettingsDto, NumberGameSettings] {
+      def encode(validationParams: Any, dto: NumberGameSettingsDto): F[Either[String, NumberGameSettings]] =
         NumberGameSettings.make(dto.minNumber, dto.maxNumber, dto.maxNumberOfAttempts)
           .toEither
           .leftMap(_.mkString_("", "; ", ""))
+          .pure[F]
     }
 
   implicit val settingsToDtoEncoder: UnsafeEncoder[NumberGameSettings, NumberGameSettingsDto] =
@@ -24,10 +26,10 @@ object dto {
   ////
 
   // TODO Сделать Guess[A]?
-  implicit val guessToDomainSafeEncoder: ValidatedEncoder[NumberGameSettings, Int, Guess] =
-    new ValidatedEncoder[NumberGameSettings, Int, Guess] {
-      def encode(settings: NumberGameSettings, dto: Int): Either[String, Guess] =
-        Guess.make(settings, dto)
+  implicit def guessToDomainSafeEncoder[F[_]: Applicative]: ValidatedEncoder[F, NumberGameSettings, Int, Guess] =
+    new ValidatedEncoder[F, NumberGameSettings, Int, Guess] {
+      def encode(settings: NumberGameSettings, dto: Int): F[Either[String, Guess]] =
+        Guess.make(settings, dto).pure[F]
     }
 
   implicit val guessToDomainEncoder: UnsafeEncoder[Int, Guess] =
