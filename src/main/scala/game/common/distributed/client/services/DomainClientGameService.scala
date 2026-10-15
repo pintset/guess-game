@@ -33,8 +33,9 @@ object DomainClientGameService {
             // TODO Скорее всего на уровне Result она тебе никогда нужна.
             // TODO Но тебе тогда нужен gCodec, который умеет конвертировать в режиме unsafe. А это нужно передавать
             // TODO Какой-то маппер всё равно.
-            def decodeResult(result: TR): F[R] =
-              rCodec.encode(result).pure[F]
+            def decodeResult(result: TR): R =
+              rCodec.encode(result)
+              //rCodec.encode(result).pure[F]
 //                .leftMap(Error.ValidationFailure)
 //                .liftTo[F]
           }

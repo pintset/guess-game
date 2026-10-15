@@ -31,9 +31,9 @@ object DtoServerGameService {
               // gCodec.encode(settings, guessDto).leftMap(Error.ValidationFailure).liftTo[F]
               gCodec.encode(settings, guessDto).map(_.leftMap(Error.ValidationFailure)).rethrow
 
-            // TODO Remove F for result? Always without validation because it's a return type
-            def decodeResult(result: R): F[TR] =
-              rCodec.encode(result).pure[F]
+            def decodeResult(result: R): TR =
+              rCodec.encode(result)
+              // rCodec.encode(result).pure[F]
           }
             .pure[F]
       }

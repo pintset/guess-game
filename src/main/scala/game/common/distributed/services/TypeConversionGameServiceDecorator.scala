@@ -6,7 +6,7 @@ import engine.core.services.{GamePlay, GameService}
 
 trait GamePlayCodec[F[_], SG, SR, DG, DR] {
   def encodeGuess(guess: DG): F[SG]
-  def decodeResult(result: SR): F[DR]
+  def decodeResult(result: SR): DR
 }
 
 trait GameServiceCodec[F[_], SS, SG, SR, DS, DG, DR] {
@@ -30,7 +30,7 @@ object TypeConversionGameServiceDecorator {
             for {
               srcGuess  <- gamePlayCodec.encodeGuess(guess)
               srcResult <- srcGamePlay.makeGuess(srcGuess)
-              dstResult <- gamePlayCodec.decodeResult(srcResult)
+              dstResult  = gamePlayCodec.decodeResult(srcResult)
             } yield dstResult
         }
     }
