@@ -26,10 +26,9 @@ import org.http4s.server.Server
 import cats.implicits._
 import engine.feedback.domain.result
 import game.common.distributed.codecs.circe
+import game.common.distributed.services.GameServiceCodec
 import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
-import game.wordle.distributed.client.services.WordleDomainClientGameService
 import game.wordle.distributed.server.{WordleRoutes, WordleRoutesValidationParams}
-import game.wordle.distributed.server.services.WordleDtoServerGameService
 import org.http4s.ember.client.EmberClientBuilder
 
 import scala.util.control.NoStackTrace
@@ -100,13 +99,16 @@ object Wordle {
           ValidationParamsService.client(client, uri)
         }
 
-      serviceResource.flatMap { service =>
+      serviceResource.flatMap { serviceDto =>
         paramsServiceResource.map { paramsService =>
-          import game.wordle.distributed.codecs.dto._
+          import game.wordle.distributed.codecs.unsafeEncoders._
           import game.common.distributed.codecs.ResultCodecs._
 
+          val service: Type.Service.Domain[F] =
+            serviceDto.mapTypes(DomainClientGameService.Codec.make)
+
           GuessGame.mkConsoleGame[F](
-            service.mapTypes(WordleDomainClientGameService.Codec.make),
+            service,
             Console.settings(paramsService),
             WordleGuessParser.make[F](paramsService)
           ).asInstanceOf[Type.HttpApp[F]]
@@ -147,16 +149,23 @@ object Wordle {
     }
   }
 
-  def dtoService[F[_]: Async](validationParamsService: ValidationParamsService[F]): F[Type.Service.Dto[F]] =
-    service[F].flatMap { service =>
-      import game.wordle.distributed.codecs.dto._
+  def dtoService[F[_]: Async](validationParamsService: ValidationParamsService[F]): F[Type.Service.Dto[F]] = {
+    import game.wordle.distributed.codecs.safeEncoders
+
+    safeEncoders.makeEncoders[F](validationParamsService).flatMap { case (settingsEncoder, guessEncoder) =>
+      import game.wordle.distributed.codecs.unsafeEncoders._
       import game.common.distributed.codecs.ResultCodecs._
 
-      WordleDtoServerGameService.Codec.make(validationParamsService)
-        .map { codec =>
-          service.mapTypes(codec)
-        }
+      implicit val sEnc = settingsEncoder
+      implicit val gEnc = guessEncoder
+
+      service[F].map { service => service.mapTypes(DtoServerGameService.Codec.make) }
+
+//      WordleDtoServerGameService.Codec.make(validationParamsService)
+//        .map { codec =>
+//          service.mapTypes(codec)
+//        }
       // WordleDtoServerGameService.make[F](service)
-      // service.mapTypes(DtoServerGameService.Codec.make)
     }
+  }
 }

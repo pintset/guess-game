@@ -34,9 +34,6 @@ object dto {
 
   implicit val guessToDomainEncoder: UnsafeEncoder[Int, Guess] =
     new UnsafeEncoder[Int, Guess] {
-      def toDto(domain: Guess): Int =
-        domain.value
-
       def encode(dto: Int): Guess =
         Guess.unsafeOf(dto)
     }
