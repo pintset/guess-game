@@ -28,6 +28,7 @@ import engine.feedback.domain.result
 import game.common.distributed.codecs.circe
 import game.common.distributed.services.GameServiceCodec
 import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
+import game.wordle.distributed.client.services.HttpClient
 import game.wordle.distributed.server.{WordleRoutes, WordleRoutesValidationParams}
 import org.http4s.ember.client.EmberClientBuilder
 
@@ -96,7 +97,8 @@ object Wordle {
 
       val paramsServiceResource: Resource[F, ValidationParamsService[F]] =
         EmberClientBuilder.default[F].build.map { client =>
-          ValidationParamsService.client(client, uri)
+          val httpClient = HttpClient.make(client, uri)
+          ValidationParamsService.client(httpClient)
         }
 
       serviceResource.flatMap { serviceDto =>
