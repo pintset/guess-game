@@ -1,6 +1,6 @@
 package game.wordle.distributed.codecs
 
-import cats.Applicative
+import cats.{Applicative, Functor}
 import cats.effect.Concurrent
 import cats.effect.implicits.genConcurrentOps_
 import cats.implicits.{catsSyntaxApplicativeId, toFunctorOps}
@@ -9,7 +9,7 @@ import game.common.distributed.codecs.{UnsafeEncoder, ValidatedEncoder}
 import game.wordle.common.Validations
 import game.wordle.distributed.dto.WordleSettingsDto
 import game.wordle.domain.{Guess, ValidationParams, WordleSettings}
-import game.wordle.services.ValidationParamsService
+import game.wordle.services.{SupportedLanguages, ValidationParamsService}
 
 object unsafeEncoders {
   implicit val settingsToDtoEncoder: UnsafeEncoder[WordleSettings, WordleSettingsDto] =
@@ -32,11 +32,11 @@ object unsafeEncoders {
 }
 
 object safeEncoders {
-  def makeEncoders[F[_]: Concurrent](validationParamsService: ValidationParamsService[F]) =
-    validationParamsService.getSupportedLanguages
+  def settingsToDomainEncoder[F[_]: Concurrent](languages: SupportedLanguages[F]) =
+    languages.getSupportedLanguages
       .memoize
       .map { supportedLanguagesF =>
-        val settingsToDomainEncoder = new ValidatedEncoder[F, Any, WordleSettingsDto, WordleSettings] {
+        new ValidatedEncoder[F, Any, WordleSettingsDto, WordleSettings] {
           def encode(params: Any, settingsDto: WordleSettingsDto): F[Either[String, WordleSettings]] =
             supportedLanguagesF.map { supportedLanguages =>
               Validations.isSupportedLanguage(supportedLanguages, settingsDto.language).map { language =>
@@ -44,13 +44,13 @@ object safeEncoders {
               }
             }
         }
-
-        val guessToDomainEncoder = new ValidatedEncoder[F, WordleSettings, String, Guess] {
-          def encode(settings: WordleSettings, guess: String): F[Either[String, Guess]] =
-            validationParamsService.getValidationParams(settings.language)
-              .map { params => Guess.make(params, guess) }
-        }
-
-        (settingsToDomainEncoder, guessToDomainEncoder)
       }
+
+  def guessToDomainSafeEncoder[F[_]: Functor](validationParamsService: ValidationParamsService[F]) =
+    new ValidatedEncoder[F, WordleSettings, String, Guess] {
+      def encode(settings: WordleSettings, guess: String): F[Either[String, Guess]] =
+        validationParamsService.getValidationParams(settings.language)
+          .map { params => Guess.make(params, guess) }
+    }
+
 }

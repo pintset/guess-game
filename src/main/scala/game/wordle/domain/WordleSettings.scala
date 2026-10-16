@@ -9,7 +9,7 @@ import game.number.domain.NumberGameSettings
 import game.number.domain.NumberGameSettings.MinDistance
 import game.wordle.common.Validations
 import game.wordle.distributed.dto.WordleSettingsDto
-import game.wordle.services.ValidationParamsService
+import game.wordle.services.{SupportedLanguages, ValidationParamsService}
 
 // TODO File paths
 // val guessWordsPath: Path = Path("guess_words.txt")
@@ -35,8 +35,8 @@ trait Parser[F[_], I, O] {
 }
 
 object WordleSettingsParser {
-  def make[F[_]: Concurrent](validationParamsService: ValidationParamsService[F]): F[Parser[F, WordleSettingsDto, WordleSettings]] =
-    validationParamsService.getSupportedLanguages
+  def make[F[_]: Concurrent](languages: SupportedLanguages[F]): F[Parser[F, WordleSettingsDto, WordleSettings]] =
+    languages.getSupportedLanguages
       .memoize
       .map { supportedLanguagesF =>
         new Parser[F, WordleSettingsDto, WordleSettings] {

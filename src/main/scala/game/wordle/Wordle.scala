@@ -20,7 +20,7 @@ import game.wordle.Type.HttpApp
 import game.wordle.common
 import game.wordle.distributed.dto.WordleSettingsDto
 import game.wordle.domain.{Guess, WordleSettings, WordleSettingsParser}
-import game.wordle.services.{ValidationParamsService, WordleGuessAnalyzer, WordleGuessParser, WordleSecretGenerator, Words}
+import game.wordle.services.{SupportedLanguages, ValidationParamsService, WordleGuessAnalyzer, WordleGuessParser, WordleSecretGenerator, Words}
 import org.http4s.{HttpRoutes, Uri}
 import org.http4s.server.Server
 import cats.implicits._
@@ -57,11 +57,11 @@ object Wordle {
 
     // TODO Add number of attempts
     // TODO In case language is single make it default and skip language selection prompt
-    def settings[F[_]: Sync: Files: Terminal](paramsService: ValidationParamsService[F]): GameSettings[F, WordleSettings] =
+    def settings[F[_]: Sync: Files: Terminal](languages: SupportedLanguages[F]): GameSettings[F, WordleSettings] =
       new GameSettings[F, WordleSettings] {
         def getSettings: F[WordleSettings] =
           for {
-            supportedLanguages <- paramsService.getSupportedLanguages
+            supportedLanguages <- languages.getSupportedLanguages
             _ <- ApplicativeThrow[F].raiseWhen(supportedLanguages.isEmpty)(FailedToFindWordBanks)
 
             language <-
@@ -74,12 +74,13 @@ object Wordle {
     def app[F[_]: Async: Terminal]: F[Type.App[F]] = {
       import game.wordle.common.GuessResultShowInstances._
 
+      val supportedLanguages = SupportedLanguages.server[F]
       val paramsService = ValidationParamsService.server[F]
 
       Wordle.service.map { service =>
         GuessGame.mkConsoleGame[F](
           service,
-          settings(paramsService),
+          settings(supportedLanguages),
           WordleGuessParser.make[F](paramsService)
         )
       }
@@ -95,14 +96,17 @@ object Wordle {
       val serviceResource: Resource[F, Type.Service.Dto[F]] =
         HttpClientGameService.make(uri)
 
-      val paramsServiceResource: Resource[F, ValidationParamsService[F]] =
+      val paramsServiceResource: Resource[F, (SupportedLanguages[F], ValidationParamsService[F])] =
         EmberClientBuilder.default[F].build.map { client =>
           val httpClient = HttpClient.make(client, uri)
-          ValidationParamsService.client(httpClient)
+
+          val languages = SupportedLanguages.client(httpClient)
+          val params = ValidationParamsService.client(httpClient)
+          (languages, params)
         }
 
       serviceResource.flatMap { serviceDto =>
-        paramsServiceResource.map { paramsService =>
+        paramsServiceResource.map { case (languages, params) =>
           import game.wordle.distributed.codecs.unsafeEncoders._
           import game.common.distributed.codecs.ResultCodecs._
 
@@ -111,21 +115,22 @@ object Wordle {
 
           GuessGame.mkConsoleGame[F](
             service,
-            Console.settings(paramsService),
-            WordleGuessParser.make[F](paramsService)
+            Console.settings(languages),
+            WordleGuessParser.make[F](params)
           ).asInstanceOf[Type.HttpApp[F]]
         }
       }
     }
 
     def serverApp[F[_]: Async](uri: Uri): Resource[F, Server] = {
+      val languages = SupportedLanguages.server
       val paramsService = ValidationParamsService.server
 
-      Resource.eval(dtoService[F](paramsService)) >>= { service =>
+      Resource.eval(dtoService[F](languages, paramsService)) >>= { service =>
         import game.wordle.distributed.codecs.circe._
 
         val routesF: F[HttpRoutes[F]] =
-          paramsService.getSupportedLanguages.map(
+          languages.getSupportedLanguages.map(
             languages => WordleRoutes.make[F](languages) <+> WordleRoutesValidationParams.make(paramsService)
           )
 
@@ -151,23 +156,15 @@ object Wordle {
     }
   }
 
-  def dtoService[F[_]: Async](validationParamsService: ValidationParamsService[F]): F[Type.Service.Dto[F]] = {
+  def dtoService[F[_]: Async](languages: SupportedLanguages[F], validationParamsService: ValidationParamsService[F]): F[Type.Service.Dto[F]] = {
     import game.wordle.distributed.codecs.safeEncoders
 
-    safeEncoders.makeEncoders[F](validationParamsService).flatMap { case (settingsEncoder, guessEncoder) =>
+    safeEncoders.settingsToDomainEncoder[F](languages).flatMap { implicit settingsEncoder =>
+      implicit val guessEncoder = safeEncoders.guessToDomainSafeEncoder(validationParamsService)
       import game.wordle.distributed.codecs.unsafeEncoders._
       import game.common.distributed.codecs.ResultCodecs._
 
-      implicit val sEnc = settingsEncoder
-      implicit val gEnc = guessEncoder
-
       service[F].map { service => service.mapTypes(DtoServerGameService.Codec.make) }
-
-//      WordleDtoServerGameService.Codec.make(validationParamsService)
-//        .map { codec =>
-//          service.mapTypes(codec)
-//        }
-      // WordleDtoServerGameService.make[F](service)
     }
   }
 }
