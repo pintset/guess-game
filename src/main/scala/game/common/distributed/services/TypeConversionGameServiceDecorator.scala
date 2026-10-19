@@ -22,9 +22,9 @@ object TypeConversionGameServiceDecorator {
     new GameService[F, DS, DG, DR] {
       def createGame(settings: DS): F[GamePlay[F, DG, DR]] =
         for {
-          srcSettings    <- gameServiceCodec.encodeSettings(settings)
-          srcGamePlay    <- srcService.createGame(srcSettings)
-          gamePlayCodec  <- gameServiceCodec.makeGamePlayCodec(srcSettings, settings)
+          srcSettings   <- gameServiceCodec.encodeSettings(settings)
+          srcGamePlay   <- srcService.createGame(srcSettings)
+          gamePlayCodec <- gameServiceCodec.makeGamePlayCodec(srcSettings, settings)
         } yield new GamePlay[F, DG, DR] {
           def makeGuess(guess: DG): F[DR] =
             for {

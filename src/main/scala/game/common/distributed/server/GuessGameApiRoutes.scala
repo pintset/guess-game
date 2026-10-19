@@ -3,10 +3,11 @@ package game.common.distributed.server
 import cats.MonadThrow
 import cats.effect._
 import cats.implicits._
+import engine.core.domain.ValidationFailure
 import game.common.distributed.codecs.circe.gameIdCodec
 import game.common.distributed.codecs.circe.guessRequestDecoder
 import game.common.distributed.dto.{GameId, GuessRequest}
-import game.common.distributed.server.services.{GuardedGuessGameApi, DtoServerGameService, ServerGuessGameApi}
+import game.common.distributed.server.services.{DtoServerGameService, GuardedGuessGameApi, ServerGuessGameApi}
 import game.common.distributed.services.GuessGameApi
 import io.circe.generic.semiauto.deriveCodec
 import io.circe.{Codec, Decoder, Encoder}
@@ -45,7 +46,7 @@ object GuessGameApiRoutes {
           guessGameApi.guess(GameId(req.gameId), req.guess)
             .flatMap(Ok(_))
             .handleErrorWith {
-              case DtoServerGameService.Error.ValidationFailure(err) =>
+              case ValidationFailure(err) =>
                 BadRequest(ErrorResponse(err))
               case ServerGuessGameApi.Error.GameNotFound(gameId) =>
                 NotFound(ErrorResponse(s"Game with id ${gameId.uuid} does not exist."))

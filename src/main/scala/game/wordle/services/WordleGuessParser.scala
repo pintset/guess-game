@@ -6,6 +6,7 @@ import cats.effect.implicits.genConcurrentOps_
 import cats.effect.kernel.Concurrent
 import cats.implicits.{catsSyntaxFlatMapOps, toFlatMapOps, toFunctorOps}
 import cats.syntax.either._
+import engine.core.domain.ValidationFailure
 import engine.core.services.GuessParser
 import fs2.io.file.Files
 import game.wordle.domain.{Guess, ValidationParams, WordleSettings}
@@ -46,7 +47,7 @@ object WordleGuessParser {
             paramsF >>= { params =>
               Guess
                 .make(params, s)
-                .leftMap(s => new IllegalArgumentException(s))
+                .leftMap(ValidationFailure)
                 .liftTo[F]
             }
         }

@@ -9,10 +9,6 @@ import game.common.distributed.services.{GamePlayCodec, GameServiceCodec}
 import scala.util.control.NoStackTrace
 
 object DomainClientGameService {
-  object Error {
-    case class ValidationFailure(message: String) extends NoStackTrace
-  }
-
   object Codec {
     def make[F[_]: MonadThrow, S, G, R, TS, TG, TR](implicit
       sCodec: UnsafeEncoder[S, TS],
