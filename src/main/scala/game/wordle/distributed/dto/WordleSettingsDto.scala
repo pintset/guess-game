@@ -1,16 +1,6 @@
 package game.wordle.distributed.dto
 
-import game.wordle.domain.WordleSettings
-
-case class WordleSettingsDto private(
+case class WordleSettingsDto(
   language: String,
   maxNumberOfAttempts: Int
 )
-
-object WordleSettingsDto {
-  def fromDomain(settings: WordleSettings): WordleSettingsDto =
-    WordleSettingsDto(
-      settings.language,
-      settings.maxNumberOfAttempts
-    )
-}

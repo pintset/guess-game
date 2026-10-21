@@ -16,7 +16,7 @@ import game.number.common.{GuessResultShowInstances, Validations}
 import domain.{Guess, NumberGameFeedback, NumberGameSettings}
 import engine.core.domain.GameConfig
 import engine.core.effects.Terminal
-import game.common.distributed.client.services.{DomainClientGameService, HttpClientGameService}
+import game.common.distributed.client.services.{ClientGameService, ClientGuessGameApi, DomainClientGameService, HttpClient, HttpClientGameService}
 import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
 import game.number.distributed.dto.NumberGameSettingsDto
 import game.number.services.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}
@@ -91,13 +91,12 @@ object NumberGame {
       import GuessResultShowInstances._
       import game.common.distributed.codecs.circe._
       import game.number.distributed.codecs.circe._
+      import game.number.distributed.codecs.dto._
+      import game.common.distributed.codecs.ResultEncoders._
 
-      val serviceResource: Resource[F, Type.Service.Dto[F]] =
-        HttpClientGameService.make(uri)
-
-      serviceResource.map { serviceDto =>
-        import game.number.distributed.codecs.dto._
-        import game.common.distributed.codecs.ResultCodecs._
+      HttpClient.mkEmberClient(uri).map { client =>
+        val serviceDto: Type.Service.Dto[F] =
+          HttpClientGameService.make(client)
 
         val service: Type.Service.Domain[F] =
           serviceDto.mapTypes(DomainClientGameService.Codec.make)
@@ -138,7 +137,7 @@ object NumberGame {
   def dtoService[F[_]: Async]: F[Type.Service.Dto[F]] =
     service[F].map { service =>
       import game.number.distributed.codecs.dto._
-      import game.common.distributed.codecs.ResultCodecs._
+      import game.common.distributed.codecs.ResultEncoders._
 
       service.mapTypes(DtoServerGameService.Codec.make)
     }

@@ -7,7 +7,7 @@ import engine.core.domain.ValidationFailure
 import game.common.distributed.codecs.circe.gameIdCodec
 import game.common.distributed.codecs.circe.guessRequestDecoder
 import game.common.distributed.dto.{GameId, GuessRequest}
-import game.common.distributed.server.services.{DtoServerGameService, GuardedGuessGameApi, ServerGuessGameApi}
+import game.common.distributed.server.services.{GuardedGuessGameApi, ServerGuessGameApi}
 import game.common.distributed.services.GuessGameApi
 import io.circe.generic.semiauto.deriveCodec
 import io.circe.{Codec, Decoder, Encoder}

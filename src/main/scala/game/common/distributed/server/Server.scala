@@ -1,7 +1,5 @@
 package game.common.distributed.server
 
-import cats.MonoidK
-import cats.data.{Kleisli, OptionT}
 import cats.effect.{Async, Resource}
 import com.comcast.ip4s.{Host, Port}
 import org.http4s.ember.server.EmberServerBuilder
@@ -12,8 +10,7 @@ import engine.core.services.GameService
 import game.common.distributed.server.services.GuardedGuessGameApi.GuessGameApiOps
 import game.common.distributed.server.services.ServerGuessGameApi
 import io.circe.{Decoder, Encoder}
-import org.http4s.HttpRoutes.liftF
-import org.http4s.{HttpApp, HttpRoutes, Uri}
+import org.http4s.{HttpRoutes, Uri}
 import org.http4s.server.Server
 
 object GuessGameRoutes {
@@ -26,17 +23,6 @@ object GuessGameRoutes {
         .map(GuessGameApiRoutes.make(_))
     }
 }
-
-//object HttpApp {
-//  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](
-//    gameService: GameService[F, S, G, R]
-//  ): Resource[F, HttpApp[F]] =
-//    ServerGuessGameApi.make[F, S, G, R](gameService) >>= { guessGameApi =>
-//      Resource.eval(guessGameApi.guarded).map { guessGameApi =>
-//        GuessGameApiRoutes.make(guessGameApi).orNotFound
-//      }
-//    }
-//}
 
 object Server {
   def mkEmber[F[_]: Async](

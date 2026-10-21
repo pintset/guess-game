@@ -9,7 +9,7 @@ import game.number.domain.NumberGameSettings
 import game.number.domain.NumberGameSettings.MinDistance
 import game.wordle.common.Validations
 import game.wordle.distributed.dto.WordleSettingsDto
-import game.wordle.services.{SupportedLanguages, ValidationParamsService}
+import game.wordle.services.{SupportedLanguages, WordPropertiesService}
 
 // TODO File paths
 // val guessWordsPath: Path = Path("guess_words.txt")

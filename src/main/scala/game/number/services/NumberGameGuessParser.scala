@@ -9,7 +9,7 @@ import game.number.domain.{Guess, NumberGameSettings}
 object NumberGameGuessParser {
   def make[F[_]: MonadThrow](numberGameSettings: NumberGameSettings): GuessParser[F, Guess] = s =>
     Guess
-      .parse(s, numberGameSettings)
+      .parse(s.trim, numberGameSettings)
       .leftMap(ValidationFailure)
       .liftTo[F]
 }

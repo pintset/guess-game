@@ -1,15 +1,14 @@
 package game.wordle.distributed.codecs
 
-import cats.{Applicative, Functor}
+import cats.Functor
 import cats.effect.Concurrent
 import cats.effect.implicits.genConcurrentOps_
-import cats.implicits.{catsSyntaxApplicativeId, toFunctorOps}
-import fs2.io.file.Path
+import cats.implicits.toFunctorOps
 import game.common.distributed.codecs.{UnsafeEncoder, ValidatedEncoder}
 import game.wordle.common.Validations
 import game.wordle.distributed.dto.WordleSettingsDto
-import game.wordle.domain.{Guess, ValidationParams, WordleSettings}
-import game.wordle.services.{SupportedLanguages, ValidationParamsService}
+import game.wordle.domain.{Guess, WordProperties, WordleSettings}
+import game.wordle.services.{SupportedLanguages, WordPropertiesService}
 
 object unsafeEncoders {
   implicit val settingsToDtoEncoder: UnsafeEncoder[WordleSettings, WordleSettingsDto] =
@@ -32,7 +31,9 @@ object unsafeEncoders {
 }
 
 object safeEncoders {
-  def settingsToDomainEncoder[F[_]: Concurrent](languages: SupportedLanguages[F]) =
+  def settingsToDomainEncoder[F[_]: Concurrent](
+    languages: SupportedLanguages[F]
+  ): F[ValidatedEncoder[F, Any, WordleSettingsDto, WordleSettings]] =
     languages.getSupportedLanguages
       .memoize
       .map { supportedLanguagesF =>
@@ -46,11 +47,9 @@ object safeEncoders {
         }
       }
 
-  def guessToDomainSafeEncoder[F[_]: Functor](validationParamsService: ValidationParamsService[F]) =
-    new ValidatedEncoder[F, WordleSettings, String, Guess] {
-      def encode(settings: WordleSettings, guess: String): F[Either[String, Guess]] =
-        validationParamsService.getValidationParams(settings.language)
-          .map { params => Guess.make(params, guess) }
-    }
-
+  def guessToDomainSafeEncoder[F[_]: Functor](
+    wordPropertiesService: WordPropertiesService[F]
+  ): ValidatedEncoder[F, WordleSettings, String, Guess] = (settings, guess) =>
+    wordPropertiesService.getWordProperties(settings.language)
+      .map { params => Guess.make(params, guess) }
 }

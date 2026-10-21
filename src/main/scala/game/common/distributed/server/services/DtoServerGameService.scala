@@ -7,8 +7,6 @@ import engine.core.domain.ValidationFailure
 import game.common.distributed.codecs.{UnsafeEncoder, ValidatedEncoder}
 import game.common.distributed.services.{GamePlayCodec, GameServiceCodec}
 
-import scala.util.control.NoStackTrace
-
 object DtoServerGameService {
   // TODO Server Side codec. Requires validation because can be accessed directly
   object Codec {
@@ -19,18 +17,15 @@ object DtoServerGameService {
     ): GameServiceCodec[F, S, G, R, TS, TG, TR] =
       new GameServiceCodec[F, S, G, R, TS, TG, TR] {
         def encodeSettings(settingsDto: TS): F[S] =
-          // sCodec.encode((), settingsDto).leftMap(Error.ValidationFailure).liftTo[F]
           sCodec.encode((), settingsDto).map(_.leftMap(ValidationFailure)).rethrow
 
         def makeGamePlayCodec(settings: S, dtoSettings: TS): F[GamePlayCodec[F, G, R, TG, TR]] =
           new GamePlayCodec[F, G, R, TG, TR] {
             def encodeGuess(guessDto: TG): F[G] =
-              // gCodec.encode(settings, guessDto).leftMap(Error.ValidationFailure).liftTo[F]
               gCodec.encode(settings, guessDto).map(_.leftMap(ValidationFailure)).rethrow
 
             def decodeResult(result: R): TR =
               rCodec.encode(result)
-              // rCodec.encode(result).pure[F]
           }
             .pure[F]
       }

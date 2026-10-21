@@ -1,28 +1,29 @@
-package game.wordle.distributed.client.services
+package game.common.distributed.client.services
 
-import cats.effect.kernel.Concurrent
+import cats.effect.Async
+import cats.effect.kernel.{Concurrent, Resource}
 import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
 import game.common.distributed.server.GuessGameApiRoutes.ErrorResponse
 import io.circe.Decoder
 import io.circe.parser.decode
-import org.http4s.{InvalidMessageBodyFailure, Request, Uri}
 import org.http4s.circe.CirceEntityCodec._
+import org.http4s.ember.client.EmberClientBuilder
+import org.http4s.{InvalidMessageBodyFailure, Request, Status, Uri}
 
 import scala.util.control.NoStackTrace
 
-// R – Response
 trait HttpClient[F[_]] {
-  def expect[R: Decoder](request: Request[F]): F[R]
+  def expect[R](request: Request[F])(implicit responseDecoder: Decoder[R]): F[R]
 }
 
 object HttpClient {
   sealed trait Error extends NoStackTrace
 
-  // TODO Make common, so extension works (the same with ValidationError)
   object Error {
     case class ServerUnavailable(message: String) extends Error
     case class UnsupportedServerResponse(message: String) extends Error
     case class RequestServingFailed(serverResponse: String) extends Error
+    case object ResourceNotFound extends Error
   }
 
   def make[F[_]: Concurrent](client: org.http4s.client.Client[F], host: Uri): HttpClient[F] =
@@ -41,6 +42,8 @@ object HttpClient {
               case failure: InvalidMessageBodyFailure =>
                 Error.UnsupportedServerResponse(failure.message)
             }
+          else if (response.status == Status.NotFound)
+            Error.ResourceNotFound.raiseError[F, R]
           else {
             response.body
               .through(fs2.text.utf8.decode)
@@ -61,4 +64,9 @@ object HttpClient {
             Error.ServerUnavailable(ex.getMessage)
         }
     }
+
+  def mkEmberClient[F[_]: Async](uri: Uri): Resource[F, HttpClient[F]] =
+    EmberClientBuilder.default[F].build
+      // .map { org.http4s.client.middleware.Logger(logHeaders = false, logBody = true) }
+      .map { client => HttpClient.make(client, uri) }
 }
