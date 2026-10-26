@@ -59,8 +59,8 @@ object GuessGameApiRoutes {
 
   def make[F[_]: Concurrent, S: Decoder, G: Decoder, R: Encoder](
     guessGameApi: GuessGameApi[F, S, G, R])(
-    // errorHandler: PartialFunction[Throwable, F[Response[F]]]
-    errorHandler: PartialFunction[Throwable, Response[F]]
+    errorHandler: PartialFunction[Throwable, F[Response[F]]]
+    // errorHandler: PartialFunction[Throwable, Response[F]]
   ): HttpRoutes[F] = {
     val dsl = new Http4sDsl[F] {}
     import dsl._
@@ -116,13 +116,13 @@ object GuessGameApiRoutes {
       case req @ POST -> Root / "guess" =>
         req.parse[GuessRequest[G]] { req =>
           guessGameApi.guess(GameId(req.gameId), req.guess).flatMap(Ok(_))
-            .handleError(errorHandler)
+            .handleErrorWith(errorHandler)
         }
 
       case req @ POST -> Root / "start" =>
         req.parse[S] { settings =>
           guessGameApi.startGame(settings).flatMap(Created(_))
-            .handleError(errorHandler)
+            .handleErrorWith(errorHandler)
         }
     }
   }
@@ -146,58 +146,25 @@ object GuessGameApiRoutes {
       val dsl = new Http4sDsl[F] {}
       import dsl._
 
-//      val httpRoutes: HttpRoutes[F] = make(guessGameApi) {
-//        case err @ ValidationFailure(_) =>
-//          BadRequest(ErrorResponse.from(err))
-//        case err @ ServerGuessGameApi.Error.GameNotFound(_) =>
-//          NotFound(ErrorResponse.from(err))
-//        case err @GuardedGuessGameApi.Error.ConcurrentGuessRequest =>
-//          Conflict(ErrorResponse.from(err))
-//        case err @ ServerGuessGameApi.Error.ServerIsFull =>
-//          ServiceUnavailable(ErrorResponse.from(err))
-//      }
-
-//      val wsRoutes: WebSocketBuilder2[F] => HttpRoutes[F] = builder => WsGuessGameApiRoutes.make(guessGameApi, builder) {
-//        case err @ ValidationFailure(_) =>
-//          ErrorResponse.from(err).asJson.toString
-//        case err @ ServerGuessGameApi.Error.ServerIsFull =>
-//          ErrorResponse.from(err).asJson.toString
-//        case err @ ServerGuessGameApi.Error.GameNotFound(_) =>
-//          ErrorResponse.from(err).asJson.toString
-//        case err @ GuardedGuessGameApi.Error.ConcurrentGuessRequest =>
-//          ErrorResponse.from(err).asJson.toString
-//      }
-
-//      val wsRoutes: WebSocketBuilder2[F] => HttpRoutes[F] = builder => WsGuessGameApiRoutes.make(guessGameApi, builder) {
-//        case err @ (ValidationFailure(_)
-//                    | ServerGuessGameApi.Error.ServerIsFull
-//                    | ServerGuessGameApi.Error.GameNotFound(_)
-//                    | GuardedGuessGameApi.Error.ConcurrentGuessRequest) =>
-//          ErrorResponse.from(err).asJson.toString
-//      }
-
-      val statusHandler: PartialFunction[Throwable, (Throwable, Status)] = {
+      val httpRoutes: HttpRoutes[F] = make(guessGameApi) {
         case err @ ValidationFailure(_) =>
-          (err, Status.BadRequest)
+          BadRequest(ErrorResponse.from(err))
         case err @ ServerGuessGameApi.Error.GameNotFound(_) =>
-          (err, Status.NotFound)
+          NotFound(ErrorResponse.from(err))
         case err @GuardedGuessGameApi.Error.ConcurrentGuessRequest =>
-          (err, Status.Conflict)
+          Conflict(ErrorResponse.from(err))
         case err @ ServerGuessGameApi.Error.ServerIsFull =>
-          (err, Status.ServiceUnavailable)
+          ServiceUnavailable(ErrorResponse.from(err))
       }
 
-      val handler: PartialFunction[Throwable, (ErrorResponse, Status)] =
-        statusHandler.map { case (err, status) =>
-          (ErrorResponse.from(err), status)
-        }
+      val wsRoutes: WebSocketBuilder2[F] => HttpRoutes[F] = builder => WsGuessGameApiRoutes.make(guessGameApi, builder) {
+        case err @ (ValidationFailure(_)
+                    | ServerGuessGameApi.Error.ServerIsFull
+                    | ServerGuessGameApi.Error.GameNotFound(_)
+                    | GuardedGuessGameApi.Error.ConcurrentGuessRequest) =>
+          ErrorResponse.from(err).asJson.toString
+      }
 
-      val httpHandler: PartialFunction[Throwable, Response[F]] =
-        handler.map { case (err, status) => Response[F](status).withEntity(err) }
-
-      val wsHandler: PartialFunction[Throwable, String] =
-        handler.map { case (err, _) => err.asJson.toString }
-
-      builder => make(guessGameApi)(httpHandler) <+> WsGuessGameApiRoutes.make(guessGameApi, builder)(wsHandler)
+      builder => httpRoutes <+> wsRoutes(builder)
     }
 }
