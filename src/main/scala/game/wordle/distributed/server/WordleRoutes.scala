@@ -1,7 +1,7 @@
 package game.wordle.distributed.server
 
 import cats.effect.Concurrent
-import game.common.distributed.server.GuessGameApiRoutes.RequestDecoder
+import game.common.distributed.server.routes.HttpGuessGameApiRoutes.RequestDecoder
 import game.wordle.distributed.dto.WordPropertiesRequest
 import org.http4s.HttpRoutes
 import org.http4s.dsl.Http4sDsl

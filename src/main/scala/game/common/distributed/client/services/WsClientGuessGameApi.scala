@@ -2,19 +2,15 @@ package game.common.distributed.client.services
 
 import cats.implicits.{catsSyntaxApplyOps, toFunctorOps}
 import game.common.distributed.codecs.circe.gameIdCodec
-import game.common.distributed.dto.{GameId, GuessRequest, Message}
+import game.common.distributed.dto.{ErrorResponse, GameId, GuessRequest, Message}
 import game.common.distributed.services.GuessGameApi
 import io.circe.syntax.EncoderOps
 import io.circe.{Decoder, Encoder}
 import io.circe.parser.decode
-import org.http4s.Uri
-import org.http4s.client.websocket.{WSConnectionHighLevel, WSFrame, WSRequest}
+import org.http4s.client.websocket.{WSConnectionHighLevel, WSFrame}
 import game.common.distributed.codecs.circe._
-import cats.effect.{Async, Resource, Sync}
+import cats.effect.Sync
 import cats.syntax.flatMap._
-import engine.core.services
-import game.common.distributed.server.GuessGameApiRoutes.ErrorResponse
-import org.http4s.jdkhttpclient.JdkWSClient
 
 // TODO Make separate ws client with expect. Try to combine Http and ws somehow
 object WsClientGuessGameApi {

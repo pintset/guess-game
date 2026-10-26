@@ -1,21 +1,18 @@
-package game.common.distributed.server
+package game.common.distributed.server.routes
 
 import cats.effect.Concurrent
-import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxApplicativeId, toFunctorOps, toTraverseOps}
-import engine.core.domain.ValidationFailure
+import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeId, toFunctorOps}
 import fs2.Pipe
+import game.common.distributed.codecs.circe._
 import game.common.distributed.dto.{GameId, Message}
 import game.common.distributed.services.GuessGameApi
-import io.circe.{Decoder, Encoder}
 import io.circe.parser.decode
+import io.circe.syntax.EncoderOps
+import io.circe.{Decoder, Encoder}
 import org.http4s.HttpRoutes
 import org.http4s.dsl.Http4sDsl
 import org.http4s.server.websocket.WebSocketBuilder2
 import org.http4s.websocket.WebSocketFrame
-import game.common.distributed.codecs.circe._
-import game.common.distributed.server.GuessGameApiRoutes.ErrorResponse
-import game.common.distributed.server.services.{GuardedGuessGameApi, ServerGuessGameApi}
-import io.circe.syntax.EncoderOps
 
 object WsGuessGameApiRoutes {
   def make[F[_]: Concurrent, S: Decoder, G: Decoder, R: Encoder](
@@ -25,22 +22,6 @@ object WsGuessGameApiRoutes {
   ): HttpRoutes[F] = {
     val dsl = new Http4sDsl[F] {}
     import dsl._
-
-//    def handleWith(fa: F[String]): F[String] =
-//      fa.handleErrorWith { err =>
-//        errorHandler.applyOrElse(err, (e: Throwable) => e.raiseError[F, String])
-//      }
-
-//    val partialFunction: PartialFunction[Throwable, String] = {
-//      case err @ ValidationFailure(_) =>
-//        ErrorResponse.from(err).asJson.toString
-//      case err @ ServerGuessGameApi.Error.ServerIsFull =>
-//        ErrorResponse.from(err).asJson.toString
-//      case err @ ServerGuessGameApi.Error.GameNotFound(_) =>
-//        ErrorResponse.from(err).asJson.toString
-//      case err @ GuardedGuessGameApi.Error.ConcurrentGuessRequest =>
-//        ErrorResponse.from(err).asJson.toString
-//    }
 
     HttpRoutes.of[F] {
       case GET -> Root =>

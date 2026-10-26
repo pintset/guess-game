@@ -7,25 +7,11 @@ import org.http4s.implicits.http4sKleisliResponseSyntaxOptionT
 import cats.implicits._
 import engine.core.domain.GameStatus
 import engine.core.services.GameService
-import game.common.distributed.server.services.GuardedGuessGameApi.GuessGameApiOps
-import game.common.distributed.server.services.ServerGuessGameApi
+import game.common.distributed.server.routes.GuessGameRoutes
 import io.circe.{Decoder, Encoder}
 import org.http4s.{HttpRoutes, Uri}
 import org.http4s.server.Server
 import org.http4s.server.websocket.WebSocketBuilder2
-
-//object GuessGameRoutes {
-//  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](
-//    gameService: GameService[F, S, G, R]
-//  ): Resource[F, WebSocketBuilder2[F] => HttpRoutes[F]] =
-//    ServerGuessGameApi.make[F, S, G, R](gameService) >>= { guessGameApi =>
-//      Resource
-//        .eval(guessGameApi.guarded)
-//        .map { gameApi =>
-//          builder => GuessGameApiRoutes.make(gameApi) <+> WsGuessGameApiRoutes.make(gameApi, builder)
-//        }
-//    }
-//}
 
 object Server {
   def mkEmber[F[_]: Async](
@@ -45,7 +31,7 @@ object Server {
     gameService: GameService[F, S, G, R],
     optionalRoutes: HttpRoutes[F]
   ): Resource[F, Server] =
-    GuessGameApiRoutes.default(gameService).flatMap { gameRoutes => mkEmber(uri, builder => gameRoutes(builder) <+> optionalRoutes) }
+    GuessGameRoutes.make(gameService).flatMap { gameRoutes => mkEmber(uri, builder => gameRoutes(builder) <+> optionalRoutes) }
 
   def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](
     uri: Uri,

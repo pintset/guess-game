@@ -15,7 +15,6 @@ import game.common.GameType
 import game.common.distributed.client.HttpGuessGameApp.HttpGuessGameAppOps
 import game.common.distributed.client.services.{DomainClientGameService, HttpClient, HttpClientGameService, WsClient, WsClientGameService}
 import game.common.distributed.server.Server
-import game.common.distributed.server.services.DtoServerGameService
 import game.wordle.Type.HttpApp
 import game.wordle.distributed.dto.WordleSettingsDto
 import game.wordle.domain.{Guess, WordleSettings}
@@ -23,6 +22,7 @@ import game.wordle.services.{SupportedLanguages, WordPropertiesService, WordleGu
 import org.http4s.{HttpRoutes, Uri}
 import org.http4s.server.Server
 import cats.implicits._
+import game.common.distributed.server.services.DtoServerGameService
 import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
 import game.wordle.distributed.client.services.{HttpClientSupportedLanguages, HttpClientWordPropertiesService}
 import game.wordle.distributed.server.WordleRoutes
