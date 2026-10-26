@@ -3,9 +3,10 @@ package game.common.distributed.codecs
 import cats.implicits.toFunctorOps
 import engine.core.domain.GameStatus
 import engine.feedback.domain.result.GuessResultWithFeedback
-import game.common.distributed.dto.{GameId, GuessRequest}
+import game.common.distributed.dto.{GameId, GuessRequest, Message}
 import io.circe.generic.semiauto.{deriveDecoder, deriveEncoder}
 import io.circe._
+import io.circe.syntax.EncoderOps
 
 object common {
   def decodeLeaf[A](target: A): Decoder[A] = {
@@ -114,4 +115,13 @@ object circe {
 //  implicit def guessRequestCodec[A: Decoder: Encoder]: Codec[GuessRequest[A]] = deriveCodec[GuessRequest[A]]
   implicit def guessRequestDecoder[A: Decoder]: Decoder[GuessRequest[A]] = deriveDecoder[GuessRequest[A]]
   implicit def guessRequestEncoder[A: Encoder]: Encoder[GuessRequest[A]] = deriveEncoder[GuessRequest[A]]
+
+  // Web Sockets
+  implicit def encodeMessage[S: Encoder, G: Encoder]: Encoder[Message[S, G]] = Encoder.instance {
+    case Right(guessRequest) => guessRequest.asJson
+    case Left(settings) => settings.asJson
+  }
+
+  implicit def decodeMessage[S: Decoder, G: Decoder]: Decoder[Message[S, G]] =
+    Decoder[GuessRequest[G]].map(Right.apply) or Decoder[S].map(Left.apply)
 }

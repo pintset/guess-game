@@ -10,5 +10,6 @@ object GameApp extends IOApp.Simple {
 
   def run: IO[Unit] =
     // NumberGame.Console.app[IO].flatMap(_.run)
-    NumberGame.Http.distributedApp[IO](uri"http://localhost:9001").use_
+    // NumberGame.Http.distributedApp[IO](uri"http://localhost:9001").use_
+    NumberGame.Ws.distributedApp[IO](uri"ws://localhost:9001").use_
 }

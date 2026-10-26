@@ -5,7 +5,7 @@ import cats.implicits.catsSyntaxApplicativeError
 import engine.core.effects.Terminal
 import engine.core.programs.GuessGame
 import game.common.GameType.Http
-import game.common.distributed.client.services.{ClientGuessGameApi, HttpClient}
+import game.common.distributed.client.services.{HttpClientGuessGameApi, HttpClient}
 
 // TODO Везде где идёт работа с клиентом, по идее нужно прикрутить эту обработку с ошибками. Только возможно
 // с другими сообщениями.

@@ -5,6 +5,7 @@ import cats.implicits.catsSyntaxApplicativeId
 import game.common.distributed.codecs.UnsafeEncoder
 import game.common.distributed.services.{GamePlayCodec, GameServiceCodec}
 
+// TODO Rename/Refactor
 object DomainClientGameService {
   object Codec {
     def make[F[_]: MonadThrow, S, G, R, TS, TG, TR](implicit

@@ -9,7 +9,7 @@ import org.http4s.client.dsl.Http4sClientDsl
 import org.http4s.implicits.http4sLiteralsSyntax
 import org.http4s.Method
 
-object ClientGuessGameApi {
+object HttpClientGuessGameApi {
   def make[F[_], S: Encoder, G: Encoder, R: Decoder](client: HttpClient[F]): GuessGameApi[F, S, G, R] = {
     new GuessGameApi[F, S, G, R] with Http4sClientDsl[F] {
       def startGame(settings: S): F[GameId] =

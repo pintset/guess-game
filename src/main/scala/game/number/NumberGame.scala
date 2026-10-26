@@ -16,7 +16,7 @@ import game.number.common.{GuessResultShowInstances, Validations}
 import domain.{Guess, NumberGameFeedback, NumberGameSettings}
 import engine.core.domain.GameConfig
 import engine.core.effects.Terminal
-import game.common.distributed.client.services.{ClientGameService, ClientGuessGameApi, DomainClientGameService, HttpClient, HttpClientGameService}
+import game.common.distributed.client.services.{ClientGameService, DomainClientGameService, HttpClient, HttpClientGameService, HttpClientGuessGameApi, WsClient, WsClientGameService, WsClientGuessGameApi}
 import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
 import game.number.distributed.dto.NumberGameSettingsDto
 import game.number.services.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}
@@ -97,6 +97,43 @@ object NumberGame {
       HttpClient.mkEmberClient(uri).map { client =>
         val serviceDto: Type.Service.Dto[F] =
           HttpClientGameService.make(client)
+
+        val service: Type.Service.Domain[F] =
+          serviceDto.mapTypes(DomainClientGameService.Codec.make)
+
+        GuessGame.mkConsoleGame[F](
+          service,
+          Console.settings,
+          (s: NumberGameSettings) => NumberGameGuessParser.make[F](s).pure[F]
+        ).asInstanceOf[Type.HttpApp[F]]
+      }
+    }
+
+    def serverApp[F[_]: Async](uri: Uri): Resource[F, Server] =
+      Resource.eval(dtoService[F]) >>= { service =>
+        import game.number.distributed.codecs.circe._
+
+        Server.make(uri, service)
+      }
+
+    // TODO uri as settings?
+    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
+      serverApp[F](uri).flatMap { _ =>
+        clientApp[F](uri).evalMap { client => client.runWithRecovery }
+      }
+  }
+
+  object Ws {
+    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.HttpApp[F]] = {
+      import GuessResultShowInstances._
+      import game.common.distributed.codecs.circe._
+      import game.number.distributed.codecs.circe._
+      import game.number.distributed.codecs.dto._
+      import game.common.distributed.codecs.ResultEncoders._
+
+      WsClient.make(uri).map { client =>
+        val serviceDto: Type.Service.Dto[F] =
+          WsClientGameService.make(client)
 
         val service: Type.Service.Domain[F] =
           serviceDto.mapTypes(DomainClientGameService.Codec.make)

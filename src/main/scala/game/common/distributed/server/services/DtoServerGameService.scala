@@ -7,6 +7,7 @@ import engine.core.domain.ValidationFailure
 import game.common.distributed.codecs.{UnsafeEncoder, ValidatedEncoder}
 import game.common.distributed.services.{GamePlayCodec, GameServiceCodec}
 
+// TODO Rename/Refactor
 object DtoServerGameService {
   // TODO Server Side codec. Requires validation because can be accessed directly
   object Codec {

@@ -10,6 +10,7 @@ object WordleGameApp extends IOApp.Simple {
 
   def run: IO[Unit] =
     // Wordle.Console.app[IO].flatMap(_.run)
-    Wordle.Http.distributedApp[IO](uri"http://localhost:9001").use_
+    // Wordle.Http.distributedApp[IO](uri"http://localhost:9001").use_
+    Wordle.Ws.distributedApp[IO](uri"http://localhost:9001").use_
     // IO.unit
 }
