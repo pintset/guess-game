@@ -4,7 +4,7 @@ import cats.effect.Concurrent
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeId, toFunctorOps}
 import fs2.Pipe
 import game.common.distributed.codecs.circe._
-import game.common.distributed.dto.{GameId, Message}
+import game.common.distributed.dto.{ErrorResponse, GameId, Message}
 import game.common.distributed.services.GuessGameApi
 import io.circe.parser.decode
 import io.circe.syntax.EncoderOps
@@ -13,6 +13,7 @@ import org.http4s.HttpRoutes
 import org.http4s.dsl.Http4sDsl
 import org.http4s.server.websocket.WebSocketBuilder2
 import org.http4s.websocket.WebSocketFrame
+import cats.syntax.either._
 
 object WsGuessGameApiRoutes {
   def make[F[_]: Concurrent, S: Decoder, G: Decoder, R: Encoder](
@@ -38,6 +39,10 @@ object WsGuessGameApiRoutes {
                 .map(_.toString)
                 .handleError(errorHandler)
                 .map(WebSocketFrame.Text(_))
+          }
+          .handleErrorWith {
+            case _: java.util.concurrent.TimeoutException =>
+              fs2.Stream.eval(WebSocketFrame.Close(1000, "Idle timeout").liftTo[F])
           }
 
         wsBuilder.build(handlerPipe)

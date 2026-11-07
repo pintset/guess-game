@@ -1,6 +1,6 @@
 package game.number
 
-import cats.effect.std.Random
+import cats.effect.std.{Console, Random}
 import cats.effect.{Async, Resource, Sync}
 import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
 import engine.core.services
@@ -124,25 +124,47 @@ object NumberGame {
   }
 
   object Ws {
-    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.HttpApp[F]] = {
+    def clientApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Type.HttpApp[F]] = {
       import GuessResultShowInstances._
       import game.common.distributed.codecs.circe._
       import game.number.distributed.codecs.circe._
       import game.number.distributed.codecs.dto._
       import game.common.distributed.codecs.ResultEncoders._
 
-      WsClient.make(uri).map { client =>
-        val serviceDto: Type.Service.Dto[F] =
-          WsClientGameService.make(client)
+//      WsClient.make(uri).flatMap { client =>
+//        val serviceDto: Resource[F, Type.Service.Dto[F]] =
+//          WsClientGameService.make(uri)
+//
+//        val service: Resource[F, Type.Service.Domain[F]] =
+//          serviceDto.map(_.mapTypes(DomainClientGameService.Codec.make))
+//
+//        val httpApp: Resource[F, Type.HttpApp[F]] =
+//          service.map { service =>
+//            GuessGame.mkConsoleGame[F](
+//              service,
+//              Console.settings,
+//              (s: NumberGameSettings) => NumberGameGuessParser.make[F](s).pure[F]
+//            ).asInstanceOf[Type.HttpApp[F]]
+//        }
+//
+//        httpApp
+//      }
 
+      val serviceDto: Resource[F, Type.Service.Dto[F]] =
+        WsClientGameService.make(uri)
+
+      serviceDto.map { serviceDto =>
         val service: Type.Service.Domain[F] =
           serviceDto.mapTypes(DomainClientGameService.Codec.make)
 
-        GuessGame.mkConsoleGame[F](
-          service,
-          Console.settings,
-          (s: NumberGameSettings) => NumberGameGuessParser.make[F](s).pure[F]
-        ).asInstanceOf[Type.HttpApp[F]]
+        val httpApp =
+          GuessGame.mkConsoleGame[F](
+            service,
+            Console.settings,
+            (s: NumberGameSettings) => NumberGameGuessParser.make[F](s).pure[F]
+          ).asInstanceOf[Type.HttpApp[F]]
+
+        httpApp
       }
     }
 
@@ -154,9 +176,11 @@ object NumberGame {
       }
 
     // TODO uri as settings?
-    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
+    // TODO Remove Console
+    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =
       serverApp[F](uri).flatMap { _ =>
-        clientApp[F](uri).evalMap { client => client.runWithRecovery }
+        clientApp[F](uri.copy(scheme = Some(Uri.Scheme.unsafeFromString("ws"))))
+          .evalMap { client => client.runWithRecovery }
       }
   }
 

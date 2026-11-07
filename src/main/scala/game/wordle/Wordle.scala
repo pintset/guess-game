@@ -143,7 +143,7 @@ object Wordle {
         val wordProperties = HttpClientWordPropertiesService.make(httpClient)
 
         val serviceDto: Type.Service.Dto[F] =
-          WsClientGameService.make(wsClient)
+          WsClientGameService.make(wsClient.pure[F])
         val service: Type.Service.Domain[F] =
           serviceDto.mapTypes(DomainClientGameService.Codec.make)
 
