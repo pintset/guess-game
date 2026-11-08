@@ -11,7 +11,7 @@ import org.http4s.client.websocket.{WSConnectionHighLevel, WSDataFrame, WSFrame,
 import game.common.distributed.codecs.circe._
 import cats.effect.{Async, Concurrent, Sync}
 import cats.effect.implicits.{genConcurrentOps_, genTemporalOps}
-import cats.effect.kernel.{Ref, Resource}
+import cats.effect.kernel.{DeferredSource, Ref, Resource}
 import cats.effect.std.{Console, Queue}
 import cats.syntax.flatMap._
 import fs2.Stream
@@ -91,7 +91,8 @@ object WsClientGuessGameApi {
     final case class WSClient(
       send: WSDataFrame => F[Unit],
       receive: F[String],
-      dispose: F[Unit]
+      dispose: F[Unit],
+      onClose: DeferredSource[F, WSFrame.Close]
     )
 
     object WSClient {
@@ -108,32 +109,55 @@ object WsClientGuessGameApi {
               _ <- Console[F].println("2. About to call original dispose")
 
               // Оборачиваем в timeout с логом внутри handleError
-              res <- Sync[F].blocking(dispose).timeout(3.seconds).attempt
+              _ <- dispose
+              // res <- Sync[F].blocking(dispose).timeout(3.seconds).attempt
 
-              _ <- res match {
-                case Left(err) => Console[F].println(s"3. Timed out with error: $err")
-                case Right(_)  => Console[F].println("3. Original dispose finished successfully")
-              }
+//              _ <- res match {
+//                case Left(err) => Console[F].println(s"3. Timed out with error: $err")
+//                case Right(_)  => Console[F].println("3. Original dispose finished successfully")
+//              }
 
               _ <- Console[F].println("4. Disposed message reached")
-            } yield ()
+            } yield (),
+            wsClient.closeFrame
           )
         }
     }
 
+    val clientBuilder: Resource[F, WSConnectionHighLevel[F]] =
+      Resource
+        .eval(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
+        .memoize
+        .flatMap { createHttpClient =>
+          createHttpClient.flatMap { JdkWSClient[F](_).connectHighLevel(WSRequest(uri"ws://localhost:9001"))
+          }
+        }
+
+    // Hangs while releasing HttpClient
 //    val clientBuilder: Resource[F, WSConnectionHighLevel[F]] =
 //      Resource
 //        .fromAutoCloseable(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
-//        .memoize
-//        .flatMap { createHttpClient =>
-//          createHttpClient.flatMap { JdkWSClient[F](_).connectHighLevel(WSRequest(uri"ws://localhost:9001"))
-//          }
-//        }
+//        .flatMap { JdkWSClient[F](_).connectHighLevel(WSRequest(uri)) }
 
-    val clientBuilder: Resource[F, WSConnectionHighLevel[F]] =
-      Resource
-        .fromAutoCloseable(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
-        .flatMap { JdkWSClient[F](_).connectHighLevel(WSRequest(uri)) }
+    // Works
+//    val clientBuilder: Resource[F, WSConnectionHighLevel[F]] =
+//      Resource
+//        .eval(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
+//        .flatMap { JdkWSClient[F](_).connectHighLevel(WSRequest(uri)) }
+
+    // Gemini
+//    val clientBuilder: Resource[F, WSConnectionHighLevel[F]] =
+//      Resource.make(
+//        Sync[F].delay(java.net.http.HttpClient.newHttpClient())
+//      ) { client =>
+//        Sync[F].blocking(client.close())
+//          .timeout(3.seconds)
+//          .handleErrorWith { err =>
+//            Console[F].println(s"[WARNING] HttpClient close timed out or failed: $err")
+//          }
+//      }.flatMap { httpClient =>
+//        JdkWSClient[F](httpClient).connectHighLevel(WSRequest(uri))
+//      }
 
     // Нужно переделать на Deferred. Потому что получается не атомарно
     val resourceRef: Resource[F, Ref[F, WSClient]] = Resource.make {
@@ -144,24 +168,33 @@ object WsClientGuessGameApi {
 
     resourceRef.map { clientRef =>
       def expect[Response: Decoder](message: Message[S, G]): F[Response] = {
-        def loop(attemptsLeft: Int): F[Response] =
-          for {
-            persistedClient <- clientRef.get
-            client <-
-              if (attemptsLeft < 5)
-                Console[F].println("Creating new client started") >> persistedClient.dispose >> WSClient.make(clientBuilder).flatTap(clientRef.set)
-              else
-                persistedClient.pure[F]
+        def loop(attemptsLeft: Int): F[Response] = {
+          val op =
+            for {
+              persistedClient <- clientRef.get
 
-            _ <- client.send(WSFrame.Text(message.asJson.toString))
-            input <- client.receive
-            response <- Sync[F].fromEither {
-              decode[Response](input).left.map { decodeErr =>
-                decode[ErrorResponse](input)
-                  .fold(_ => decodeErr, errorResp => new Error(errorResp.error))
+              // You have to listen for close frame
+              optClose <- persistedClient.onClose.tryGet
+
+              client <-
+                if (attemptsLeft < 5 || optClose.nonEmpty)
+                  Console[F].println("Creating new client started") >> persistedClient.dispose >> WSClient.make(clientBuilder).flatTap(clientRef.set)
+                else
+                  persistedClient.pure[F]
+
+              _ <- client.send(WSFrame.Text(message.asJson.toString))
+
+              input <- client.receive
+              response <- Sync[F].fromEither {
+                decode[Response](input).left.map { decodeErr =>
+                  decode[ErrorResponse](input)
+                    .fold(_ => decodeErr, errorResp => new Error(errorResp.error))
+                }
               }
-            }
-          } yield response
+            } yield response
+
+          op.timeout(3.seconds).handleErrorWith(_ => loop(attemptsLeft - 1))
+        }
 
         loop(5)
       }
