@@ -39,44 +39,38 @@ object WsClientGuessGameApi {
         val allocatedClientRefF: F[Ref[F, (WSConnectionHighLevel[F], F[Unit])]] =
           Ref.ofEffect[F, (WSConnectionHighLevel[F], F[Unit])](clientBuilder.allocated)
 
-        Resource.eval(allocatedClientRefF).flatMap { allocatedClientRef =>
-          Resource.eval(Queue.unbounded[F, String]).flatMap { queue =>
-            // Stops working when client is closed
-            // TODO Параметры лучше передавать. А создание клиента и очереди сделать ниже.
-            def receiveLoop(client: WSConnectionHighLevel[F]) = {
-              def loop: F[Unit] =
-                client.receive.flatMap {
-                  case Some(WSFrame.Text(message, _)) => queue.offer(message) >> loop
-                  // case None => Sync[F].unit
-                  case None => Console[F].println("Received CLOSED")
-                }
-              loop
+        // Stops working when client is closed
+        // TODO Параметры лучше передавать. А создание клиента и очереди сделать ниже.
+        def receiveLoop(client: WSConnectionHighLevel[F], queue: Queue[F, String]) = {
+          def loop: F[Unit] =
+            client.receive.flatMap {
+              case Some(WSFrame.Text(message, _)) => queue.offer(message) >> loop
+                // case None => Sync[F].unit
+              case None => Console[F].println("Received CLOSED")
+            }
+          loop
+        }
+
+        def externalLoop(allocatedClientRef: Ref[F, (WSConnectionHighLevel[F], F[Unit])], queue: Queue[F, String]): F[Unit] = {
+          def loop: F[Unit] =
+            allocatedClientRef.get.flatMap { case (client, dispose) =>
+              receiveLoop(client, queue) >>
+                Console[F].println("2. Starting disposing") >>
+                dispose >>
+                Console[F].println("3. Creating and setting client") >>
+                clientBuilder.allocated.flatMap(allocatedClientRef.set) >>
+                Console[F].println("4. Restarting") >>
+                loop
             }
 
-//            def externalLoop: F[Unit] =
-//              allocatedClientRef.get.flatMap { case (client, dispose) =>
-//                Console[F].println("Client created") >>
-//                  receiveLoop(client) >>
-//                  dispose >>
-//                  clientBuilder.allocated.flatMap(allocatedClientRef.set) >>
-//                  externalLoop
-//              }
+          loop
+        }
 
-            def externalLoop: F[Unit] =
-              allocatedClientRef.get.flatMap { case (client, dispose) =>
-                Console[F].println("1. Starting receive loop") >>
-                  receiveLoop(client) >>
-                  Console[F].println("2. Starting disposing") >>
-                  dispose >>
-                  Console[F].println("3. Creating and setting client") >>
-                  clientBuilder.allocated.flatMap(allocatedClientRef.set) >>
-                  Console[F].println("4. Restarting") >>
-                  externalLoop
-              }
-
-            Resource.make(externalLoop.start)(_.cancel)
+        Resource.eval(allocatedClientRefF).flatMap { allocatedClientRef =>
+          Resource.eval(Queue.unbounded[F, String]).flatMap { queue =>
+            Resource.make(externalLoop(allocatedClientRef, queue).start)(Console[F].println(s"Terminating loop") >> _.cancel >> Console[F].println("Loop terminated") )
               .flatMap { _ =>
-                Resource.make(Sync[F].unit) { _ => allocatedClientRef.get.flatMap { case (client, dispose) => dispose >> Console[F].println(s"Client $client disposed") } }
+                Resource.make(Sync[F].unit) { _ => allocatedClientRef.get.flatMap { case (client, dispose) => dispose >> Console[F].println(s"Client $client disposed") >> Sync[F].sleep(2.seconds) } }
                   .map { _  =>
                     WSClient(
                       message => allocatedClientRef.get.flatMap { case (client, dispose) => Console[F].println(s"Client: $client") >> client.send(WSFrame.Text(message)) },
