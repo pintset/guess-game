@@ -26,7 +26,7 @@ import scala.concurrent.duration.DurationInt
 
 // TODO Make separate ws client with expect. Try to combine Http and ws somehow
 object WsClientGuessGameApi {
-  def make[F[_]: Async: Console, S: Encoder, G: Encoder, R: Decoder](uri: Uri): Resource[F, GuessGameApi[F, S, G, R]] = {
+  def make[F[_]: Async: Console, S: Encoder, G: Encoder, R: Decoder](uri: Uri) = {
     final case class WSClient(
       send: String => F[Unit],
       receive: F[String],
@@ -36,8 +36,8 @@ object WsClientGuessGameApi {
       // Non-atomic draft
       // TODO Нужно переделать на Deferred. Потому что получается не атомарно
       def make(clientBuilder: Resource[F, WSConnectionHighLevel[F]]): Resource[F, WSClient] = {
-        val allocatedClientRefF: F[Ref[F, (WSConnectionHighLevel[F], F[Unit])]] =
-          Ref.ofEffect[F, (WSConnectionHighLevel[F], F[Unit])](clientBuilder.allocated)
+        val allocatedClientOptRef: F[Ref[F, Option[(WSConnectionHighLevel[F], F[Unit])]]] =
+          Ref.of(None)
 
         // Stops working when client is closed
         // TODO Параметры лучше передавать. А создание клиента и очереди сделать ниже.
@@ -45,39 +45,58 @@ object WsClientGuessGameApi {
           def loop: F[Unit] =
             client.receive.flatMap {
               case Some(WSFrame.Text(message, _)) => queue.offer(message) >> loop
-                // case None => Sync[F].unit
-              case None => Console[F].println("Received CLOSED")
+              case None => Sync[F].unit
             }
-          loop
+
+          loop >> Console[F].println("Received CLOSED")
         }
 
-        def externalLoop(allocatedClientRef: Ref[F, (WSConnectionHighLevel[F], F[Unit])], queue: Queue[F, String]): F[Unit] = {
+        def receivingProcess(allocatedClientOptRef: Ref[F, Option[(WSConnectionHighLevel[F], F[Unit])]], queue: Queue[F, String]): F[Unit] = {
           def loop: F[Unit] =
-            allocatedClientRef.get.flatMap { case (client, dispose) =>
-              receiveLoop(client, queue) >>
-                Console[F].println("2. Starting disposing") >>
-                dispose >>
-                Console[F].println("3. Creating and setting client") >>
-                clientBuilder.allocated.flatMap(allocatedClientRef.set) >>
-                Console[F].println("4. Restarting") >>
-                loop
+            allocatedClientOptRef.get.flatMap {
+              case Some((client, dispose)) =>
+                receiveLoop(client, queue) >> dispose >> allocatedClientOptRef.set(None)
+
+              case None =>
+                Sync[F].unit
             }
 
-          loop
+          loop >> Console[F].println("Receiving STOPPED")
         }
 
-        Resource.eval(allocatedClientRefF).flatMap { allocatedClientRef =>
-          Resource.eval(Queue.unbounded[F, String]).flatMap { queue =>
-            Resource.make(externalLoop(allocatedClientRef, queue).start)(Console[F].println(s"Terminating loop") >> _.cancel >> Console[F].println("Loop terminated") )
-              .flatMap { _ =>
-                Resource.make(Sync[F].unit) { _ => allocatedClientRef.get.flatMap { case (client, dispose) => dispose >> Console[F].println(s"Client $client disposed") >> Sync[F].sleep(2.seconds) } }
-                  .map { _  =>
-                    WSClient(
-                      message => allocatedClientRef.get.flatMap { case (client, dispose) => Console[F].println(s"Client: $client") >> client.send(WSFrame.Text(message)) },
-                      queue.take
-                    )
-                  }
-              }
+//        Resource.eval(allocatedClientOptRef).flatMap { allocatedClientOptRef =>
+//          Resource.eval(Queue.unbounded[F, String]).flatMap { queue =>
+//            Resource.make(externalLoop(allocatedClientOptRef, queue).start)(Console[F].println(s"Terminating loop") >> _.cancel >> Console[F].println("Loop terminated") )
+//              .flatMap { _ =>
+//                Resource.make(Sync[F].unit) { _ => allocatedClientRef.get.flatMap { case (client, dispose) => dispose >> Console[F].println(s"Client $client disposed") >> Sync[F].sleep(2.seconds) } }
+//                  .map { _  =>
+//                    WSClient(
+//                      message => allocatedClientRef.get.flatMap { case (client, dispose) => Console[F].println(s"Client: $client") >> client.send(WSFrame.Text(message)) },
+//                      queue.take
+//                    )
+//                  }
+//              }
+//          }
+//        }
+
+        Resource.eval(Queue.unbounded[F, String]).flatMap { queue =>
+          Resource.eval(allocatedClientOptRef).map { allocatedClientOptRef =>
+            WSClient(
+              message => allocatedClientOptRef.get
+                .flatMap {
+                  case Some((client, dispose)) =>
+                    client.pure[F]
+
+                  case None =>
+                    clientBuilder.allocated
+                      .flatTap(client => allocatedClientOptRef.set(Some(client)))
+                      .flatTap { _ => receivingProcess(allocatedClientOptRef, queue).start }
+                      .map { case (client, dispose) => client }
+                  }.flatMap { client =>
+                    client.send(WSFrame.Text(message))
+                  },
+              queue.take
+            )
           }
         }
       }
@@ -188,12 +207,4 @@ object WsClientGuessGameApi {
       }
     }
   }
-
-//  def resource[F[_]: Async, S: Encoder, G: Encoder, R: Decoder](host: Uri): Resource[F, services.GameService[F, S, G, R]] =
-//    Resource.eval(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
-//      .flatMap {
-//        JdkWSClient[F](_).connectHighLevel(WSRequest(host))
-//          .map(make[F, S, G, R])
-//          .map(ClientGameService.make)
-//      }
 }
