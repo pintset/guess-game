@@ -10,12 +10,13 @@ import io.circe.parser.decode
 import org.http4s.client.websocket.{WSConnectionHighLevel, WSDataFrame, WSFrame, WSRequest}
 import game.common.distributed.codecs.circe._
 import cats.effect.{Async, Concurrent, Sync}
-import cats.effect.implicits.{genConcurrentOps_, genTemporalOps}
+import cats.effect.implicits.{genConcurrentOps_, genSpawnOps, genTemporalOps}
 import cats.effect.kernel.{DeferredSource, Ref, Resource}
 import cats.effect.std.{Console, Queue}
 import cats.syntax.flatMap._
 import fs2.Stream
 import fs2.concurrent.SignallingRef
+import game.common.ResourceDebug
 import org.http4s.Uri
 import org.http4s.implicits.http4sLiteralsSyntax
 import org.http4s.jdkhttpclient.JdkWSClient
@@ -24,114 +25,83 @@ import java.net.http
 import scala.concurrent.duration.DurationInt
 
 // TODO Make separate ws client with expect. Try to combine Http and ws somehow
-//object WsClientGuessGameApi {
-//  def make[F[_]: Sync, S: Encoder, G: Encoder, R: Decoder](clientF: F[WSConnectionHighLevel[F]]): GuessGameApi[F, S, G, R] = {
-////    def expect[Response: Decoder](message: Message[S, G]): F[Response] =
-////      clientF.flatMap { client =>
-////        client.send(WSFrame.Text(message.asJson.toString)) *>
-////          client.receiveStream.collectFirst { case WSFrame.Text(s, _) => s }.compile.string
-////            .map { input =>
-////              decode[Response](input).left.map { err =>
-////                decode[ErrorResponse](input).fold(_ => err, re => new Error(re.error))
-////              }
-////            }
-////            .flatMap(Sync[F].fromEither)
-////      }
-//
-//    // У тебя тут на верхнем уровне не порождается никакой стрим вообще. У тебя есть стрим, который ты можешь получить
-//    // от клиента (и получаешь). Что ты можешь попробовать сделать? Ты можешь попробовать написать Pull, который
-//    // будет продьюсить клиенты изначально (т.е. отдавать некоторый клиент каждый раз для операции, когда происходит Pull)
-//    // а потом внутри уже поднимать receiveStream.
-//    // Вообще, как я понимаю, тут не совсем всё верно написано. По идее вот тут строку
-//    // client.receiveStream.collectFirst { case WSFrame.Text(s, _) => s }.compile.string
-//    // даже повторять не нужно
-//    // Есть кстати client.receive просто
-//    // Можно ещё попробовать описать всю эту процедуру как пайп.
-//    // Где в стрим отправляются в src месиджи, а на выходе получаются ответы (Response)
-//    // Сделать Pipe из expect
-//    def expect[Response: Decoder](message: Message[S, G]): F[Response] = {
-////      def retrieveMessage(client: WSConnectionHighLevel[F]): F[String] =
-////        for {
-////          _      <- client.send(WSFrame.Text(message.asJson.toString))
-////          input  <- client.receiveStream.collectFirst { case WSFrame.Text(s, _) => s }.compile.string
-////          finalInput <-
-////            if (input == "") clientF.flatMap(retrieveMessage) else input.pure[F]
-////        } yield finalInput
-//
-//      // Как я понимаю, этот стрим, он так сказать не висит постоянно. Он просто осуществляет единственное чтение
-//      // после каждого сделанного запроса
-//      val receiveF: F[String] =
-//        clientF.flatMap(client => client.receiveStream.collectFirst { case WSFrame.Text(s, _) => s }.compile.string)
-//
-//      for {
-//        client <- clientF
-//        _      <- client.send(WSFrame.Text(message.asJson.toString))
-//        input  <- receiveF
-//
-//        response <- Sync[F].fromEither {
-//          decode[Response](input).left.map { decodeErr =>
-//            decode[ErrorResponse](input)
-//              .fold(_ => decodeErr, errorResp => new Error(errorResp.error))
-//          }
-//        }
-//      } yield response
-//    }
-//
-//    new GuessGameApi[F, S, G, R] {
-//      def startGame(settings: S): F[GameId] =
-//        expect[GameId](Left(settings))
-//
-//      def guess(gameId: GameId, guess: G): F[R] =
-//        expect[R](Right(GuessRequest(gameId.uuid, guess)))
-//    }
-//  }
-
 object WsClientGuessGameApi {
   def make[F[_]: Async: Console, S: Encoder, G: Encoder, R: Decoder](uri: Uri): Resource[F, GuessGameApi[F, S, G, R]] = {
     final case class WSClient(
-      send: WSDataFrame => F[Unit],
+      send: String => F[Unit],
       receive: F[String],
-      dispose: F[Unit],
-      onClose: DeferredSource[F, WSFrame.Close]
     )
 
     object WSClient {
-      def make(clientBuilder: Resource[F, WSConnectionHighLevel[F]]): F[WSClient] =
-        clientBuilder.allocated.map { case (wsClient, dispose) =>
-          WSClient(
-            frame => wsClient.send(frame),
-            wsClient.receiveStream.collectFirst { case WSFrame.Text(s, _) => s }.compile.string,
-            // Console[F].println("Disposing") >> dispose >> Console[F].println("Disposed")
-            for {
-              _ <- Console[F].println("1. Disposing started")
+      // Non-atomic draft
+      // TODO Нужно переделать на Deferred. Потому что получается не атомарно
+      def make(clientBuilder: Resource[F, WSConnectionHighLevel[F]]): Resource[F, WSClient] = {
+        val allocatedClientRefF: F[Ref[F, (WSConnectionHighLevel[F], F[Unit])]] =
+          Ref.ofEffect[F, (WSConnectionHighLevel[F], F[Unit])](clientBuilder.allocated)
 
-              // Проверяем, доходим ли мы вообще до вызова dispose
-              _ <- Console[F].println("2. About to call original dispose")
+        Resource.eval(allocatedClientRefF).flatMap { allocatedClientRef =>
+          Resource.eval(Queue.unbounded[F, String]).flatMap { queue =>
+            // Stops working when client is closed
+            // TODO Параметры лучше передавать. А создание клиента и очереди сделать ниже.
+            def receiveLoop(client: WSConnectionHighLevel[F]) = {
+              def loop: F[Unit] =
+                client.receive.flatMap {
+                  case Some(WSFrame.Text(message, _)) => queue.offer(message) >> loop
+                  // case None => Sync[F].unit
+                  case None => Console[F].println("Received CLOSED")
+                }
+              loop
+            }
 
-              // Оборачиваем в timeout с логом внутри handleError
-              _ <- dispose
-              // res <- Sync[F].blocking(dispose).timeout(3.seconds).attempt
-
-//              _ <- res match {
-//                case Left(err) => Console[F].println(s"3. Timed out with error: $err")
-//                case Right(_)  => Console[F].println("3. Original dispose finished successfully")
+//            def externalLoop: F[Unit] =
+//              allocatedClientRef.get.flatMap { case (client, dispose) =>
+//                Console[F].println("Client created") >>
+//                  receiveLoop(client) >>
+//                  dispose >>
+//                  clientBuilder.allocated.flatMap(allocatedClientRef.set) >>
+//                  externalLoop
 //              }
 
-              _ <- Console[F].println("4. Disposed message reached")
-            } yield (),
-            wsClient.closeFrame
-          )
+            def externalLoop: F[Unit] =
+              allocatedClientRef.get.flatMap { case (client, dispose) =>
+                Console[F].println("1. Starting receive loop") >>
+                  receiveLoop(client) >>
+                  Console[F].println("2. Starting disposing") >>
+                  dispose >>
+                  Console[F].println("3. Creating and setting client") >>
+                  clientBuilder.allocated.flatMap(allocatedClientRef.set) >>
+                  Console[F].println("4. Restarting") >>
+                  externalLoop
+              }
+
+            Resource.make(externalLoop.start)(_.cancel)
+              .flatMap { _ =>
+                Resource.make(Sync[F].unit) { _ => allocatedClientRef.get.flatMap { case (client, dispose) => dispose >> Console[F].println(s"Client $client disposed") } }
+                  .map { _  =>
+                    WSClient(
+                      message => allocatedClientRef.get.flatMap { case (client, dispose) => Console[F].println(s"Client: $client") >> client.send(WSFrame.Text(message)) },
+                      queue.take
+                    )
+                  }
+              }
+          }
         }
+      }
     }
 
     val clientBuilder: Resource[F, WSConnectionHighLevel[F]] =
       Resource
-        .eval(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
+        // .eval(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
+        .fromAutoCloseable(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
         .memoize
         .flatMap { createHttpClient =>
-          createHttpClient.flatMap { JdkWSClient[F](_).connectHighLevel(WSRequest(uri"ws://localhost:9001"))
-          }
+          createHttpClient.flatMap { JdkWSClient[F](_).connectHighLevel(WSRequest(uri)) }
         }
+
+//    val clientBuilder: Resource[F, WSConnectionHighLevel[F]] =
+//      Resource
+//        .eval(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
+//        .flatMap { JdkWSClient[F](_).connectHighLevel(WSRequest(uri)) }
 
     // Hangs while releasing HttpClient
 //    val clientBuilder: Resource[F, WSConnectionHighLevel[F]] =
@@ -159,41 +129,57 @@ object WsClientGuessGameApi {
 //        JdkWSClient[F](httpClient).connectHighLevel(WSRequest(uri))
 //      }
 
-    // Нужно переделать на Deferred. Потому что получается не атомарно
-    val resourceRef: Resource[F, Ref[F, WSClient]] = Resource.make {
-      Ref.ofEffect(WSClient.make(clientBuilder)).flatTap { _ => Console[F].println("Created") }
-    } { ref =>
-      ref.get.flatMap { wsClient => wsClient.dispose }
-    }
 
-    resourceRef.map { clientRef =>
+    WSClient.make(clientBuilder).map { client =>
+//      def expect[Response: Decoder](message: Message[S, G]): F[Response] = {
+//        def loop(attemptsLeft: Int): F[Response] = {
+//          for {
+//            persistedClient <-
+//              clientRef.get.flatMap {
+//                case Some(client) => client.pure[F]
+//                case None => WSClient.make(clientBuilder).flatTap(client => clientRef.set(Some(client)))
+//              }
+//
+//            client <-
+//              if (attemptsLeft < 5)
+//                Console[F].println("Creating new client started") >> persistedClient.dispose >> WSClient.make(clientBuilder).flatTap(client => clientRef.set(Some(client)))
+//              else
+//                persistedClient.pure[F]
+//
+//            // Нужно видимо здесь использовать race. Либо closed, либо None
+//            _ <- client.send(WSFrame.Text(message.asJson.toString))
+//
+//            response <- receiveQueue.take.flatMap {
+//              case Some(WSFrame.Text(input, _)) =>
+//                Sync[F].fromEither {
+//                  decode[Response](input).left.map { decodeErr =>
+//                    decode[ErrorResponse](input)
+//                      .fold(_ => decodeErr, errorResp => new Error(errorResp.error))
+//                  }
+//                }
+//              case None => loop(attemptsLeft - 1)
+//            }
+//          } yield response
+//        }
+//
+//        loop(5)
+//      }
+
       def expect[Response: Decoder](message: Message[S, G]): F[Response] = {
         def loop(attemptsLeft: Int): F[Response] = {
-          val op =
-            for {
-              persistedClient <- clientRef.get
+          for {
+            _ <- client.send(message.asJson.toString)
 
-              // You have to listen for close frame
-              optClose <- persistedClient.onClose.tryGet
-
-              client <-
-                if (attemptsLeft < 5 || optClose.nonEmpty)
-                  Console[F].println("Creating new client started") >> persistedClient.dispose >> WSClient.make(clientBuilder).flatTap(clientRef.set)
-                else
-                  persistedClient.pure[F]
-
-              _ <- client.send(WSFrame.Text(message.asJson.toString))
-
-              input <- client.receive
-              response <- Sync[F].fromEither {
+            // Возможно нужно будет делать resend на стороне WSClient
+            response <- client.receive.flatMap { input =>
+              Sync[F].fromEither {
                 decode[Response](input).left.map { decodeErr =>
                   decode[ErrorResponse](input)
                     .fold(_ => decodeErr, errorResp => new Error(errorResp.error))
                 }
               }
-            } yield response
-
-          op.timeout(3.seconds).handleErrorWith(_ => loop(attemptsLeft - 1))
+            }
+          } yield response
         }
 
         loop(5)

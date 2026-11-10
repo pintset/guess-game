@@ -42,7 +42,8 @@ object WsGuessGameApiRoutes {
           }
           .handleErrorWith {
             case _: java.util.concurrent.TimeoutException =>
-              fs2.Stream.eval(WebSocketFrame.Close(1000, "Idle timeout").liftTo[F])
+              // fs2.Stream.eval(Console[F].println(s"[Server] Timeout")).drain
+              fs2.Stream.empty
           }
 
         wsBuilder.build(handlerPipe)

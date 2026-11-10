@@ -1,10 +1,10 @@
-val Http4sVersion = "0.23.27"
-val CirceVersion  = "0.14.9"
-val CirceExtrasVersion = "0.14.3"
-val LogbackVersion = "1.5.6"
+val Http4sVersion = "0.23.38"
+val CirceVersion  = "0.14.17"
+val CirceExtrasVersion = "0.14.4"
+val LogbackVersion = "1.6.6"
 
 ThisBuild / version := "0.1.0-SNAPSHOT"
-ThisBuild / scalaVersion := "2.13.15"
+ThisBuild / scalaVersion := "2.13.18"
 
 lazy val root = (project in file("."))
   .settings(
@@ -26,13 +26,13 @@ lazy val root = (project in file("."))
       "org.http4s"      %% "http4s-ember-client"    % Http4sVersion,
       "org.http4s"      %% "http4s-circe"           % Http4sVersion,
       "org.http4s"      %% "http4s-dsl"             % Http4sVersion,
-      "org.http4s"      %% "http4s-jdk-http-client" % "0.8.0",
+      "org.http4s"      %% "http4s-jdk-http-client" % "0.10.0",
       "io.circe"        %% "circe-generic"          % CirceVersion,
       "io.circe"        %% "circe-generic-extras"   % CirceExtrasVersion,
       "io.circe"        %% "circe-parser"           % CirceVersion,
       "ch.qos.logback"  %  "logback-classic"        % LogbackVersion % Runtime,
 
-      "org.typelevel" %% "cats-mtl" % "1.5.0"
+      "org.typelevel" %% "cats-mtl" % "1.7.0"
     ),
 
     //    // И добавьте это ПРИНУДИТЕЛЬНОЕ выравнивание
@@ -41,5 +41,5 @@ lazy val root = (project in file("."))
     //      "org.typelevel" %% "cats-kernel" % "2.9.0"
     //    ),
 
-    addCompilerPlugin("org.typelevel" % "kind-projector" % "0.13.3" cross CrossVersion.full)
+    addCompilerPlugin("org.typelevel" % "kind-projector" % "0.13.4" cross CrossVersion.full)
   )
