@@ -16,6 +16,7 @@ import org.http4s.websocket.WebSocketFrame
 import cats.syntax.either._
 import engine.core.domain.GameStatus
 import engine.core.domain.result.GuessResult.GuessResultOps
+import fs2.concurrent.SignallingRef
 import scodec.bits.ByteVector
 
 object WsGuessGameApiRoutes {
@@ -29,7 +30,7 @@ object WsGuessGameApiRoutes {
 
     HttpRoutes.of[F] {
       case GET -> Root =>
-        val handlerPipe: Pipe[F, WebSocketFrame, WebSocketFrame] =
+        val handlerPipe: Pipe[F, WebSocketFrame, WebSocketFrame] = in =>
 //          _.evalMap {
 //            case WebSocketFrame.Text(message, _) =>
 //              decode[Message[S, G]](message)
@@ -46,36 +47,71 @@ object WsGuessGameApiRoutes {
 //                }
 //          }
 
-          _.flatMap {
+//          _.flatMap {
+//            case WebSocketFrame.Text(message, _) =>
+//              decode[Message[S, G]](message)
+//                .fold(err => Stream[F, WebSocketFrame](WebSocketFrame.Text(ErrorResponse(err.getMessage).asJson.toString)), {
+//                  case Right(req) =>
+//                    for {
+//                      guessResult <- Stream.eval(guessGameApi.guess(GameId(req.gameId), req.guess))
+//                      stream <-
+//                        if (guessResult.gameIsFinished)
+//                          // Stream(WebSocketFrame.Text(guessResult.asJson.toString), WebSocketFrame.Close())
+//                          Stream(WebSocketFrame.Text(guessResult.asJson.toString), WebSocketFrame.Close(1000).toOption.get)
+//                        else
+//                          Stream(WebSocketFrame.Text(guessResult.asJson.toString))
+//                    } yield stream
+//
+//                  case Left(settings) =>
+//                    Stream.eval(guessGameApi.startGame(settings))
+//                      .flatMap(x => Stream(WebSocketFrame.Text(x.asJson.toString)))
+//                })
+//                // .handleError(errorHandler)
+//
+//            case _ =>
+//              // Игнорируем Ping, Pong, Close и прочие служебные фреймы
+//              Stream.empty
+//           }
+//          .handleErrorWith {
+//            case _: java.util.concurrent.TimeoutException =>
+//              // fs2.Stream.eval(Console[F].println(s"[Server] Timeout")).drain
+//              fs2.Stream.empty
+//          }
+
+        // Создаем флаг-сигнал для управления жизненным циклом стрима этого клиента
+        Stream.eval(SignallingRef[F, Boolean](false)).flatMap { finished =>
+          in.flatMap {
             case WebSocketFrame.Text(message, _) =>
-              decode[Message[S, G]](message)
-                .fold(err => Stream[F, WebSocketFrame](WebSocketFrame.Text(ErrorResponse(err.getMessage).asJson.toString)), {
-                  case Right(req) =>
-                    for {
-                      guessResult <- Stream.eval(guessGameApi.guess(GameId(req.gameId), req.guess))
-                      stream <-
-                        if (guessResult.gameIsFinished)
-                          // Stream(WebSocketFrame.Text(guessResult.asJson.toString), WebSocketFrame.Close())
-                          Stream(WebSocketFrame.Text(guessResult.asJson.toString), WebSocketFrame.Close(1000).toOption.get)
-                        else
-                          Stream(WebSocketFrame.Text(guessResult.asJson.toString))
-                    } yield stream
+              decode[Message[S, G]](message) match {
+                case Left(err) =>
+                  Stream(WebSocketFrame.Text(ErrorResponse(err.getMessage).asJson.toString))
 
-                  case Left(settings) =>
-                    Stream.eval(guessGameApi.startGame(settings))
-                      .flatMap(x => Stream(WebSocketFrame.Text(x.asJson.toString)))
-                })
-                // .handleError(errorHandler)
+                case Right(Left(settings)) =>
+                  Stream.eval(guessGameApi.startGame(settings))
+                    .flatMap(x => Stream(WebSocketFrame.Text(x.asJson.toString)))
 
+                case Right(Right(req)) =>
+                  Stream.eval(guessGameApi.guess(GameId(req.gameId), req.guess)).flatMap { guessResult =>
+                    val text = WebSocketFrame.Text(guessResult.asJson.toString)
+                    if (guessResult.gameIsFinished) {
+                      // 1. Отправляем текст победы/поражения
+                      // 2. В тот же момент взводим флаг finished в true
+                      Stream.eval(finished.set(true)).as(text)
+                    } else {
+                      Stream(text)
+                    }
+                  }
+              }
             case _ =>
-              // Игнорируем Ping, Pong, Close и прочие служебные фреймы
               Stream.empty
-           }
-          .handleErrorWith {
-            case _: java.util.concurrent.TimeoutException =>
-              // fs2.Stream.eval(Console[F].println(s"[Server] Timeout")).drain
-              fs2.Stream.empty
           }
+            // Как только флаг finished становится true, стрим мгновенно и чисто останавливается (EOF)
+            .interruptWhen(finished)
+        }
+        .handleErrorWith {
+          case _: java.util.concurrent.TimeoutException =>
+            fs2.Stream.empty
+        }
 
         wsBuilder.build(handlerPipe)
     }
