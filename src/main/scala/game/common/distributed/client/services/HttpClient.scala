@@ -3,7 +3,8 @@ package game.common.distributed.client.services
 import cats.effect.Async
 import cats.effect.kernel.{Concurrent, Resource}
 import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
-import game.common.distributed.server.routes.ErrorResponse
+import game.common.distributed.dto.ErrorResponse
+import game.common.distributed.codecs.circe.errorResponseCodec
 import io.circe.Decoder
 import io.circe.parser.decode
 import org.http4s.circe.CirceEntityCodec._

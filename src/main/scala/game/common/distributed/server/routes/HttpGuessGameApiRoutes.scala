@@ -3,8 +3,8 @@ package game.common.distributed.server.routes
 import cats.MonadThrow
 import cats.effect._
 import cats.implicits._
-import game.common.distributed.codecs.circe.{gameIdCodec, guessRequestDecoder}
-import game.common.distributed.dto.{GameId, GuessRequest}
+import game.common.distributed.codecs.circe.{errorResponseCodec, gameIdCodec, guessRequestDecoder}
+import game.common.distributed.dto.{ErrorResponse, GameId, GuessRequest}
 import game.common.distributed.services.GuessGameApi
 import io.circe.{Decoder, Encoder}
 import org.http4s.circe.CirceEntityCodec._
