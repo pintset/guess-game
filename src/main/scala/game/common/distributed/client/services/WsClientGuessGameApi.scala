@@ -1,8 +1,10 @@
 package game.common.distributed.client.services
 
+import cats.Applicative
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeId, catsSyntaxApplyOps, toFunctorOps}
+import cats.syntax.either._
 import game.common.distributed.codecs.circe.gameIdCodec
-import game.common.distributed.dto.{ErrorResponse, GameId, GuessRequest, Message}
+import game.common.distributed.dto.{ErrorResponse, ErrorResponseWithStatus, GameId, GuessRequest, Message}
 import game.common.distributed.services.GuessGameApi
 import io.circe.syntax.EncoderOps
 import io.circe.{Decoder, Encoder}
@@ -11,6 +13,8 @@ import org.http4s.client.websocket.{WSConnectionHighLevel, WSDataFrame, WSFrame,
 import game.common.distributed.codecs.circe._
 import cats.effect.{Async, Concurrent, Deferred, Fiber, Sync}
 import cats.effect.implicits.{genConcurrentOps_, genSpawnOps, genTemporalOps}
+import cats.effect.kernel.Resource.ExitCase
+import cats.effect.kernel.Resource.ExitCase.Succeeded
 import cats.effect.kernel.{DeferredSource, Ref, Resource}
 import cats.effect.std.{Console, Queue}
 import cats.syntax.flatMap._
@@ -18,7 +22,7 @@ import fs2.Stream
 import fs2.concurrent.SignallingRef
 import game.common.ResourceDebug
 import game.common.distributed.client.services.WsClientGuessGameApi.AllocatedClientState.Creating
-import org.http4s.Uri
+import org.http4s.{Status, Uri}
 import org.http4s.implicits.http4sLiteralsSyntax
 import org.http4s.jdkhttpclient.JdkWSClient
 
@@ -85,6 +89,7 @@ object WsClientGuessGameApi {
 
   trait AllocatedClient[F[_]] {
     def get: F[WSConnectionHighLevel[F]]
+    // def cancel: F[Unit]
   }
 
   sealed trait AllocatedClientState[F[_]]
@@ -112,7 +117,7 @@ object WsClientGuessGameApi {
       // In order to release resource, we need for this to finish
       def receivingProcess(allocatedClientState: Ref[F, AllocatedClientState[F]], deferred:  Deferred[F, WSConnectionHighLevel[F]], queue: Queue[F, String]): F[Unit] =
         clientBuilder
-          .onFinalizeCase(ResourceDebug.onFinalize[F]("ReceivingProcess"))
+          .onFinalizeCase(ResourceDebug.onFinalize[F]("ReceivingProcess")(_) >> allocatedClientState.set(AllocatedClientState.Empty()))
           .use { client =>
             for {
               _ <- allocatedClientState.set(AllocatedClientState.Current(client))
@@ -120,31 +125,23 @@ object WsClientGuessGameApi {
               _ <- Console[F].println("Deferred completed")
               _ <- receiveLoop(client, queue)
               _ <- Console[F].println("Receiving STOPPED")
-              _ <- allocatedClientState.set(AllocatedClientState.Empty())
+              // _ <- allocatedClientState.set(AllocatedClientState.Empty())
             } yield ()
+          }.handleErrorWith {
+            // Server disconnected
+            case ex: java.lang.IllegalArgumentException if ex.getMessage == "statusCode" => Sync[F].unit
           }
 
-//      def receivingProcess(allocatedClientState: Ref[F, AllocatedClientState[F]], deferred:  Deferred[F, (WSConnectionHighLevel[F], F[Unit])], queue: Queue[F, String]): F[Unit] =
-//        for {
-//          allocatedClient <- clientBuilder.allocated
-//          _ <- allocatedClientState.set(AllocatedClientState.Current(allocatedClient))
-//          _ <- deferred.complete(allocatedClient)
-//          _ <- Console[F].println("Deferred completed")
-//          (client, dispose) = allocatedClient
-//          _ <- receiveLoop(client, queue)
-//          _ <- Console[F].println("Receiving STOPPED")
-//          _ <- allocatedClientState.set(AllocatedClientState.Empty())
-//          _ <- dispose
-//          _ <- Console[F].println("Client Disposed")
-//        } yield ()
-
-      Resource.make {
+      Resource.makeCase {
         Ref.of[F, Option[Fiber[F, Throwable, Unit]]](None)
-      } { fiberRef =>
+      } { case (fiberRef, exitCase) =>
         fiberRef.get
           .flatMap {
             case None => Sync[F].unit
-            case Some(fiber) => fiber.join.void
+            case Some(fiber) => exitCase match {
+              case ExitCase.Succeeded => fiber.join.void
+              case _ => fiber.cancel
+            }
           }
       }.evalMap { fiberRef =>
         Ref.of[F, AllocatedClientState[F]](AllocatedClientState.Empty[F]()).map { stateRef =>
@@ -157,6 +154,13 @@ object WsClientGuessGameApi {
                   case st @ AllocatedClientState.Current(allocatedClient) => (st, allocatedClient.pure[F])
                 }.flatten
               }
+
+//            def cancel: F[Unit] =
+//              fiberRef.get
+//                .flatMap {
+//                  case None => Sync[F].unit
+//                  case Some(fiber) => fiber.cancel
+//                }
           }
         }
       }.onFinalizeCase(ResourceDebug.onFinalize[F]("AllocatedClient"))
@@ -166,7 +170,7 @@ object WsClientGuessGameApi {
   def make[F[_]: Async: Console, S: Encoder, G: Encoder, R: Decoder](uri: Uri): Resource[F, GuessGameApi[F, S, G, R]] = {
     final case class WSClient(
       send: String => F[Unit],
-      receive: F[String],
+      receive: F[String]
     )
 
     object WSClient {
@@ -178,30 +182,30 @@ object WsClientGuessGameApi {
               queue.take
             )
           }
-        }
+        }.onFinalizeCase(ResourceDebug.onFinalize[F]("WSClient"))
     }
+
+//    val clientBuilderF: Resource[F, Resource[F, WSConnectionHighLevel[F]]] =
+//      Resource
+//        // .eval(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
+//        .fromAutoCloseable(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
+//        .onFinalizeCase(ResourceDebug.onFinalize[F]("HttpClient"))
+//        .memoize
+//        .map { createHttpClient =>
+//          createHttpClient.flatMap { httpClient =>
+//            JdkWSClient[F](httpClient).connectHighLevel(WSRequest(uri))
+//              .onFinalizeCase(ResourceDebug.onFinalize[F]("JdkWSClient"))
+//          }
+//        }
 
     val clientBuilderF: Resource[F, Resource[F, WSConnectionHighLevel[F]]] =
       Resource
-        // .eval(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
         .fromAutoCloseable(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
         .onFinalizeCase(ResourceDebug.onFinalize[F]("HttpClient"))
-        .memoize
-        .map { createHttpClient =>
-          createHttpClient.flatMap { httpClient =>
-            JdkWSClient[F](httpClient).connectHighLevel(WSRequest(uri))
-              .onFinalizeCase(ResourceDebug.onFinalize[F]("JdkWSClient"))
-          }
+        .map { httpClient =>
+          JdkWSClient[F](httpClient).connectHighLevel(WSRequest(uri))
+            .onFinalizeCase(ResourceDebug.onFinalize[F]("JdkWSClient"))
         }
-
-//    val clientBuilder: Resource[F, WSConnectionHighLevel[F]] =
-//      Resource
-//        .fromAutoCloseable(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
-//        .onFinalizeCase(ResourceDebug.onFinalize[F]("HttpClient"))
-//        .flatMap { httpClient =>
-//          JdkWSClient[F](httpClient).connectHighLevel(WSRequest(uri))
-//            .onFinalizeCase(ResourceDebug.onFinalize[F]("JdkWSClient"))
-//        }
 
     // Hangs while releasing HttpClient
 //    val clientBuilder: Resource[F, WSConnectionHighLevel[F]] =
@@ -272,14 +276,20 @@ object WsClientGuessGameApi {
 
               // Возможно нужно будет делать resend на стороне WSClient
               response <- client.receive.flatMap { input =>
-                Sync[F].fromEither {
-                  decode[Response](input).left.map { decodeErr =>
-                    decode[ErrorResponse](input)
-                      .fold(_ => decodeErr, errorResp => new Error(errorResp.error))
-                  }
-                }
+                decode[Response](input).left.map { decodeErr =>
+                  decode[ErrorResponseWithStatus](input)
+                    .fold(_ => HttpClient.Error.UnsupportedServerResponse(decodeErr.getMessage), errorResp =>
+                      errorResp.statusCode match {
+                        case Status.NotFound => HttpClient.Error.ResourceNotFound
+                        case _ => HttpClient.Error.RequestServingFailed(s"${errorResp.statusCode}: ${errorResp.error}")
+                      }
+                    )
+                }.liftTo[F]
               }
             } yield response
+          }.adaptErr {
+            case ex: java.net.ConnectException =>
+              HttpClient.Error.ServerUnavailable(ex.getMessage)
           }
 
           loop(5)

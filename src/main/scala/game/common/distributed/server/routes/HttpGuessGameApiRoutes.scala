@@ -20,7 +20,7 @@ object HttpGuessGameApiRoutes {
         case Left(e) =>
           Option(e.getCause) match {
             case Some(cause) => BadRequest(ErrorResponse(cause.getMessage))
-            case _ => UnprocessableEntity()
+            case _ => UnprocessableContent()
           }
       }
   }

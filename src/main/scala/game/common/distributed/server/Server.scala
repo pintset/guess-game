@@ -13,6 +13,8 @@ import org.http4s.{HttpRoutes, Uri}
 import org.http4s.server.Server
 import org.http4s.server.websocket.WebSocketBuilder2
 
+import scala.concurrent.duration.DurationInt
+
 object Server {
   def mkEmber[F[_]: Async](
     uri: Uri,
@@ -24,6 +26,7 @@ object Server {
       .withPort(uri.port.flatMap(p => Port.fromInt(p)).get)
       .withMaxConnections(1000)
       .withHttpWebSocketApp(builder => httpRoutes(builder).orNotFound)
+      .withShutdownTimeout(5.seconds)
       .build
 
   def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](

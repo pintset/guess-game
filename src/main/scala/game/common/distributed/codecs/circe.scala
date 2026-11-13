@@ -1,12 +1,13 @@
 package game.common.distributed.codecs
 
-import cats.implicits.toFunctorOps
+import cats.implicits.{toBifunctorOps, toFunctorOps}
 import engine.core.domain.GameStatus
 import engine.feedback.domain.result.GuessResultWithFeedback
-import game.common.distributed.dto.{ErrorResponse, GameId, GuessRequest, Message}
+import game.common.distributed.dto.{ErrorResponse, ErrorResponseWithStatus, GameId, GuessRequest, Message}
 import io.circe.generic.semiauto.{deriveCodec, deriveDecoder, deriveEncoder}
 import io.circe._
 import io.circe.syntax.EncoderOps
+import org.http4s.Status
 
 object common {
   def decodeLeaf[A](target: A): Decoder[A] = {
@@ -109,9 +110,9 @@ object circe {
 
   //
 
-  // GameId (Distributed)
+  // Distributed
   implicit val gameIdCodec: Codec[GameId] = Codec.forProduct1("gameId")(GameId)(_.uuid)
-  implicit val codec: Codec[ErrorResponse] = deriveCodec
+  implicit val errorResponseCodec: Codec[ErrorResponse] = deriveCodec
 
 //  implicit def guessRequestCodec[A: Decoder: Encoder]: Codec[GuessRequest[A]] = deriveCodec[GuessRequest[A]]
   implicit def guessRequestDecoder[A: Decoder]: Decoder[GuessRequest[A]] = deriveDecoder[GuessRequest[A]]
@@ -125,4 +126,8 @@ object circe {
 
   implicit def decodeMessage[S: Decoder, G: Decoder]: Decoder[Message[S, G]] =
     Decoder[GuessRequest[G]].map(Right.apply) or Decoder[S].map(Left.apply)
+
+  implicit val statusDecoder: Decoder[Status] = Decoder.decodeInt.emap { code => Status.fromInt(code).leftMap(_.message) }
+  implicit val statusEncoder: Encoder[Status] = Encoder.encodeInt.contramap[Status](_.code)
+  implicit val errorResponseWithStatusCodec: Codec[ErrorResponseWithStatus] = deriveCodec
 }
