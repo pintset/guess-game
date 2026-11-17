@@ -28,25 +28,25 @@ object WsGuessGameApiRoutes {
     HttpRoutes.of[F] {
       case GET -> Root =>
         val handlerPipe: Pipe[F, WebSocketFrame, WebSocketFrame] =
-          _.evalMap {
-            case WebSocketFrame.Text(message, _) =>
-              decode[Message[S, G]](message)
-                .fold(err => (ErrorResponseWithStatus(err.getMessage, Status.BadRequest).asJson, false).pure[F], {
-                  case Right(req) =>
-                    guessGameApi.guess(GameId(req.gameId), req.guess)
-                      .map(res => (res.asJson, res.gameIsFinished))
-                  case Left(settings) =>
-                    guessGameApi.startGame(settings).map(gameId => (gameId.asJson, false))
-                })
+          _.handleErrorWith {
+              case _: java.util.concurrent.TimeoutException =>
+                fs2.Stream.empty
+            }
+            .evalMap {
+              case WebSocketFrame.Text(message, _) =>
+                decode[Message[S, G]](message)
+                  .fold(err => (ErrorResponseWithStatus(err.getMessage, Status.BadRequest).asJson, false).pure[F], {
+                    case Right(req) =>
+                      guessGameApi.guess(GameId(req.gameId), req.guess)
+                        .map(res => (res.asJson, res.gameIsFinished))
+                    case Left(settings) =>
+                      guessGameApi.startGame(settings).map(gameId => (gameId.asJson, false))
+                  })
             }
             .takeThrough { case (_, gameIsFinished) => !gameIsFinished }
             .map { case (json, _) => json.toString }
             .handleError(errorHandler)
             .map(WebSocketFrame.Text(_))
-            .handleErrorWith {
-              case _: java.util.concurrent.TimeoutException =>
-                fs2.Stream.empty
-            }
 
         wsBuilder.build(handlerPipe)
     }

@@ -1,6 +1,7 @@
 package game.common.distributed.client.services
 
 import cats.Applicative
+import cats.data.OptionT
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeId, catsSyntaxApplyOps, toFunctorOps}
 import cats.syntax.either._
 import game.common.distributed.codecs.circe.gameIdCodec
@@ -11,11 +12,11 @@ import io.circe.{Decoder, Encoder}
 import io.circe.parser.decode
 import org.http4s.client.websocket.{WSConnectionHighLevel, WSDataFrame, WSFrame, WSRequest}
 import game.common.distributed.codecs.circe._
-import cats.effect.{Async, Concurrent, Deferred, Fiber, Sync}
-import cats.effect.implicits.{genConcurrentOps_, genSpawnOps, genTemporalOps}
-import cats.effect.kernel.Resource.ExitCase
+import cats.effect.{Async, Concurrent, Deferred, Fiber, MonadCancel, Sync}
+import cats.effect.implicits.{genConcurrentOps_, genSpawnOps, genTemporalOps, monadCancelOps, monadCancelOps_}
+import cats.effect.kernel.Resource.{ExitCase, deferred}
 import cats.effect.kernel.Resource.ExitCase.Succeeded
-import cats.effect.kernel.{DeferredSource, Ref, Resource}
+import cats.effect.kernel.{DeferredSource, Outcome, Ref, Resource}
 import cats.effect.std.{Console, Queue}
 import cats.syntax.flatMap._
 import fs2.Stream
@@ -28,6 +29,7 @@ import org.http4s.jdkhttpclient.JdkWSClient
 
 import java.net.http
 import scala.concurrent.duration.DurationInt
+
 
 // TODO Make separate ws client with expect. Try to combine Http and ws somehow
 object WsClientGuessGameApi {
@@ -89,14 +91,13 @@ object WsClientGuessGameApi {
 
   trait AllocatedClient[F[_]] {
     def get: F[WSConnectionHighLevel[F]]
-    // def cancel: F[Unit]
   }
 
   sealed trait AllocatedClientState[F[_]]
   object AllocatedClientState {
     case class Empty[F[_]]() extends AllocatedClientState[F]
     case class Current[F[_]](client: WSConnectionHighLevel[F]) extends AllocatedClientState[F]
-    case class Creating[F[_]](deferred: Deferred[F, WSConnectionHighLevel[F]]) extends AllocatedClientState[F]
+    case class Creating[F[_]](deferred: Deferred[F, Either[Throwable, WSConnectionHighLevel[F]]]) extends AllocatedClientState[F]
   } // Connecting? Disconnected?
 
   // No cancellation support for now. When cancelling
@@ -107,60 +108,80 @@ object WsClientGuessGameApi {
       def receiveLoop(client: WSConnectionHighLevel[F], queue: Queue[F, String]) = {
         def loop: F[Unit] =
           client.receive.flatMap {
-            case Some(WSFrame.Text(message, _)) => queue.offer(message) >> loop
-            case None => Sync[F].unit
+            case Some(WSFrame.Text(message, _)) => queue.offer(message) *> loop
+            case _ => Applicative[F].unit
           }
 
-        loop >> Console[F].println("Received CLOSED")
+        loop *> Console[F].println("Received CLOSED")
       }
 
       // In order to release resource, we need for this to finish
-      def receivingProcess(allocatedClientState: Ref[F, AllocatedClientState[F]], deferred:  Deferred[F, WSConnectionHighLevel[F]], queue: Queue[F, String]): F[Unit] =
+      def receivingProcess(allocatedClientState: Ref[F, AllocatedClientState[F]], deferred:  Deferred[F, Either[Throwable, WSConnectionHighLevel[F]]], queue: Queue[F, String]): F[Unit] =
         clientBuilder
-          .onFinalizeCase(ResourceDebug.onFinalize[F]("ReceivingProcess")(_) >> allocatedClientState.set(AllocatedClientState.Empty()))
+          // .onFinalizeCase(ResourceDebug.onFinalize[F]("ReceivingProcess")(_) >> allocatedClientState.set(AllocatedClientState.Empty()))
+          .onFinalizeCase(ResourceDebug.onFinalize[F]("ReceivingProcess")(_))
           .use { client =>
-            for {
-              _ <- allocatedClientState.set(AllocatedClientState.Current(client))
-              _ <- deferred.complete(client)
-              _ <- Console[F].println("Deferred completed")
-              _ <- receiveLoop(client, queue)
-              _ <- Console[F].println("Receiving STOPPED")
-              // _ <- allocatedClientState.set(AllocatedClientState.Empty())
-            } yield ()
-          }.handleErrorWith {
-            // Server disconnected
-            case ex: java.lang.IllegalArgumentException if ex.getMessage == "statusCode" => Sync[F].unit
+            val createClient =
+              allocatedClientState.set(AllocatedClientState.Current(client)) *>
+                deferred.complete(Right(client)) *>
+                Console[F].println("Deferred completed")
+
+            MonadCancel[F].uncancelable { poll =>
+              createClient *> poll { receiveLoop(client, queue) *> Console[F].println("Receiving STOPPED") }
+            }
+          }
+          .guaranteeCase {
+            case Outcome.Succeeded(_) =>
+              Applicative[F].unit
+            case Outcome.Canceled() =>
+              allocatedClientState.set(AllocatedClientState.Empty()) *>
+                deferred.complete(Left(new java.util.concurrent.CancellationException)).void
+            case Outcome.Errored(e) =>
+              allocatedClientState.set(AllocatedClientState.Empty()) *>
+                deferred.complete(Left(e)).void
+          }
+          .handleErrorWith {
+            // Server disconnected (Incoming CLOSE because of timeout)
+            case ex: java.lang.IllegalArgumentException if ex.getMessage == "statusCode" =>
+              Console[F].println("Server disconnected (timeout)") *> Applicative[F].unit
           }
 
       Resource.makeCase {
         Ref.of[F, Option[Fiber[F, Throwable, Unit]]](None)
       } { case (fiberRef, exitCase) =>
-        fiberRef.get
-          .flatMap {
-            case None => Sync[F].unit
-            case Some(fiber) => exitCase match {
-              case ExitCase.Succeeded => fiber.join.void
+        fiberRef.flatModify {
+          case None => None -> Applicative[F].unit
+          case Some(fiber) =>
+            val waitOrCancelFiber = exitCase match {
+              case ExitCase.Succeeded =>
+                fiber.join.void
+                  .timeout(1.minute) // Should not happen. Server proactively closes connection right after the last data frame (game finished)
+                  .handleErrorWith { _ => fiber.cancel }
               case _ => fiber.cancel
             }
-          }
+            None -> waitOrCancelFiber
+        }
       }.evalMap { fiberRef =>
         Ref.of[F, AllocatedClientState[F]](AllocatedClientState.Empty[F]()).map { stateRef =>
           new AllocatedClient[F] {
             def get: F[WSConnectionHighLevel[F]] =
-              Deferred[F, WSConnectionHighLevel[F]].flatMap { newDeferred =>
-                stateRef.modify {
-                  case AllocatedClientState.Empty() => (AllocatedClientState.Creating(newDeferred), receivingProcess(stateRef, newDeferred, queue).start.flatMap(f => fiberRef.set(Some(f))) >> newDeferred.get)
-                  case st @ AllocatedClientState.Creating(deferred) => (st, deferred.get)
-                  case st @ AllocatedClientState.Current(allocatedClient) => (st, allocatedClient.pure[F])
-                }.flatten
+              Deferred[F, Either[Throwable, WSConnectionHighLevel[F]]].flatMap { newDeferred =>
+                MonadCancel[F].uncancelable { poll =>
+                  stateRef.flatModify {
+                    case AllocatedClientState.Empty() =>
+                      val spawnReceiver =
+                        receivingProcess(stateRef, newDeferred, queue).start
+                          .flatMap { fiber =>
+                            fiberRef.set(Some(fiber)) *> poll(newDeferred.get)
+                          }.onCancel()
+                      AllocatedClientState.Creating(newDeferred) -> spawnReceiver
+                    case st@AllocatedClientState.Creating(deferred) =>
+                      st -> poll(deferred.get)
+                    case st@AllocatedClientState.Current(allocatedClient) =>
+                      st -> allocatedClient.asRight[Throwable].pure[F]
+                  }.flatMap(_.liftTo[F])
+                }
               }
-
-//            def cancel: F[Unit] =
-//              fiberRef.get
-//                .flatMap {
-//                  case None => Sync[F].unit
-//                  case Some(fiber) => fiber.cancel
-//                }
           }
         }
       }.onFinalizeCase(ResourceDebug.onFinalize[F]("AllocatedClient"))

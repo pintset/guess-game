@@ -1,5 +1,6 @@
 package game.number
 
+import cats.Applicative
 import cats.effect.std.{Console, Random}
 import cats.effect.{Async, Resource, Sync}
 import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
@@ -56,13 +57,15 @@ object NumberGame {
               s <- Terminal[F].readLine.map(_.trim)
             } yield parseNumber(s)
 
-            readNumber
-              .flatTap {
-                case Left(err) => Terminal[F].printLine(err)
-                case _ => Sync[F].unit
-              }
-              .iterateUntil(_.isRight)
-              .map(_.toOption.get)
+            if (min == max) min.pure[F]
+            else
+              readNumber
+                .flatTap {
+                  case Left(err) => Terminal[F].printLine(err)
+                  case _ => Applicative[F].unit
+                }
+                .iterateUntil(_.isRight)
+                .map(_.toOption.get)
           }
 
           import NumberGameSettings._
