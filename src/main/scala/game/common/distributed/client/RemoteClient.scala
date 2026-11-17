@@ -1,12 +1,14 @@
 package game.common.distributed.client
 
-import cats.ApplicativeThrow
+import cats.{Applicative, ApplicativeThrow, MonadThrow}
 import cats.effect.{MonadCancelThrow, Resource}
-import cats.implicits.catsSyntaxApplicativeError
+import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxSemigroup}
 import engine.core.effects.Terminal
 import engine.core.programs.GuessGame
 import game.common.GameType.Remote
+import retry.{RetryPolicies, RetryPolicy, Sleep, retryingOnSomeErrors}
 
+import scala.concurrent.duration.DurationInt
 import scala.util.control.NoStackTrace
 
 object RemoteClient {
@@ -16,6 +18,27 @@ object RemoteClient {
     case class UnsupportedServerResponse(message: String) extends Error
     case class RequestServingFailed(serverResponse: String) extends Error
     case object ResourceNotFound extends Error
+  }
+
+  object Retry {
+    def policy[F[_] : Applicative]: RetryPolicy[F] =
+      RetryPolicies.limitRetries[F](3) |+| RetryPolicies.exponentialBackoff[F](1.second)
+
+    def isTransientError[F[_]: Applicative](err: Throwable): F[Boolean] =
+      Applicative[F].pure {
+        err match {
+          case _: Error.ResourceNotFound.type => false
+          case _: Error.UnsupportedServerResponse => false
+          case _ => true
+        }
+      }
+
+    def request[F[_]: MonadThrow: Sleep, A](fa: F[A]): F[A] =
+      retryingOnSomeErrors[A][F, Throwable](
+        policy,
+        isTransientError[F],
+        (_, _) => Applicative[F].unit
+      )(fa)
   }
 
   private def formatError(ex: Error): String = ex match {

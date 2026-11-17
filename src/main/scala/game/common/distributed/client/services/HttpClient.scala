@@ -1,8 +1,9 @@
 package game.common.distributed.client.services
 
-import cats.effect.Async
+import cats.{Applicative, MonadThrow}
+import cats.effect.{Async, Temporal}
 import cats.effect.kernel.{Concurrent, Resource}
-import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
+import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
 import game.common.distributed.client.RemoteClient
 import game.common.distributed.dto.ErrorResponse
 import game.common.distributed.codecs.circe.errorResponseCodec
@@ -11,13 +12,16 @@ import io.circe.parser.decode
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.ember.client.EmberClientBuilder
 import org.http4s.{InvalidMessageBodyFailure, Request, Status, Uri}
+import retry._
+
+import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
 trait HttpClient[F[_]] {
   def expect[R](request: Request[F])(implicit responseDecoder: Decoder[R]): F[R]
 }
 
 object HttpClient {
-  def make[F[_]: Concurrent](client: org.http4s.client.Client[F], host: Uri): HttpClient[F] =
+  def make[F[_]: MonadThrow: Concurrent: Temporal](client: org.http4s.client.Client[F], host: Uri): HttpClient[F] =
     new HttpClient[F] {
       //    // Debug version
       //    def expect[Response: Decoder](request: Request[F]): F[Response] =
@@ -26,7 +30,7 @@ object HttpClient {
       //      }
 
       // Add host to uri: request.withUri(host.resolve(request.uri))
-      def expect[R: Decoder](request: Request[F]): F[R] =
+      private def expectOp[R: Decoder](request: Request[F]): F[R] =
         client.run(request.withUri(host.resolve(request.uri))).use { response =>
           if (response.status.isSuccess)
             response.as[R].adaptError {
@@ -54,6 +58,9 @@ object HttpClient {
           case ex: java.net.ConnectException =>
             RemoteClient.Error.ServerUnavailable(ex.getMessage)
         }
+
+      def expect[R: Decoder](request: Request[F]): F[R] =
+        RemoteClient.Retry.request(expectOp[R](request))
     }
 
   def mkEmberClient[F[_]: Async](uri: Uri): Resource[F, HttpClient[F]] =

@@ -12,7 +12,6 @@ import engine.core.services.GameSettings
 import engine.feedback.services.FeedbackGameService
 import fs2.io.file.Files
 import game.common.GameType
-import game.common.distributed.client.HttpGuessGameApp.HttpGuessGameAppOps
 import game.common.distributed.client.services.{DomainClientGameService, HttpClient, HttpClientGameService, WsClient, WsClientGameService}
 import game.common.distributed.server.Server
 import game.wordle.Type.HttpApp
@@ -41,7 +40,7 @@ object Type {
   }
 
   type App[F[_]] = Common.Domain[GuessGame, F]
-  type HttpApp[F[_]] = Common.Domain[GameType.HttpGuessGame, F]
+  type HttpApp[F[_]] = Common.Domain[GameType.RemoteGuessGame, F]
 }
 
 object Wordle {
