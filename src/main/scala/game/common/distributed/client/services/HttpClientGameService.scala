@@ -2,7 +2,7 @@ package game.common.distributed.client.services
 
 import cats.effect.Concurrent
 import engine.core.services.GameService
-import game.common.GameType.Http
+import game.common.GameType.Remote
 import io.circe.{Decoder, Encoder}
 
 object HttpClientGameService {

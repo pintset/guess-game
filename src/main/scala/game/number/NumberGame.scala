@@ -10,7 +10,7 @@ import engine.core.programs.GuessGame
 import engine.core.services.GameSettings
 import engine.feedback.services.FeedbackGameService
 import game.common.GameType
-import game.common.distributed.client.HttpGuessGameApp.HttpGuessGameAppOps
+import game.common.distributed.client.RemoteClient.RemoteGuessGameAppOps
 import game.common.distributed.server.Server
 import game.number.common.{GuessResultShowInstances, Validations}
 import domain.{Guess, NumberGameFeedback, NumberGameSettings}
@@ -36,7 +36,7 @@ object Type {
   }
 
   type App[F[_]] = Common.Domain[GuessGame, F]
-  type HttpApp[F[_]] = Common.Domain[GameType.HttpGuessGame, F]
+  type HttpApp[F[_]] = Common.Domain[GameType.RemoteGuessGame, F]
 }
 
 // Rename: NumberGame => GuessNumber

@@ -2,7 +2,7 @@ package game.number.distributed.client
 
 import cats.effect._
 import engine.core.effects.Terminal
-import game.common.distributed.client.HttpGuessGameApp.{HttpGuessGameAppOps, HttpGuessGameAppResourceOps}
+import game.common.distributed.client.RemoteClient.{RemoteGuessGameAppOps, RemoteGuessGameAppResourceOps}
 import game.number.NumberGame
 import org.http4s.implicits.http4sLiteralsSyntax
 

@@ -17,11 +17,12 @@ import cats.effect.implicits.{genConcurrentOps_, genSpawnOps, genTemporalOps, mo
 import cats.effect.kernel.Resource.{ExitCase, deferred}
 import cats.effect.kernel.Resource.ExitCase.Succeeded
 import cats.effect.kernel.{DeferredSource, Outcome, Ref, Resource}
-import cats.effect.std.{Console, Queue}
+import cats.effect.std.{Console, Queue, Supervisor}
 import cats.syntax.flatMap._
 import fs2.Stream
 import fs2.concurrent.SignallingRef
 import game.common.ResourceDebug
+import game.common.distributed.client.RemoteClient
 import game.common.distributed.client.services.WsClientGuessGameApi.AllocatedClientState.Creating
 import org.http4s.{Status, Uri}
 import org.http4s.implicits.http4sLiteralsSyntax
@@ -171,13 +172,11 @@ object WsClientGuessGameApi {
                     case AllocatedClientState.Empty() =>
                       val spawnReceiver =
                         receivingProcess(stateRef, newDeferred, queue).start
-                          .flatMap { fiber =>
-                            fiberRef.set(Some(fiber)) *> poll(newDeferred.get)
-                          }.onCancel()
+                          .flatMap(fiber => fiberRef.set(Some(fiber))) *> poll(newDeferred.get)
                       AllocatedClientState.Creating(newDeferred) -> spawnReceiver
-                    case st@AllocatedClientState.Creating(deferred) =>
+                    case st @ AllocatedClientState.Creating(deferred) =>
                       st -> poll(deferred.get)
-                    case st@AllocatedClientState.Current(allocatedClient) =>
+                    case st @ AllocatedClientState.Current(allocatedClient) =>
                       st -> allocatedClient.asRight[Throwable].pure[F]
                   }.flatMap(_.liftTo[F])
                 }
@@ -299,10 +298,10 @@ object WsClientGuessGameApi {
               response <- client.receive.flatMap { input =>
                 decode[Response](input).left.map { decodeErr =>
                   decode[ErrorResponseWithStatus](input)
-                    .fold(_ => HttpClient.Error.UnsupportedServerResponse(decodeErr.getMessage), errorResp =>
+                    .fold(_ => RemoteClient.Error.UnsupportedServerResponse(decodeErr.getMessage), errorResp =>
                       errorResp.statusCode match {
-                        case Status.NotFound => HttpClient.Error.ResourceNotFound
-                        case _ => HttpClient.Error.RequestServingFailed(s"${errorResp.statusCode}: ${errorResp.error}")
+                        case Status.NotFound => RemoteClient.Error.ResourceNotFound
+                        case _ => RemoteClient.Error.RequestServingFailed(s"${errorResp.statusCode}: ${errorResp.error}")
                       }
                     )
                 }.liftTo[F]
@@ -310,7 +309,7 @@ object WsClientGuessGameApi {
             } yield response
           }.adaptErr {
             case ex: java.net.ConnectException =>
-              HttpClient.Error.ServerUnavailable(ex.getMessage)
+              RemoteClient.Error.ServerUnavailable(ex.getMessage)
           }
 
           loop(5)
