@@ -1,9 +1,9 @@
 package game.common.distributed.client.services
 
-import cats.{Applicative, MonadThrow}
+import cats.MonadThrow
 import cats.effect.{Async, Temporal}
-import cats.effect.kernel.{Concurrent, Resource}
-import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
+import cats.effect.kernel.Resource
+import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
 import game.common.distributed.client.RemoteClient
 import game.common.distributed.dto.ErrorResponse
 import game.common.distributed.codecs.circe.errorResponseCodec
@@ -14,14 +14,12 @@ import org.http4s.ember.client.EmberClientBuilder
 import org.http4s.{InvalidMessageBodyFailure, Request, Status, Uri}
 import retry._
 
-import scala.concurrent.duration.{DurationInt, FiniteDuration}
-
 trait HttpClient[F[_]] {
   def expect[R](request: Request[F])(implicit responseDecoder: Decoder[R]): F[R]
 }
 
 object HttpClient {
-  def make[F[_]: MonadThrow: Concurrent: Temporal](client: org.http4s.client.Client[F], host: Uri): HttpClient[F] =
+  def make[F[_]: Temporal](client: org.http4s.client.Client[F], host: Uri): HttpClient[F] =
     new HttpClient[F] {
       //    // Debug version
       //    def expect[Response: Decoder](request: Request[F]): F[Response] =
@@ -30,7 +28,7 @@ object HttpClient {
       //      }
 
       // Add host to uri: request.withUri(host.resolve(request.uri))
-      private def expectOp[R: Decoder](request: Request[F]): F[R] =
+      def expect[R: Decoder](request: Request[F]): F[R] =
         client.run(request.withUri(host.resolve(request.uri))).use { response =>
           if (response.status.isSuccess)
             response.as[R].adaptError {
@@ -39,7 +37,7 @@ object HttpClient {
             }
           else if (response.status == Status.NotFound)
             RemoteClient.Error.ResourceNotFound.raiseError[F, R]
-          else {
+          else
             response.body
               .through(fs2.text.utf8.decode)
               .compile
@@ -53,18 +51,22 @@ object HttpClient {
                 val message = if (trimmedBody.nonEmpty) s"; Message: $trimmedBody" else ""
                 RemoteClient.Error.RequestServingFailed(s"Status code: ${response.status.code}$message").raiseError[F, R]
               }
-          }
         }.adaptError {
           case ex: java.net.ConnectException =>
             RemoteClient.Error.ServerUnavailable(ex.getMessage)
         }
-
-      def expect[R: Decoder](request: Request[F]): F[R] =
-        RemoteClient.Retry.request(expectOp[R](request))
     }
+
+  implicit class HttpClientOps[F[_]](private val httpClient: HttpClient[F]) extends AnyVal {
+    def withRetries(implicit M: MonadThrow[F], S: Sleep[F]): HttpClient[F] =
+      new HttpClient[F] {
+        def expect[R](request: Request[F])(implicit responseDecoder: Decoder[R]): F[R] =
+          RemoteClient.Retry.request(httpClient.expect[R](request))
+      }
+  }
 
   def mkEmberClient[F[_]: Async](uri: Uri): Resource[F, HttpClient[F]] =
     EmberClientBuilder.default[F].build
       // .map { org.http4s.client.middleware.Logger(logHeaders = false, logBody = true) }
-      .map { client => HttpClient.make(client, uri) }
+      .map { client => HttpClient.make(client, uri).withRetries }
 }

@@ -16,7 +16,7 @@ import game.number.common.{GuessResultShowInstances, Validations}
 import domain.{Guess, NumberGameFeedback, NumberGameSettings}
 import engine.core.domain.GameConfig
 import engine.core.effects.Terminal
-import game.common.distributed.client.services.{ClientGameService, DomainClientGameService, HttpClient, HttpClientGameService, HttpClientGuessGameApi, WsClient, WsClientGameService, WsClientGuessGameApi}
+import game.common.distributed.client.services.{ DomainClientGameService, HttpClient, HttpClientGameService,  WsClientGameService}
 import game.common.distributed.server.services.DtoServerGameService
 import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
 import game.number.distributed.dto.NumberGameSettingsDto
@@ -57,7 +57,8 @@ object NumberGame {
               s <- Terminal[F].readLine.map(_.trim)
             } yield parseNumber(s)
 
-            if (min == max) min.pure[F]
+            if (min == max)
+              Terminal[F].printLine(s"Max number is $max").as(max)
             else
               readNumber
                 .flatTap {

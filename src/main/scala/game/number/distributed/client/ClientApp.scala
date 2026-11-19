@@ -10,7 +10,7 @@ object ClientApp extends IOApp.Simple {
   implicit val terminal: Terminal[IO] = Terminal.console[IO]
 
   def run: IO[Unit] =
-    NumberGame.Http.clientApp[IO](uri"http://localhost:9001").use(_.runWithRecovery).void
+    // NumberGame.Http.clientApp[IO](uri"http://localhost:9001").use(_.runWithRecovery).void
     // NumberGame.Ws.clientApp[IO](uri"ws://localhost:9001").use(_.runWithRecovery).void
-    // NumberGame.Ws.clientApp[IO](uri"ws://localhost:9001").runWithRecovery
+    NumberGame.Ws.clientApp[IO](uri"ws://localhost:9001").runWithRecovery
 }
