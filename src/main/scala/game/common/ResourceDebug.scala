@@ -1,7 +1,9 @@
 package game.common
 
+import cats.Applicative
 import cats.effect.kernel.Resource.ExitCase
 import cats.effect.std.Console
+import cats.implicits.catsSyntaxApplicativeId
 
 object ResourceDebug {
   def onFinalize[F[_]: Console](resourceName: String)(exitCase: ExitCase): F[Unit] = exitCase match {
@@ -14,6 +16,9 @@ object ResourceDebug {
     case ExitCase.Canceled =>
       Console[F].println(s"[DEBUG] Resource $resourceName release was CANCELED (Fiber got cancelled!)")
   }
+
+//  def onFinalize[F[_]: Applicative](resourceName: String)(exitCase: ExitCase): F[Unit] =
+//    ().pure[F]
 }
 
 //Resource.eval(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))

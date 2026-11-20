@@ -53,7 +53,7 @@ object HttpClient {
               }
         }.adaptError {
           case ex: java.net.ConnectException =>
-            RemoteClient.Error.ServerUnavailable(ex.getMessage)
+            RemoteClient.Error.ServerUnavailable(Option(ex.getMessage).getOrElse(""))
         }
     }
 

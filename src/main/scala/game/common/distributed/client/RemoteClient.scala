@@ -41,10 +41,14 @@ object RemoteClient {
       )(fa)
   }
 
+  private def skipEmptyMessage(message: String): String =
+    if (message == "") ""
+    else "\n" + message
+
   private def formatError(ex: Error): String = ex match {
-    case Error.ServerUnavailable(message) => s"Server connection error\n$message"
-    case Error.UnsupportedServerResponse(message) => s"Unsupported server response\n$message"
-    case Error.RequestServingFailed(message) => s"Server has failed to process request\n$message"
+    case Error.ServerUnavailable(message) => s"Server connection error${skipEmptyMessage(message)}"
+    case Error.UnsupportedServerResponse(message) => s"Unsupported server response${skipEmptyMessage(message)}"
+    case Error.RequestServingFailed(message) => s"Server has failed to process request${skipEmptyMessage(message)}"
     case Error.ResourceNotFound => "Game is no longer available"
   }
 
