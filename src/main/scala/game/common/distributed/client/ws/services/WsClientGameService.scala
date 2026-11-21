@@ -5,8 +5,7 @@ import cats.effect.kernel.Resource
 import cats.effect.std.Console
 import engine.core.services.GameService
 import game.common.distributed.client.common.services.ClientGameService
-import game.common.distributed.client.ws.WsClientGuessGameApi
-import game.common.distributed.client.ws.WsClientGuessGameApi.{WsClient, WsClientLowLevel}
+import game.common.distributed.client.ws.{WsClient, WsClientLowLevel}
 import io.circe.{Decoder, Encoder}
 import org.http4s.Uri
 
