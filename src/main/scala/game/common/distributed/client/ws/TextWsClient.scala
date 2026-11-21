@@ -11,13 +11,13 @@ import org.http4s.client.websocket.{WSConnectionHighLevel, WSFrame, WSRequest}
 import org.http4s.jdkhttpclient.JdkWSClient
 import org.http4s.Uri
 
-trait WsClientLowLevel[F[_]] {
+trait TextWsClient[F[_]] {
   def send(message: String): F[Unit]
   def receive: F[String]
 }
 
-object WsClientLowLevel {
-  def make[F[_]: Async: Console](uri: Uri): Resource[F, WsClientLowLevel[F]] = {
+object TextWsClient {
+  def make[F[_]: Async: Console](uri: Uri): Resource[F, TextWsClient[F]] = {
     // TODO Попробовать пробросить сюда httpСlient другой, который я уже использую
     // Ведь клиент у тебя один уже есть. У тебя одновременно есть и httpClient, и WSCLient
     // А так получается что ты тут один лишний создаешь.
@@ -32,8 +32,8 @@ object WsClientLowLevel {
 
     clientBuilderF.flatMap { clientBuilder =>
       Resource.eval(Queue.unbounded[F, String]).flatMap { queue =>
-        AllocatedClient.make(clientBuilder, queue).map { allocatedClient =>
-          new WsClientLowLevel[F] {
+        ManagedWSConnectionHighLevel.make(clientBuilder, queue).map { allocatedClient =>
+          new TextWsClient[F] {
             def send(message: String): F[Unit] =
               allocatedClient.get
                 .flatMap { case (client, failure) =>

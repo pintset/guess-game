@@ -19,7 +19,7 @@ trait WsClient[F[_]] {
 }
 
 object WsClient {
-  def make[F[_]: Async](client: WsClientLowLevel[F]): WsClient[F] =
+  def make[F[_]: Async](client: TextWsClient[F]): WsClient[F] =
     new WsClient[F] {
       def expect[M: Encoder, R: Decoder](message: M): F[R] =
         (for {
