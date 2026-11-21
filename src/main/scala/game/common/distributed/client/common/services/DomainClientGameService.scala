@@ -1,4 +1,4 @@
-package game.common.distributed.client.services
+package game.common.distributed.client.common.services
 
 import cats.MonadThrow
 import cats.implicits.catsSyntaxApplicativeId

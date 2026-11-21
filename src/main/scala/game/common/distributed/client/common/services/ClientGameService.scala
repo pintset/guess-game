@@ -1,4 +1,4 @@
-package game.common.distributed.client.services
+package game.common.distributed.client.common.services
 
 import cats.effect.Concurrent
 import cats.effect.implicits.genConcurrentOps_

@@ -1,13 +1,14 @@
-package game.common.distributed.client.services
+package game.common.distributed.client.http.services
 
+import game.common.distributed.client.http.HttpClient
 import game.common.distributed.codecs.circe.{gameIdCodec, guessRequestEncoder}
 import game.common.distributed.dto.{GameId, GuessRequest}
 import game.common.distributed.services.GuessGameApi
 import io.circe.{Decoder, Encoder}
+import org.http4s.Method
 import org.http4s.circe.CirceEntityCodec._
 import org.http4s.client.dsl.Http4sClientDsl
 import org.http4s.implicits.http4sLiteralsSyntax
-import org.http4s.Method
 
 object HttpClientGuessGameApi {
   def make[F[_], S: Encoder, G: Encoder, R: Decoder](client: HttpClient[F]): GuessGameApi[F, S, G, R] = {

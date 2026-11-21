@@ -10,13 +10,16 @@ import engine.core.programs.GuessGame
 import engine.core.services.GameSettings
 import engine.feedback.services.FeedbackGameService
 import game.common.GameType
-import game.common.distributed.client.RemoteClient.RemoteGuessGameAppOps
+import game.common.distributed.client.common.RemoteClient.RemoteGuessGameAppOps
 import game.common.distributed.server.Server
 import game.number.common.{GuessResultShowInstances, Validations}
 import domain.{Guess, NumberGameFeedback, NumberGameSettings}
 import engine.core.domain.GameConfig
 import engine.core.effects.Terminal
-import game.common.distributed.client.services.{ DomainClientGameService, HttpClient, HttpClientGameService,  WsClientGameService}
+import game.common.distributed.client.common.services.DomainClientGameService
+import game.common.distributed.client.http.HttpClient
+import game.common.distributed.client.http.services.HttpClientGameService
+import game.common.distributed.client.ws.services.WsClientGameService
 import game.common.distributed.server.services.DtoServerGameService
 import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
 import game.number.distributed.dto.NumberGameSettingsDto

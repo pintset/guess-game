@@ -1,8 +1,8 @@
-package game.common.distributed.client
+package game.common.distributed.client.common
 
-import cats.{Applicative, ApplicativeThrow, MonadThrow}
 import cats.effect.{MonadCancelThrow, Resource}
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxSemigroup}
+import cats.{Applicative, ApplicativeThrow, MonadThrow}
 import engine.core.effects.Terminal
 import engine.core.programs.GuessGame
 import game.common.GameType.Remote

@@ -1,12 +1,12 @@
-package game.common.distributed.client.services
+package game.common.distributed.client.http
 
 import cats.MonadThrow
-import cats.effect.{Async, Temporal}
 import cats.effect.kernel.Resource
+import cats.effect.{Async, Temporal}
 import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
-import game.common.distributed.client.RemoteClient
-import game.common.distributed.dto.ErrorResponse
+import game.common.distributed.client.common.RemoteClient
 import game.common.distributed.codecs.circe.errorResponseCodec
+import game.common.distributed.dto.ErrorResponse
 import io.circe.Decoder
 import io.circe.parser.decode
 import org.http4s.circe.CirceEntityCodec._

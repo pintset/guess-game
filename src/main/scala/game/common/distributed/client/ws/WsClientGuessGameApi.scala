@@ -1,35 +1,27 @@
-package game.common.distributed.client.services
+package game.common.distributed.client.ws
 
-import cats.{Applicative, MonadThrow}
-import cats.data.OptionT
-import cats.implicits.{catsSyntaxApplicativeByName, catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxApplicativeId, catsSyntaxApplyOps, toFunctorOps}
+import cats.effect.implicits.{genSpawnOps, genSpawnOps_, genTemporalOps, monadCancelOps_}
+import cats.effect.kernel.Resource.ExitCase
+import cats.effect.kernel.{Ref, Resource}
+import cats.effect.std.{Console, Queue}
+import cats.effect._
+import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxApplicativeId, catsSyntaxApplyOps, toFunctorOps}
 import cats.syntax.either._
-import game.common.distributed.codecs.circe.gameIdCodec
-import game.common.distributed.dto.{ErrorResponse, ErrorResponseWithStatus, GameId, GuessRequest, Message}
+import cats.syntax.flatMap._
+import cats.{Applicative, MonadThrow}
+import game.common.ResourceDebug
+import game.common.distributed.client.common.RemoteClient
+import game.common.distributed.codecs.circe._
+import game.common.distributed.dto.{ErrorResponseWithStatus, GameId, GuessRequest}
 import game.common.distributed.services.GuessGameApi
+import io.circe.parser.decode
 import io.circe.syntax.EncoderOps
 import io.circe.{Decoder, Encoder}
-import io.circe.parser.decode
-import org.http4s.client.websocket.{WSConnectionHighLevel, WSDataFrame, WSFrame, WSRequest}
-import game.common.distributed.codecs.circe._
-import cats.effect.{Async, Concurrent, Deferred, Fiber, MonadCancel, Spawn, Sync}
-import cats.effect.implicits.{genConcurrentOps_, genSpawnOps, genSpawnOps_, genTemporalOps, monadCancelOps, monadCancelOps_}
-import cats.effect.kernel.Resource.{ExitCase, deferred}
-import cats.effect.kernel.Resource.ExitCase.Succeeded
-import cats.effect.kernel.{DeferredSource, Outcome, Ref, Resource}
-import cats.effect.std.{Console, Queue, Supervisor}
-import cats.syntax.flatMap._
-import fs2.Stream
-import fs2.concurrent.SignallingRef
-import game.common.ResourceDebug
-import game.common.distributed.client.RemoteClient
-import game.common.distributed.client.services.WsClientGuessGameApi.AllocatedClientState.Creating
-import org.http4s.{Status, Uri}
-import org.http4s.implicits.http4sLiteralsSyntax
+import org.http4s.client.websocket.{WSConnectionHighLevel, WSFrame, WSRequest}
 import org.http4s.jdkhttpclient.JdkWSClient
+import org.http4s.{Status, Uri}
 import retry.Sleep
 
-import java.net.http
 import scala.concurrent.duration.DurationInt
 
 

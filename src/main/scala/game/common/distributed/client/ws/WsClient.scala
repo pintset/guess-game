@@ -1,11 +1,4 @@
-package game.common.distributed.client.services
-
-import cats.effect.implicits.genConcurrentOps_
-import cats.effect.{Async, Resource, Sync}
-import cats.implicits.catsSyntaxApplicativeId
-import org.http4s.Uri
-import org.http4s.client.websocket.{WSConnectionHighLevel, WSRequest}
-import org.http4s.jdkhttpclient.JdkWSClient
+package game.common.distributed.client.ws
 
 //object WsClient {
 ////  def make[F[_]: Async](host: Uri): Resource[F, WSConnectionHighLevel[F]] =
