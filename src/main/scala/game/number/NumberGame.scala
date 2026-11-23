@@ -118,7 +118,7 @@ object NumberGame {
     // TODO uri as settings?
     // TODO Remove Console
     def distributedApp[F[_]: Async: Console: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
-      Remote.serverApp[F](uri).flatMap { _ =>
+      serverApp[F](uri).flatMap { _ =>
         clientApp(uri).evalMap { client => client.runWithRecovery }
       }
   }
@@ -149,7 +149,7 @@ object NumberGame {
       val serviceDto: Resource[F, Type.Service.Dto[F]] =
         WsClientGameService.make(uri.copy(scheme = Some(Uri.Scheme.unsafeFromString("ws"))))
 
-      serviceDto.map(Remote.clientApp)
+      serviceDto.map(Remote.clientApp[F])
     }
 
     def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =

@@ -1,6 +1,6 @@
 package game.wordle.distributed.client.services
 
-import game.common.distributed.client.services.HttpClient
+import game.common.distributed.client.http.HttpClient
 import game.wordle.services.SupportedLanguages
 import org.http4s.Method
 import org.http4s.client.dsl.Http4sClientDsl

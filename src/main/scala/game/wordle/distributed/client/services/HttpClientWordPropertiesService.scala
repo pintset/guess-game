@@ -1,6 +1,6 @@
 package game.wordle.distributed.client.services
 
-import game.common.distributed.client.services.HttpClient
+import game.common.distributed.client.http.HttpClient
 import game.wordle.distributed.dto.WordPropertiesRequest
 import game.wordle.domain.WordProperties
 import game.wordle.services.WordPropertiesService
