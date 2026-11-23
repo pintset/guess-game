@@ -26,6 +26,8 @@ import game.number.distributed.dto.NumberGameSettingsDto
 import game.number.services.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}
 import org.http4s.Uri
 import org.http4s.server.Server
+import NumberGame.Console.NumberGameAppOps
+import game.number.Type.RemoteApp
 
 object Type {
   object Common {
@@ -39,7 +41,7 @@ object Type {
   }
 
   type App[F[_]] = Common.Domain[GuessGame, F]
-  type HttpApp[F[_]] = Common.Domain[GameType.RemoteGuessGame, F]
+  type RemoteApp[F[_]] = Common.Domain[GameType.RemoteGuessGame, F]
 }
 
 // Rename: NumberGame => GuessNumber
@@ -80,99 +82,30 @@ object NumberGame {
         }
       }
 
-    def app[F[_]: Async : Terminal]: F[Type.App[F]] = {
+    implicit class NumberGameAppOps[F[_], S, G, R](val service: Type.Service.Domain[F]) extends AnyVal {
       import GuessResultShowInstances._
 
-      NumberGame.service.map { service =>
+      def toGuessGameApp(implicit S: Sync[F], T: Terminal[F]): Type.App[F] =
         GuessGame.mkConsoleGame[F](
           service,
           settings,
           s => NumberGameGuessParser.make[F](s).pure[F]
         )
-      }
     }
+
+    def app[F[_]: Async: Terminal]: F[Type.App[F]] =
+      NumberGame.service.map(_.toGuessGameApp)
   }
 
-  object Http {
-    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.HttpApp[F]] = {
-      import GuessResultShowInstances._
-      import game.common.distributed.codecs.circe._
-      import game.number.distributed.codecs.circe._
+  object Remote {
+    def clientApp[F[_]: Sync: Terminal](serviceDto: Type.Service.Dto[F]): RemoteApp[F] = {
       import game.number.distributed.codecs.dto._
       import game.common.distributed.codecs.ResultEncoders._
 
-      HttpClient.mkEmberClient(uri).map { client =>
-        val serviceDto: Type.Service.Dto[F] =
-          HttpClientGameService.make(client)
+      val service: Type.Service.Domain[F] =
+        serviceDto.mapTypes(DomainClientGameService.Codec.make)
 
-        val service: Type.Service.Domain[F] =
-          serviceDto.mapTypes(DomainClientGameService.Codec.make)
-
-        GuessGame.mkConsoleGame[F](
-          service,
-          Console.settings,
-          (s: NumberGameSettings) => NumberGameGuessParser.make[F](s).pure[F]
-        ).asInstanceOf[Type.HttpApp[F]]
-      }
-    }
-
-    def serverApp[F[_]: Async](uri: Uri): Resource[F, Server] =
-      Resource.eval(dtoService[F]) >>= { service =>
-        import game.number.distributed.codecs.circe._
-
-        Server.make(uri, service)
-      }
-
-    // TODO uri as settings?
-    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
-      serverApp[F](uri).flatMap { _ =>
-        clientApp[F](uri).evalMap { client => client.runWithRecovery }
-      }
-  }
-
-  object Ws {
-    def clientApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Type.HttpApp[F]] = {
-      import GuessResultShowInstances._
-      import game.common.distributed.codecs.circe._
-      import game.number.distributed.codecs.circe._
-      import game.number.distributed.codecs.dto._
-      import game.common.distributed.codecs.ResultEncoders._
-
-//      WsClient.make(uri).flatMap { client =>
-//        val serviceDto: Resource[F, Type.Service.Dto[F]] =
-//          WsClientGameService.make(uri)
-//
-//        val service: Resource[F, Type.Service.Domain[F]] =
-//          serviceDto.map(_.mapTypes(DomainClientGameService.Codec.make))
-//
-//        val httpApp: Resource[F, Type.HttpApp[F]] =
-//          service.map { service =>
-//            GuessGame.mkConsoleGame[F](
-//              service,
-//              Console.settings,
-//              (s: NumberGameSettings) => NumberGameGuessParser.make[F](s).pure[F]
-//            ).asInstanceOf[Type.HttpApp[F]]
-//        }
-//
-//        httpApp
-//      }
-
-      val serviceDto: Resource[F, Type.Service.Dto[F]] =
-        WsClientGameService.make(uri)
-
-      serviceDto.map { serviceDto =>
-        val service: Type.Service.Domain[F] =
-          serviceDto.mapTypes(DomainClientGameService.Codec.make)
-
-        val httpApp =
-          GuessGame.mkConsoleGame[F](
-            service,
-            Console.settings,
-            (s: NumberGameSettings) => NumberGameGuessParser.make[F](s).pure[F]
-          ).asInstanceOf[Type.HttpApp[F]]
-
-        httpApp
-      }
+      service.toGuessGameApp.asInstanceOf[Type.RemoteApp[F]]
     }
 
     def serverApp[F[_]: Async](uri: Uri): Resource[F, Server] =
@@ -184,11 +117,43 @@ object NumberGame {
 
     // TODO uri as settings?
     // TODO Remove Console
-    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =
-      serverApp[F](uri).flatMap { _ =>
-        clientApp[F](uri.copy(scheme = Some(Uri.Scheme.unsafeFromString("ws"))))
-          .evalMap { client => client.runWithRecovery }
+    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
+      Remote.serverApp[F](uri).flatMap { _ =>
+        clientApp(uri).evalMap { client => client.runWithRecovery }
       }
+  }
+
+  object Http {
+    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
+      import game.common.distributed.codecs.circe._
+      import game.number.distributed.codecs.circe._
+
+      HttpClient.mkEmberClient(uri).map { client =>
+        val serviceDto: Type.Service.Dto[F] =
+          HttpClientGameService.make(client)
+
+        Remote.clientApp(serviceDto)
+      }
+    }
+
+    // TODO uri as settings?
+    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =
+      Remote.distributedApp(uri, clientApp[F])
+  }
+
+  object Ws {
+    def clientApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
+      import game.common.distributed.codecs.circe._
+      import game.number.distributed.codecs.circe._
+
+      val serviceDto: Resource[F, Type.Service.Dto[F]] =
+        WsClientGameService.make(uri.copy(scheme = Some(Uri.Scheme.unsafeFromString("ws"))))
+
+      serviceDto.map(Remote.clientApp)
+    }
+
+    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =
+      Remote.distributedApp(uri, clientApp[F])
   }
 
   def service[F[_]: Sync]: F[Type.Service.Domain[F]] = {

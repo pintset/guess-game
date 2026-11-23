@@ -18,9 +18,6 @@ trait TextWsClient[F[_]] {
 
 object TextWsClient {
   def make[F[_]: Async: Console](uri: Uri): Resource[F, TextWsClient[F]] = {
-    // TODO Попробовать пробросить сюда httpСlient другой, который я уже использую
-    // Ведь клиент у тебя один уже есть. У тебя одновременно есть и httpClient, и WSCLient
-    // А так получается что ты тут один лишний создаешь.
     val clientBuilderF: Resource[F, Resource[F, WSConnectionHighLevel[F]]] =
       Resource
         .fromAutoCloseable(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
