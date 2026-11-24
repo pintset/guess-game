@@ -13,21 +13,21 @@ import game.common.ResourceDebug
 import org.http4s.client.websocket.{WSConnectionHighLevel, WSFrame}
 import scala.concurrent.duration.DurationInt
 
-sealed trait ManagedClientState[F[_]]
+sealed trait ManagedConnectionState[F[_]]
 
-object ManagedClientState {
-  case class Empty[F[_]]() extends ManagedClientState[F]
-  case class Current[F[_]](
-    client: WSConnectionHighLevel[F],
+object ManagedConnectionState {
+  case class Disconnected[F[_]]() extends ManagedConnectionState[F]
+  case class Connected[F[_]](
+    connection: WSConnectionHighLevel[F],
     fiberDeferred: Deferred[F, Fiber[F, Throwable, Unit]],
     fiberErrorDeferred: Deferred[F, Throwable]
-  ) extends ManagedClientState[F]
-  case class Creating[F[_]](
-    clientDeferred: Deferred[F, Either[Throwable, WSConnectionHighLevel[F]]],
+  ) extends ManagedConnectionState[F]
+  case class Connecting[F[_]](
+    connectionDeferred: Deferred[F, Either[Throwable, WSConnectionHighLevel[F]]],
     fiberDeferred: Deferred[F, Fiber[F, Throwable, Unit]],
     fiberErrorDeferred: Deferred[F, Throwable]
-  ) extends ManagedClientState[F]
-  case class Released[F[_]]() extends ManagedClientState[F]
+  ) extends ManagedConnectionState[F]
+  case class Dropped[F[_]]() extends ManagedConnectionState[F]
 } // Connecting? Disconnected?
 
 trait ManagedWSConnectionHighLevel[F[_]] {
@@ -48,7 +48,7 @@ object ManagedWSConnectionHighLevel {
 
     // In order to release resource, we need for this to finish
     def receivingProcess(
-      managedClientState: Ref[F, ManagedClientState[F]],
+      managedConnectionState: Ref[F, ManagedConnectionState[F]],
       clientDef: Deferred[F, Either[Throwable, WSConnectionHighLevel[F]]],
       fiberErrorDef: Deferred[F, Throwable],
       queue: Queue[F, String]
@@ -56,18 +56,18 @@ object ManagedWSConnectionHighLevel {
       clientBuilder
         .onFinalizeCase(ResourceDebug.onFinalize[F]("ReceivingProcess")(_))
         .use { client =>
-          managedClientState.flatModify {
+          managedConnectionState.flatModify {
             // Все кейсы раскрыть
-            case st @ ManagedClientState.Released() =>
+            case st @ ManagedConnectionState.Dropped() =>
               st -> clientDef.complete(Left(new java.util.concurrent.CancellationException)).as(false)
-            case ManagedClientState.Creating(_, fiberDeferred, fiberErrorDeferred) =>
-              ManagedClientState.Current(client, fiberDeferred, fiberErrorDeferred) -> (clientDef.complete(Right(client)) *> Console[F].println("Deferred completed")).as(true)
+            case ManagedConnectionState.Connecting(_, fiberDeferred, fiberErrorDeferred) =>
+              ManagedConnectionState.Connected(client, fiberDeferred, fiberErrorDeferred) -> (clientDef.complete(Right(client)) *> Console[F].println("Deferred completed")).as(true)
           }.flatMap { clientCreated =>
             if (clientCreated)
               receiveLoop(client, queue) *>
-                managedClientState.update {
-                  case ManagedClientState.Released() => ManagedClientState.Released()
-                  case _ => ManagedClientState.Empty() } *>
+                managedConnectionState.update {
+                  case ManagedConnectionState.Dropped() => ManagedConnectionState.Dropped()
+                  case _ => ManagedConnectionState.Disconnected() } *>
                 Console[F].println("Receiving STOPPED")
             else
               ().pure[F]
@@ -75,9 +75,9 @@ object ManagedWSConnectionHighLevel {
         }
         // Acquisition failed
         // or receiveLoop failed. In case it was failed it's ok – fiber is shutting itself down
-        .guarantee(managedClientState.update {
-          case st @ ManagedClientState.Released() => st
-          case _ => ManagedClientState.Empty()
+        .guarantee(managedConnectionState.update {
+          case st @ ManagedConnectionState.Dropped() => st
+          case _ => ManagedConnectionState.Disconnected()
         })
         .onCancel {
           clientDef.complete(Left(new java.util.concurrent.CancellationException)).void
@@ -94,7 +94,7 @@ object ManagedWSConnectionHighLevel {
     }
 
     Resource.makeCase {
-      Ref.of[F, ManagedClientState[F]](ManagedClientState.Empty[F]())
+      Ref.of[F, ManagedConnectionState[F]](ManagedConnectionState.Disconnected[F]())
     } { case (stateRef, exitCase) =>
       def cancelJoinFiber(fiberDef: Deferred[F, Fiber[F, Throwable, Unit]]): F[Unit] =
         fiberDef.get.flatMap { fiber =>
@@ -108,12 +108,12 @@ object ManagedWSConnectionHighLevel {
         }
 
       stateRef.flatModify {
-        case ManagedClientState.Creating(_, fiberDef, _) =>
-          ManagedClientState.Released[F]() -> cancelJoinFiber(fiberDef)
-        case ManagedClientState.Current(_, fiberDef, _) =>
-          ManagedClientState.Released[F]() -> cancelJoinFiber(fiberDef)
+        case ManagedConnectionState.Connecting(_, fiberDef, _) =>
+          ManagedConnectionState.Dropped[F]() -> cancelJoinFiber(fiberDef)
+        case ManagedConnectionState.Connected(_, fiberDef, _) =>
+          ManagedConnectionState.Dropped[F]() -> cancelJoinFiber(fiberDef)
         case _ =>
-          ManagedClientState.Released[F]() -> ().pure[F]
+          ManagedConnectionState.Dropped[F]() -> ().pure[F]
       }
     }.map { stateRef =>
       new ManagedWSConnectionHighLevel[F] {
@@ -123,17 +123,17 @@ object ManagedWSConnectionHighLevel {
               Deferred[F, Throwable].flatMap { newFiberErrorDef =>
                 MonadCancel[F].uncancelable { poll =>
                   stateRef.flatModify {
-                    case ManagedClientState.Empty() =>
+                    case ManagedConnectionState.Disconnected() =>
                       val spawnReceiver =
                         receivingProcess(stateRef, newClientDef, newFiberErrorDef, queue).start
                           .flatMap(newFiberDef.complete) *> poll(newClientDef.get)
                           .map((_, newFiberErrorDef.get.flatMap(_.raiseError[F, Unit])))
-                      ManagedClientState.Creating(newClientDef, newFiberDef, newFiberErrorDef) -> spawnReceiver
+                      ManagedConnectionState.Connecting(newClientDef, newFiberDef, newFiberErrorDef) -> spawnReceiver
 
-                    case st @ ManagedClientState.Creating(clientDef, _, fiberErrorDef) =>
+                    case st @ ManagedConnectionState.Connecting(clientDef, _, fiberErrorDef) =>
                       st -> poll(clientDef.get).map((_, fiberErrorDef.get.flatMap(_.raiseError[F, Unit])))
 
-                    case st @ ManagedClientState.Current(allocatedClient, _, fiberErrorDef) =>
+                    case st @ ManagedConnectionState.Connected(allocatedClient, _, fiberErrorDef) =>
                       val fa =
                         allocatedClient
                           .asRight[Throwable]
@@ -141,7 +141,7 @@ object ManagedWSConnectionHighLevel {
                           .map((_, fiberErrorDef.get.flatMap(_.raiseError[F, Unit])))
                       st -> fa
 
-                    case st @ ManagedClientState.Released() =>
+                    case st @ ManagedConnectionState.Dropped() =>
                       val fa =
                         (new java.util.concurrent.CancellationException: Throwable)
                           .asLeft[WSConnectionHighLevel[F]]
