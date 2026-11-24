@@ -26,7 +26,7 @@ case class WordBank(
 object WordBank {
   case class WordBankFileNotFound(file: String, language: String) extends NoStackTrace
 
-  val filesPath = Path(".")
+  val filesPath = Path("./word_banks")
   val guessWordsFileNameTemplate = "_guess_words.txt"
   val validWordsFileNameTemplate = "_valid_words.txt"
 
@@ -50,8 +50,8 @@ object WordBank {
     def loadWords(filePath: Path): F[List[String]] =
       Files[F].readUtf8Lines(filePath).compile.toList
 
-    val guessWordsPath = Path(lang + guessWordsFileNameTemplate)
-    val validWordsPath = Path(lang + validWordsFileNameTemplate)
+    val guessWordsPath = filesPath / Path(lang + guessWordsFileNameTemplate)
+    val validWordsPath = filesPath / Path(lang + validWordsFileNameTemplate)
 
     for {
       guessWords <-
