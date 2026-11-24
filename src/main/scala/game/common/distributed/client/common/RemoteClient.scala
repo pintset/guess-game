@@ -60,11 +60,11 @@ object RemoteClient {
   }
 
   implicit class RemoteGuessGameAppResourceOps[F[_], S, G, R](private val appResource: Resource[F, GuessGame[F, S, G, R] with Remote]) extends AnyVal {
-    def runWithRecovery(implicit F: MonadCancelThrow[F], T: Terminal[F]): F[Unit] =
+    def runWithRecovery(implicit F: MonadCancelThrow[F], T: Terminal[F]): Resource[F, Unit] =
       appResource
-        .use(_.run)
+        .evalMap(_.run)
         .recoverWith {
-          case err: Error => T.printLine(formatError(err))
+          case err: Error => Resource.eval(T.printLine(formatError(err)))
         }
   }
 }

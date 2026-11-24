@@ -37,15 +37,6 @@ object GuessGameRoutes {
             ServiceUnavailable(ErrorResponse.from(err))
         }
 
-//        val wsRoutes: WebSocketBuilder2[F] => HttpRoutes[F] = builder => WsGuessGameApiRoutes.make(guessGameApi, builder) {
-//          case err@(
-//            ValidationFailure(_)
-//            | ServerGuessGameApi.Error.GameNotFound(_)
-//            | GuardedGuessGameApi.Error.ConcurrentGuessRequest
-//            | ServerGuessGameApi.Error.ServerIsFull
-//            ) => ErrorResponse.from(err).asJson.toString
-//        }
-
         val wsRoutes: WebSocketBuilder2[F] => HttpRoutes[F] = builder => WsGuessGameApiRoutes.make(guessGameApi, builder) { err =>
           val errorResponse = err match {
             case err @ ValidationFailure(_) =>

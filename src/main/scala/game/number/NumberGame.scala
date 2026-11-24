@@ -10,7 +10,7 @@ import engine.core.programs.GuessGame
 import engine.core.services.GameSettings
 import engine.feedback.services.FeedbackGameService
 import game.common.GameType
-import game.common.distributed.client.common.RemoteClient.RemoteGuessGameAppOps
+import game.common.distributed.client.common.RemoteClient.{RemoteGuessGameAppOps, RemoteGuessGameAppResourceOps}
 import game.common.distributed.server.Server
 import game.number.common.{GuessResultShowInstances, Validations}
 import domain.{Guess, NumberGameFeedback, NumberGameSettings}
@@ -119,7 +119,8 @@ object NumberGame {
     // TODO Remove Console
     def distributedApp[F[_]: Async: Console: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
       serverApp[F](uri).flatMap { _ =>
-        clientApp(uri).evalMap { client => client.runWithRecovery }
+        // clientApp(uri).evalMap { client => client.runWithRecovery }
+        clientApp(uri).runWithRecovery
       }
   }
 

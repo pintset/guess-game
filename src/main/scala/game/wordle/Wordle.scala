@@ -12,7 +12,7 @@ import engine.core.services.GameSettings
 import engine.feedback.services.FeedbackGameService
 import fs2.io.file.Files
 import game.common.GameType
-import game.common.distributed.client.common.RemoteClient.RemoteGuessGameAppOps
+import game.common.distributed.client.common.RemoteClient.{RemoteGuessGameAppOps, RemoteGuessGameAppResourceOps}
 import game.common.distributed.server.Server
 import game.wordle.distributed.dto.WordleSettingsDto
 import game.wordle.domain.{Guess, WordleSettings}
@@ -129,7 +129,8 @@ object Wordle {
     // TODO Remove Console
     def distributedApp[F[_]: Async: Console: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
       serverApp[F](uri).flatMap { _ =>
-        clientApp(uri).evalMap { client => client.runWithRecovery }
+        // clientApp(uri).evalMap { client => client.runWithRecovery }
+        clientApp(uri).runWithRecovery
       }
   }
 
