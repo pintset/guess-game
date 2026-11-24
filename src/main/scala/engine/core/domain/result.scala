@@ -12,7 +12,7 @@ object result {
 
     implicit def gameResultShow[G: Show]: Show[GameResult[G]] = Show.show {
       case GameResult.Won => "You won!"
-      case GameResult.Lost(secret) => s"You lost! There are no attempts left. The secret is ${secret.show}."
+      case GameResult.Lost(secret) => s"You lost! There are no attempts left. The secret was ${secret.show}."
     }
   }
 

@@ -11,6 +11,8 @@ import cats.syntax.flatMap._
 import cats.Applicative
 import game.common.ResourceDebug
 import org.http4s.client.websocket.{WSConnectionHighLevel, WSFrame}
+
+import scala.concurrent.CancellationException
 import scala.concurrent.duration.DurationInt
 
 trait ManagedWSConnectionHighLevel[F[_]] {
@@ -35,15 +37,31 @@ object ManagedWSConnectionHighLevel {
       case object Dropped extends ConnectionState
     }
 
-    def receiveLoop(client: WSConnectionHighLevel[F], queue: Queue[F, String]) = {
-      def loop: F[Unit] =
-        client.receive.flatMap {
-          case Some(WSFrame.Text(message, _)) => queue.offer(message) *> loop
-          case _ => Applicative[F].unit
-        }
+//    def receiveData(client: WSConnectionHighLevel[F], queue: Queue[F, String]): F[Unit] = {
+//      def loop: F[Unit] =
+//        client.receive.flatMap {
+//          case Some(WSFrame.Text(message, _)) =>
+//            queue.offer(message) *> loop
+//          case Some(unexpectedFrame) =>
+//            new IllegalStateException(s"Unexpected WebSocket frame: $unexpectedFrame").raiseError[F, Unit]
+//          case _ =>
+//            Applicative[F].unit
+//        }
+//
+//      loop *> Console[F].println("Received CLOSED")
+//    }
 
-      loop *> Console[F].println("Received CLOSED")
-    }
+    def receiveData(client: WSConnectionHighLevel[F], queue: Queue[F, String]) =
+      client
+        .receiveStream
+        .evalMap {
+          case WSFrame.Text(message, _) =>
+            queue.offer(message)
+          case unexpectedFrame =>
+            new IllegalStateException(s"Unexpected WebSocket frame: $unexpectedFrame").raiseError[F, Unit]
+        }
+        .compile
+        .drain *> Console[F].println("Received CLOSED")
 
     // In order to release resource, we need for this to finish
     def connection(
@@ -58,12 +76,12 @@ object ManagedWSConnectionHighLevel {
           managedConnectionState.flatModify {
             // TODO Все кейсы раскрыть
             case st @ ConnectionState.Dropped =>
-              st -> clientDef.complete(Left(new java.util.concurrent.CancellationException)).as(false)
+              st -> clientDef.complete(Left(new CancellationException)).as(false)
             case ConnectionState.Connecting(_, fiberDeferred, fiberErrorDeferred) =>
               ConnectionState.Connected(client, fiberDeferred, fiberErrorDeferred) -> (clientDef.complete(Right(client)) *> Console[F].println("Deferred completed")).as(true)
           }.flatMap { clientCreated =>
             if (clientCreated)
-              receiveLoop(client, queue) *>
+              receiveData(client, queue) *>
                 managedConnectionState.update {
                   case ConnectionState.Dropped => ConnectionState.Dropped
                   case _ => ConnectionState.Disconnected } *>
@@ -73,19 +91,19 @@ object ManagedWSConnectionHighLevel {
           }
         }
         // Acquisition failed
-        // or receiveLoop failed. In case it was failed it's ok – fiber is shutting itself down
+        // or receiveData failed. In case it was failed it's ok – fiber is shutting itself down
         .guarantee(managedConnectionState.update {
           case st @ ConnectionState.Dropped => st
           case _ => ConnectionState.Disconnected
         })
         .onCancel {
-          clientDef.complete(Left(new java.util.concurrent.CancellationException)).void
+          clientDef.complete(Left(new CancellationException)).void
         }.onError { e =>
           clientDef.complete(Left(e)).void
         }
         .handleErrorWith {
           // Server disconnected (Incoming CLOSE because of timeout)
-          case ex: java.lang.IllegalArgumentException if ex.getMessage == "statusCode" =>
+          case ex: IllegalArgumentException if ex.getMessage == "statusCode" =>
             Console[F].println("Server disconnected (timeout)") *> Applicative[F].unit
           case ex =>
             fiberErrorDef.complete(ex).void
@@ -143,7 +161,7 @@ object ManagedWSConnectionHighLevel {
 
                     case st @ ConnectionState.Dropped =>
                       val raiseCancellation =
-                        (new java.util.concurrent.CancellationException: Throwable)
+                        (new CancellationException: Throwable)
                           .asLeft[WSConnectionHighLevel[F]]
                           .pure[F]
                           .map((_, Applicative[F].unit))

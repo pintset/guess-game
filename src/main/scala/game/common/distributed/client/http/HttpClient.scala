@@ -14,6 +14,8 @@ import org.http4s.ember.client.EmberClientBuilder
 import org.http4s.{InvalidMessageBodyFailure, Request, Status, Uri}
 import retry._
 
+import java.net.ConnectException
+
 trait HttpClient[F[_]] {
   def expect[R](request: Request[F])(implicit responseDecoder: Decoder[R]): F[R]
 }
@@ -52,7 +54,7 @@ object HttpClient {
                 RemoteClient.Error.RequestServingFailed(s"Status code: ${response.status.code}$message").raiseError[F, R]
               }
         }.adaptError {
-          case ex: java.net.ConnectException =>
+          case ex: ConnectException =>
             RemoteClient.Error.ServerUnavailable(Option(ex.getMessage).getOrElse(""))
         }
     }

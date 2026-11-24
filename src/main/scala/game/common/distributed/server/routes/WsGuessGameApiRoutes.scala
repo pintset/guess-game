@@ -16,6 +16,8 @@ import org.http4s.websocket.WebSocketFrame
 import engine.core.domain.GameStatus
 import engine.core.domain.result.GuessResult.GuessResultOps
 
+import scala.concurrent.TimeoutException
+
 object WsGuessGameApiRoutes {
   def make[F[_]: Concurrent, S: Decoder, G: Decoder, R: Encoder: GameStatus](
     guessGameApi: GuessGameApi[F, S, G, R],
@@ -29,7 +31,7 @@ object WsGuessGameApiRoutes {
       case GET -> Root =>
         val handlerPipe: Pipe[F, WebSocketFrame, WebSocketFrame] =
           _.handleErrorWith {
-              case _: java.util.concurrent.TimeoutException =>
+              case _: TimeoutException =>
                 fs2.Stream.empty
             }
             .evalMap {

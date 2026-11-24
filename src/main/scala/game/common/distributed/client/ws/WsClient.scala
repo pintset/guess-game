@@ -7,12 +7,14 @@ import cats.syntax.flatMap._
 import cats.MonadThrow
 import game.common.distributed.client.common.RemoteClient
 import game.common.distributed.codecs.circe._
-import game.common.distributed.dto.{ErrorResponseWithStatus}
+import game.common.distributed.dto.ErrorResponseWithStatus
 import io.circe.parser.decode
 import io.circe.syntax.EncoderOps
 import io.circe.{Decoder, Encoder}
 import org.http4s.Status
 import retry.Sleep
+
+import java.net.ConnectException
 
 trait WsClient[F[_]] {
   def expect[M: Encoder, R: Decoder](message: M): F[R]
@@ -39,7 +41,7 @@ object WsClient {
           }
         } yield response)
           .adaptErr {
-            case ex: java.net.ConnectException =>
+            case ex: ConnectException =>
               RemoteClient.Error.ServerUnavailable(Option(ex.getMessage).getOrElse(""))
           }
     }
