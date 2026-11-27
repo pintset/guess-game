@@ -47,7 +47,7 @@ case class GuessGame[F[_]: Monad, S, G, R: GameStatus](
   gameService: GameService[F, S, G, R],
   makeTerminal: S => F[GameTerminal[F, G, R]]
 ) {
-  private def playGame(terminal: GameTerminal[F, G, R])(game: GamePlay[F, G, R]): F[Unit] =
+  private def playGame(game: GamePlay[F, G, R], terminal: GameTerminal[F, G, R]): F[Unit] =
     terminal.getGuess
       .flatMap(game.makeGuess)
       .flatTap(terminal.displayGuessResult)
@@ -57,7 +57,7 @@ case class GuessGame[F[_]: Monad, S, G, R: GameStatus](
   def run: F[Unit] =
     gameSettings.getSettings >>= { settings =>
       makeTerminal(settings) >>= { terminal =>
-        gameService.createGame(settings) >>= playGame(terminal)
+        gameService.createGame(settings) >>= { playGame(_, terminal) }
       }
     }
 }

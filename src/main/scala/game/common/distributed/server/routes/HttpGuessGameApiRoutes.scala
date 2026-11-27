@@ -20,7 +20,7 @@ object HttpGuessGameApiRoutes {
         case Left(e) =>
           Option(e.getCause) match {
             case Some(cause) => BadRequest(ErrorResponse(cause.getMessage))
-            case _ => UnprocessableContent()
+            case _ => BadRequest(ErrorResponse("JSON parsing has failed. The reason is unknown."))
           }
       }
   }

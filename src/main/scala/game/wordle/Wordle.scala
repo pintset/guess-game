@@ -12,7 +12,7 @@ import engine.core.services.GameSettings
 import engine.feedback.services.FeedbackGameService
 import fs2.io.file.Files
 import game.common.GameType
-import game.common.distributed.client.common.RemoteClient.{RemoteGuessGameAppOps, RemoteGuessGameAppResourceOps}
+import game.common.distributed.client.common.RemoteClient.RemoteGuessGameAppResourceOps
 import game.common.distributed.server.Server
 import game.wordle.distributed.dto.WordleSettingsDto
 import game.wordle.domain.{Guess, WordleSettings}
@@ -20,10 +20,10 @@ import game.wordle.services.{SupportedLanguages, WordPropertiesService, WordleGu
 import org.http4s.{HttpRoutes, Uri}
 import org.http4s.server.Server
 import cats.implicits._
-import game.common.distributed.client.common.services.DomainClientGameService
+import game.common.distributed.client.common.services.ClientGameServiceCodec
 import game.common.distributed.client.http.HttpClient
 import game.common.distributed.client.http.services.HttpClientGameService
-import game.common.distributed.server.services.DtoServerGameService
+import game.common.distributed.server.services.ServerGameServiceCodec
 import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
 import game.wordle.distributed.client.services.{HttpClientSupportedLanguages, HttpClientWordPropertiesService}
 import game.wordle.distributed.server.WordleRoutes
@@ -105,7 +105,7 @@ object Wordle {
       import game.common.distributed.codecs.ResultEncoders._
 
       val service: Type.Service.Domain[F] =
-        serviceDto.mapTypes(DomainClientGameService.Codec.make)
+        serviceDto.mapTypes(ClientGameServiceCodec.Codec.make)
 
       service.toGuessGameApp(languages, wordProperties).asInstanceOf[Type.RemoteApp[F]]
     }
@@ -129,7 +129,6 @@ object Wordle {
     // TODO Remove Console
     def distributedApp[F[_]: Async: Console: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
       serverApp[F](uri).flatMap { _ =>
-        // clientApp(uri).evalMap { client => client.runWithRecovery }
         clientApp(uri).runWithRecovery
       }
   }
@@ -198,7 +197,7 @@ object Wordle {
       import game.wordle.distributed.codecs.unsafeEncoders._
       import game.common.distributed.codecs.ResultEncoders._
 
-      service[F].map { service => service.mapTypes(DtoServerGameService.Codec.make) }
+      service[F].map { service => service.mapTypes(ServerGameServiceCodec.Codec.make) }
     }
   }
 }

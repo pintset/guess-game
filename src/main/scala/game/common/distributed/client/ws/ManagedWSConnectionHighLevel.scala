@@ -20,7 +20,11 @@ trait ManagedWSConnectionHighLevel[F[_]] {
 }
 
 object ManagedWSConnectionHighLevel {
-  def make[F[_] : Ref.Make : Async : Console](clientBuilder: Resource[F, WSConnectionHighLevel[F]], queue: Queue[F, String]): Resource[F, ManagedWSConnectionHighLevel[F]] = {
+  def make[F[_] : Ref.Make : Async : Console](
+    clientBuilder: Resource[F, WSConnectionHighLevel[F]],
+    queue: Queue[F, String]
+  ): Resource[F, ManagedWSConnectionHighLevel[F]] = {
+
     sealed trait ConnectionState
     object ConnectionState {
       case object Disconnected extends ConnectionState

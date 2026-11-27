@@ -6,7 +6,7 @@ import game.common.distributed.codecs.UnsafeEncoder
 import game.common.distributed.services.{GamePlayCodec, GameServiceCodec}
 
 // TODO Rename/Refactor
-object DomainClientGameService {
+object ClientGameServiceCodec {
   object Codec {
     def make[F[_]: MonadThrow, S, G, R, TS, TG, TR](implicit
       sCodec: UnsafeEncoder[S, TS],

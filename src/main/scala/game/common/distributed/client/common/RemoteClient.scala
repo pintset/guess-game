@@ -2,7 +2,7 @@ package game.common.distributed.client.common
 
 import cats.effect.{MonadCancelThrow, Resource}
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxSemigroup}
-import cats.{Applicative, ApplicativeThrow, MonadThrow}
+import cats.{Applicative, MonadThrow}
 import engine.core.effects.Terminal
 import engine.core.programs.GuessGame
 import game.common.GameType.Remote
@@ -45,18 +45,11 @@ object RemoteClient {
     if (message == "") ""
     else "\n" + message
 
-  private def formatError(ex: Error): String = ex match {
+  private def formatError: Error => String = {
     case Error.ServerUnavailable(message) => s"Server connection error${skipEmptyMessage(message)}"
     case Error.UnsupportedServerResponse(message) => s"Unsupported server response${skipEmptyMessage(message)}"
     case Error.RequestServingFailed(message) => s"Server has failed to process request${skipEmptyMessage(message)}"
     case Error.ResourceNotFound => "Game is no longer available"
-  }
-
-  implicit class RemoteGuessGameAppOps[F[_], S, G, R](private val app: GuessGame[F, S, G, R] with Remote) extends AnyVal {
-    def runWithRecovery(implicit F: ApplicativeThrow[F], T: Terminal[F]): F[Unit] =
-      app.run.recoverWith {
-        case err: Error => T.printLine(formatError(err))
-      }
   }
 
   implicit class RemoteGuessGameAppResourceOps[F[_], S, G, R](private val appResource: Resource[F, GuessGame[F, S, G, R] with Remote]) extends AnyVal {

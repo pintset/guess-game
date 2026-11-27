@@ -8,7 +8,7 @@ import game.common.distributed.codecs.{UnsafeEncoder, ValidatedEncoder}
 import game.common.distributed.services.{GamePlayCodec, GameServiceCodec}
 
 // TODO Rename/Refactor
-object DtoServerGameService {
+object ServerGameServiceCodec {
   // TODO Server Side codec. Requires validation because can be accessed directly
   object Codec {
     def make[F[_]: MonadThrow, S, G, R, TS, TG, TR](implicit

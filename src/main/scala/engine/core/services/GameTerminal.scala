@@ -30,9 +30,9 @@ object GameTerminal {
     guessParser: GuessParser[F, G]
   ): GameTerminal[F, G, R] = new GameTerminal[F, G, R] {
     def getGuess: F[G] =
-      (Terminal[F].print("Enter your guess: ") >> Terminal[F].readLine >>= guessParser.parse).handleErrorWith {
+      (Terminal[F].print("Enter your guess: ") *> Terminal[F].readLine >>= guessParser.parse).handleErrorWith {
         case ValidationFailure(msg) =>
-          Terminal[F].printLine(s"""Input processing error: "$msg". Try again""") >> getGuess
+          Terminal[F].printLine(s"""Input processing error: "$msg". Try again""") *> getGuess
       }
 
     def displayGuessResult(guessResult: R): F[Unit] =

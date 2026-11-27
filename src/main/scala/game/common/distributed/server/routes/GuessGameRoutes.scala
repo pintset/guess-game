@@ -28,7 +28,7 @@ object GuessGameRoutes {
 
         val httpRoutes: HttpRoutes[F] = HttpGuessGameApiRoutes.make(guessGameApi) {
           case err @ ValidationFailure(_) =>
-            BadRequest(ErrorResponse.from(err))
+            UnprocessableContent(ErrorResponse.from(err))
           case err @ ServerGuessGameApi.Error.GameNotFound(_) =>
             NotFound(ErrorResponse.from(err))
           case err @ GuardedGuessGameApi.Error.ConcurrentGuessRequest =>
@@ -40,7 +40,7 @@ object GuessGameRoutes {
         val wsRoutes: WebSocketBuilder2[F] => HttpRoutes[F] = builder => WsGuessGameApiRoutes.make(guessGameApi, builder) { err =>
           val errorResponse = err match {
             case err @ ValidationFailure(_) =>
-              ErrorResponseWithStatus.from(err, Status.BadRequest)
+              ErrorResponseWithStatus.from(err, Status.UnprocessableContent)
             case err @ ServerGuessGameApi.Error.GameNotFound(_) =>
               ErrorResponseWithStatus.from(err, Status.NotFound)
             case err @ GuardedGuessGameApi.Error.ConcurrentGuessRequest =>

@@ -10,17 +10,17 @@ import engine.core.programs.GuessGame
 import engine.core.services.GameSettings
 import engine.feedback.services.FeedbackGameService
 import game.common.GameType
-import game.common.distributed.client.common.RemoteClient.{RemoteGuessGameAppOps, RemoteGuessGameAppResourceOps}
+import game.common.distributed.client.common.RemoteClient.RemoteGuessGameAppResourceOps
 import game.common.distributed.server.Server
 import game.number.common.{GuessResultShowInstances, Validations}
 import domain.{Guess, NumberGameFeedback, NumberGameSettings}
 import engine.core.domain.GameConfig
 import engine.core.effects.Terminal
-import game.common.distributed.client.common.services.DomainClientGameService
+import game.common.distributed.client.common.services.ClientGameServiceCodec
 import game.common.distributed.client.http.HttpClient
 import game.common.distributed.client.http.services.HttpClientGameService
 import game.common.distributed.client.ws.services.WsClientGameService
-import game.common.distributed.server.services.DtoServerGameService
+import game.common.distributed.server.services.ServerGameServiceCodec
 import game.common.distributed.services.TypeConversionGameServiceDecorator.GameServiceOps
 import game.number.distributed.dto.NumberGameSettingsDto
 import game.number.services.{NumberGameGuessAnalyzer, NumberGameGuessParser, NumberGameSecretGenerator}
@@ -103,7 +103,7 @@ object NumberGame {
       import game.common.distributed.codecs.ResultEncoders._
 
       val service: Type.Service.Domain[F] =
-        serviceDto.mapTypes(DomainClientGameService.Codec.make)
+        serviceDto.mapTypes(ClientGameServiceCodec.Codec.make)
 
       service.toGuessGameApp.asInstanceOf[Type.RemoteApp[F]]
     }
@@ -119,7 +119,6 @@ object NumberGame {
     // TODO Remove Console
     def distributedApp[F[_]: Async: Console: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
       serverApp[F](uri).flatMap { _ =>
-        // clientApp(uri).evalMap { client => client.runWithRecovery }
         clientApp(uri).runWithRecovery
       }
   }
@@ -173,6 +172,6 @@ object NumberGame {
       import game.number.distributed.codecs.dto._
       import game.common.distributed.codecs.ResultEncoders._
 
-      service.mapTypes(DtoServerGameService.Codec.make)
+      service.mapTypes(ServerGameServiceCodec.Codec.make)
     }
 }
