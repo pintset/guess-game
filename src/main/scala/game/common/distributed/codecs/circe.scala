@@ -46,14 +46,11 @@ object circe {
 
   //
 
-  // TODO Можно ли убрать Option в Secret? Нужно найти возможность. Ведь в случае Worlde там будет просто G
   final case class GuessResultDto[+G](result: GuessResultStatusDto, secret: Option[G])
 
   object GuessResultDto {
-    implicit def gameStatus[G] = new GameStatus[GuessResultDto[G]] {
-      def gameIsFinished(guessResult: GuessResultDto[G]): Boolean =
-        guessResult.result != GuessResultStatusDto.AttemptsAvailable
-    }
+    implicit def gameStatus[G]: GameStatus[GuessResultDto[G]] = guessResult =>
+      guessResult.result != GuessResultStatusDto.AttemptsAvailable
 
     implicit def guessResultDtoDecoder[G: Decoder]: Decoder[GuessResultDto[G]] = deriveDecoder[GuessResultDto[G]]
     implicit def guessResultDtoEncoder[G: Encoder]: Encoder[GuessResultDto[G]] = deriveEncoder[GuessResultDto[G]].mapJson(_.dropNullValues)
@@ -69,31 +66,11 @@ object circe {
 
   //
 
-//  implicit def resultWithFeedbackFlatDecoder[R: Decoder, FB: Decoder]: Decoder[GuessResultWithFeedback[R, FB]] =
-//    Decoder
-//      .instance { c =>
-//        for {
-//          dto <- c.as[R] // Читает result и secret прямо из корня JSON
-//          fb  <- c.downField("feedback").as[FB]
-//          // fb  <- c.as[FB]
-//        } yield GuessResultWithFeedback(dto, fb)
-//      }
-//
-//  implicit def resultWithFeedbackFlatEncoder[R: Encoder, FB: Encoder]: Encoder[GuessResultWithFeedback[R, FB]] =
-//    Encoder
-//      .instance[GuessResultWithFeedback[R, FB]] { r =>
-//        val guessResultJson = Encoder[R].apply(r.guessResult).asObject.getOrElse(JsonObject.empty)
-//        val feedbackJson    = Encoder[FB].apply(r.feedback)
-//
-//        Json.fromJsonObject(guessResultJson.add("feedback", feedbackJson))
-//      }
-//      .mapJson(_.dropNullValues)
-
   implicit def resultWithFeedbackFlatDecoder[R: Decoder, FB: Decoder]: Decoder[GuessResultWithFeedback[R, FB]] =
     Decoder
       .instance { c =>
         for {
-          dto <- c.as[R] // Читает result и secret прямо из корня JSON
+          dto <- c.as[R] // Read result and secret right from JSON root
           fb  <- c.as[FB]
         } yield GuessResultWithFeedback(dto, fb)
       }
@@ -114,20 +91,21 @@ object circe {
   implicit val gameIdCodec: Codec[GameId] = Codec.forProduct1("gameId")(GameId)(_.uuid)
   implicit val errorResponseCodec: Codec[ErrorResponse] = deriveCodec
 
-//  implicit def guessRequestCodec[A: Decoder: Encoder]: Codec[GuessRequest[A]] = deriveCodec[GuessRequest[A]]
   implicit def guessRequestDecoder[A: Decoder]: Decoder[GuessRequest[A]] = deriveDecoder[GuessRequest[A]]
   implicit def guessRequestEncoder[A: Encoder]: Encoder[GuessRequest[A]] = deriveEncoder[GuessRequest[A]]
 
   // Web Sockets
   implicit def encodeMessage[S: Encoder, G: Encoder]: Encoder[Message[S, G]] = Encoder.instance {
     case Right(guessRequest) => guessRequest.asJson
-    case Left(settings) => settings.asJson
+    case Left(settings)      => settings.asJson
   }
 
   implicit def decodeMessage[S: Decoder, G: Decoder]: Decoder[Message[S, G]] =
     Decoder[GuessRequest[G]].map(Right.apply) or Decoder[S].map(Left.apply)
 
-  implicit val statusDecoder: Decoder[Status] = Decoder.decodeInt.emap { code => Status.fromInt(code).leftMap(_.message) }
-  implicit val statusEncoder: Encoder[Status] = Encoder.encodeInt.contramap[Status](_.code)
+  implicit val statusDecoder: Decoder[Status] =
+    Decoder.decodeInt.emap { code => Status.fromInt(code).leftMap(_.message) }
+  implicit val statusEncoder: Encoder[Status] =
+    Encoder.encodeInt.contramap[Status](_.code)
   implicit val errorResponseWithStatusCodec: Codec[ErrorResponseWithStatus] = deriveCodec
 }

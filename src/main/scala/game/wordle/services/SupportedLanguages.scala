@@ -11,6 +11,6 @@ object SupportedLanguages {
   def make[F[_]: Sync: Files]: SupportedLanguages[F] =
     new SupportedLanguages[F] {
       def getSupportedLanguages: F[Set[String]] =
-        WordBank.getSupportedLanguages(WordBank.filesPath)
+        WordBank.getSupportedLanguages(WordBank.FilesPath)
     }
 }

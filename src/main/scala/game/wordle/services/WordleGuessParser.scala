@@ -18,7 +18,7 @@ object WordleGuessParser {
             paramsF >>= { params =>
               Guess
                 .make(params, s.trim.toLowerCase)
-                .leftMap(ValidationFailure)
+                .leftMap(ValidationFailure(_))
                 .liftTo[F]
             }
         }

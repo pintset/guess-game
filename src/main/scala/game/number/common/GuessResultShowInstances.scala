@@ -7,22 +7,17 @@ import result.GuessResult
 import engine.feedback.domain.result.GuessResultWithFeedback
 import game.number.domain.NumberGameFeedback
 
-// TODO В самой игре (Number) тоже тоже можно выделить общую часть, которая используется и standalone и distributed частями
 object GuessResultShowInstances {
-  // В целом, это, наверное, всё Game Specific. Т.е. это относиться к Number Guess Game
-
   implicit def optionShow[A](implicit s: Show[A]): Show[Option[A]] = Show.show {
-    case None => ""
+    case None    => ""
     case Some(a) => s.show(a)
   }
 
   implicit def guessResultShow[A: Show]: Show[GuessResult[A]] = Show.show {
-    case GuessResult.AttemptsAvailable => "" // Вот эта строка, в текущей реализации, никогда не должна выполнятся по идее
+    case GuessResult.AttemptsAvailable            => ""
     case GuessResult.GameFinished(gameResultShow) => gameResultShow.show
   }
 
-  // Вот это, по идее, нужно переписать тоже. На некоторый общий GuessResult, который складывается из дефолтного (Win/Lost) и дополнительного
-  // Код этот вроде общий, и для Number и для Wordle
   implicit def guessResultShowWithFB[G, FB](implicit
     guessResult: Show[GuessResult[G]],
     fbShow: Show[FB]
@@ -32,8 +27,6 @@ object GuessResultShowInstances {
       if (feedback == "") result.guessResult.show
       else feedback
     }
-
-  //////////////// Потенциально логику выше нужно описать иначе где-то. Подумать.
 
   implicit val extendedGuessResultShow: Show[NumberGameFeedback] =
     Show.show { guessFeedback =>

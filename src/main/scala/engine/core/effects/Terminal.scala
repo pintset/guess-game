@@ -15,14 +15,10 @@ object Terminal {
 
   def console[F[_]: Console]: Terminal[F] =
     new Terminal[F] {
-      def readLine: F[String] = Console[F].readLine
-
-      def print(text: String): F[Unit] = Console[F].print(text)
-
-      def printLine(text: String): F[Unit] = Console[F].println(text)
-
-      def printError(text: String): F[Unit] = Console[F].print(text)
-
+      def readLine: F[String]                   = Console[F].readLine
+      def print(text: String): F[Unit]          = Console[F].print(text)
+      def printLine(text: String): F[Unit]      = Console[F].println(text)
+      def printError(text: String): F[Unit]     = Console[F].print(text)
       def printErrorLine(text: String): F[Unit] = Console[F].println(text)
     }
 }

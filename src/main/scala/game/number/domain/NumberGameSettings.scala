@@ -12,12 +12,16 @@ case class NumberGameSettings private(
 )
 
 object NumberGameSettings {
-  val DefaultMin = 0
-  val DefaultMax = 100
-  val MinDistance = 50
+  val DefaultMin          = 0
+  val DefaultMax          = 100
+  val MinDistance         = 50
   val MaxNumberOfAttempts = 5
 
-  def unsafe(minNumber: Int, maxNumber: Int, maxNumberOfAttempts: Int = MaxNumberOfAttempts): NumberGameSettings =
+  def unsafe(
+    minNumber: Int,
+    maxNumber: Int,
+    maxNumberOfAttempts: Int = MaxNumberOfAttempts
+  ): NumberGameSettings =
     NumberGameSettings(
       Guess.unsafeOf(minNumber),
       Guess.unsafeOf(maxNumber),

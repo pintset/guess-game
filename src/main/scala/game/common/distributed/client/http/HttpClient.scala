@@ -23,13 +23,7 @@ trait HttpClient[F[_]] {
 object HttpClient {
   def make[F[_]: Temporal](client: org.http4s.client.Client[F], host: Uri): HttpClient[F] =
     new HttpClient[F] {
-      //    // Debug version
-      //    def expect[Response: Decoder](request: Request[F]): F[Response] =
-      //      client.run(request).use { response =>
-      //        response.attemptAs[Response].rethrowT
-      //      }
-
-      // Add host to uri: request.withUri(host.resolve(request.uri))
+      // Add host to uri without host: request.withUri(host.resolve(request.uri))
       def expect[R: Decoder](request: Request[F]): F[R] =
         client.run(request.withUri(host.resolve(request.uri))).use { response =>
           if (response.status.isSuccess)
@@ -51,7 +45,8 @@ object HttpClient {
                   }
 
                 val message = if (trimmedBody.nonEmpty) s"; Message: $trimmedBody" else ""
-                RemoteClient.Error.RequestServingFailed(s"Status code: ${response.status.code}$message").raiseError[F, R]
+                RemoteClient.Error.RequestServingFailed(s"Status code: ${response.status.code}$message")
+                  .raiseError[F, R]
               }
         }.adaptError {
           case ex: ConnectException =>
@@ -69,6 +64,5 @@ object HttpClient {
 
   def mkEmberClient[F[_]: Async](uri: Uri): Resource[F, HttpClient[F]] =
     EmberClientBuilder.default[F].build
-      // .map { org.http4s.client.middleware.Logger(logHeaders = false, logBody = true) }
       .map { client => HttpClient.make(client, uri).withRetries }
 }

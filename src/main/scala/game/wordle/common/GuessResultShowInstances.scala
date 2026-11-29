@@ -20,7 +20,7 @@ object GuessResultShowInstances {
         feedback
     }
 
-  //////////////// Потенциально логику выше нужно описать иначе где-то. Подумать.
+  //
 
   implicit val extendedGuessResultShow: Show[List[String]] = Show.show { guessFeedback =>
     guessFeedback.mkString("\n")

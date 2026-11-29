@@ -1,6 +1,6 @@
 package game.number.distributed.codecs
 
-import cats.{Applicative, Id}
+import cats.Applicative
 import cats.data.NonEmptyChainImpl.catsDataInstancesForNonEmptyChainBinCompat1
 import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxFoldOps, toBifunctorOps}
 import game.common.distributed.codecs.{UnsafeEncoder, ValidatedEncoder}
@@ -25,7 +25,6 @@ object dto {
 
   ////
 
-  // TODO Сделать Guess[A]?
   implicit def guessToDomainSafeEncoder[F[_]: Applicative]: ValidatedEncoder[F, NumberGameSettings, Int, Guess] =
     new ValidatedEncoder[F, NumberGameSettings, Int, Guess] {
       def encode(settings: NumberGameSettings, dto: Int): F[Either[String, Guess]] =
@@ -46,7 +45,6 @@ object dto {
 
   ////
 
-  // identity codec
   implicit val feedbackToDomainEncoder: UnsafeEncoder[Option[NumberGameFeedback], Option[NumberGameFeedback]] =
     new UnsafeEncoder[Option[NumberGameFeedback], Option[NumberGameFeedback]] {
       def encode(feedbackOpt: Option[NumberGameFeedback]): Option[NumberGameFeedback] = feedbackOpt

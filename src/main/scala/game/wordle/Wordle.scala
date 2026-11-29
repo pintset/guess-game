@@ -30,8 +30,6 @@ import game.wordle.distributed.server.WordleRoutes
 
 import scala.util.control.NoStackTrace
 import Wordle.Console.WordleAppOps
-import engine.feedback.domain.result.GuessResultWithFeedback
-import game.common.distributed.client.ws.WsClient
 import game.common.distributed.client.ws.services.WsClientGameService
 
 object Type {
@@ -68,7 +66,7 @@ object Wordle {
                   .map(_.trim.toLowerCase)
                   .iterateUntil(lang => supportedLanguages.contains(lang))
               }
-          } yield WordleSettings(language)
+          } yield WordleSettings.unsafe(language)
       }
 
     implicit class WordleAppOps[F[_], S, G, R](val service: Type.Service.Domain[F]) extends AnyVal {
@@ -85,7 +83,6 @@ object Wordle {
         )
     }
 
-    // WordleGuessParser
     def app[F[_]: Async: Terminal]: F[Type.App[F]] = {
       val supportedLanguages = SupportedLanguages.make[F]
       val wordProperties = WordPropertiesService.make[F]
@@ -125,8 +122,6 @@ object Wordle {
       }
     }
 
-    // TODO uri as settings?
-    // TODO Remove Console
     def distributedApp[F[_]: Async: Console: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
       serverApp[F](uri).flatMap { _ =>
         clientApp(uri).runWithRecovery
@@ -150,7 +145,6 @@ object Wordle {
       }
     }
 
-    // TODO uri as settings?
     def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =
       Remote.distributedApp(uri, clientApp[F])
   }

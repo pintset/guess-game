@@ -31,8 +31,7 @@ object WsGuessGameApiRoutes {
       case GET -> Root =>
         val handlerPipe: Pipe[F, WebSocketFrame, WebSocketFrame] =
           _.handleErrorWith {
-              case _: TimeoutException =>
-                fs2.Stream.empty
+              case _: TimeoutException => fs2.Stream.empty
             }
             .evalMap {
               case WebSocketFrame.Text(message, _) =>
@@ -42,7 +41,8 @@ object WsGuessGameApiRoutes {
                       guessGameApi.guess(GameId(req.gameId), req.guess)
                         .map(res => (res.asJson, res.gameIsFinished))
                     case Left(settings) =>
-                      guessGameApi.startGame(settings).map(gameId => (gameId.asJson, false))
+                      guessGameApi.startGame(settings)
+                        .map(gameId => (gameId.asJson, false))
                   })
             }
             .takeThrough { case (_, gameIsFinished) => !gameIsFinished }

@@ -1,13 +1,9 @@
 package game.wordle.services
 
-import cats.ApplicativeThrow
 import cats.effect.Sync
-import cats.effect.implicits.genConcurrentOps_
-import cats.effect.kernel.Concurrent
-import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxTuple2Semigroupal, toFlatMapOps, toFunctorFilterOps}
+import cats.implicits.{catsSyntaxApplicativeId, toFlatMapOps, toFunctorFilterOps}
 import fs2.io.file.{Files, Path, WalkOptions}
 import cats.implicits._
-import cats.effect.syntax._
 
 import java.nio.file.FileSystems
 import scala.util.control.NoStackTrace
@@ -26,9 +22,9 @@ case class WordBank(
 object WordBank {
   case class WordBankFileNotFound(file: String, language: String) extends NoStackTrace
 
-  val filesPath = Path("./word_banks")
-  val guessWordsFileNameTemplate = "_guess_words.txt"
-  val validWordsFileNameTemplate = "_valid_words.txt"
+  val FilesPath: Path = Path("./word_banks")
+  private val guessWordsFileNameTemplate = "_guess_words.txt"
+  private val validWordsFileNameTemplate = "_valid_words.txt"
 
   def getSupportedLanguages[F[_]: Sync: Files](dir: Path): F[Set[String]] = {
     val matcher = FileSystems.getDefault.getPathMatcher(s"glob:??$guessWordsFileNameTemplate")
@@ -45,22 +41,27 @@ object WordBank {
   }
 
   def load[F[_]: Sync: Files](lang: String): F[WordBank] = {
-    // TODO Предусмотреть ситуацию, когда языки не доступны вообще
-
     def loadWords(filePath: Path): F[List[String]] =
       Files[F].readUtf8Lines(filePath).compile.toList
 
-    val guessWordsPath = filesPath / Path(lang + guessWordsFileNameTemplate)
-    val validWordsPath = filesPath / Path(lang + validWordsFileNameTemplate)
+    val guessWordsPath = FilesPath / Path(lang + guessWordsFileNameTemplate)
+    val validWordsPath = FilesPath / Path(lang + validWordsFileNameTemplate)
 
     for {
       guessWords <-
-        Files[F].exists(guessWordsPath)
-          .flatMap(exists => ApplicativeThrow[F].raiseUnless(exists)(WordBankFileNotFound(guessWordsPath.toString, lang)))
-          .flatMap(_ => loadWords(guessWordsPath))
+        Files[F]
+          .exists(guessWordsPath)
+          .ifM(
+            ifTrue  = loadWords(guessWordsPath),
+            ifFalse = WordBankFileNotFound(guessWordsPath.toString, lang).raiseError[F, List[String]]
+          )
       validWords <-
-        Files[F].exists(validWordsPath)
-          .flatMap(exists => if (exists) loadWords(validWordsPath) else guessWords.pure[F])
+        Files[F]
+          .exists(validWordsPath)
+          .ifM(
+            ifTrue  = loadWords(validWordsPath),
+            ifFalse = guessWords.pure[F]
+          )
     } yield WordBank(
       guessWords,
       validWords,

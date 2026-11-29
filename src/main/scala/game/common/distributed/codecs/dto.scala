@@ -29,25 +29,25 @@ object ResultEncoders {
   ): UnsafeEncoder[GuessResultDto[GT], GuessResult[G]] = dto =>
     dto.result match {
       case GuessResultStatusDto.AttemptsAvailable => GuessResult.AttemptsAvailable
-      case GuessResultStatusDto.Won => GuessResult.GameFinished(GameResult.Won)
-        // Will fail with exception if server responds improperly due missing Option: dto.secret.get
-      case GuessResultStatusDto.Lost => GuessResult.GameFinished(GameResult.Lost(toDomainGEncoder.encode(dto.secret.get)))
+      case GuessResultStatusDto.Won               => GuessResult.GameFinished(GameResult.Won)
+      // Will fail with exception if server responds improperly because of empty Option: dto.secret.get
+      case GuessResultStatusDto.Lost =>
+        GuessResult.GameFinished(GameResult.Lost(toDomainGEncoder.encode(dto.secret.get)))
     }
 
   implicit def guessResultToDtoEncoder[G, GT](implicit
     toDtoGEncoder: UnsafeEncoder[G, GT]
   ): UnsafeEncoder[GuessResult[G], GuessResultDto[GT]] = {
-    case GuessResult.AttemptsAvailable => GuessResultDto(GuessResultStatusDto.AttemptsAvailable, None)
-    case GuessResult.GameFinished(gameResult) =>
-      gameResult match {
-        case GameResult.Won => GuessResultDto(GuessResultStatusDto.Won, None)
-        case GameResult.Lost(secret) => GuessResultDto(GuessResultStatusDto.Lost, Option(toDtoGEncoder.encode(secret)))
-      }
+    case GuessResult.AttemptsAvailable        => GuessResultDto(GuessResultStatusDto.AttemptsAvailable, None)
+    case GuessResult.GameFinished(gameResult) => gameResult match {
+      case GameResult.Won          => GuessResultDto(GuessResultStatusDto.Won, None)
+      case GameResult.Lost(secret) => GuessResultDto(GuessResultStatusDto.Lost, Option(toDtoGEncoder.encode(secret)))
+    }
   }
 
   import engine.feedback.domain.result.GuessResultWithFeedback
 
-  // This function takes 2 any result codecs and combines them into product
+  // This function takes 2 any guess result (feedback) codecs and combines them into product
   // The order of combination does not matter
   implicit def guessResultToDomainEncoderWithFeedback[RT, R, FBT, FB](implicit
     rCodec: UnsafeEncoder[RT, R],

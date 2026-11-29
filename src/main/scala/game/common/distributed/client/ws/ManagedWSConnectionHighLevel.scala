@@ -19,6 +19,7 @@ trait ManagedWSConnectionHighLevel[F[_]] {
   def get: F[(WSConnectionHighLevel[F], F[Unit])]
 }
 
+// TODO Remove Debug
 object ManagedWSConnectionHighLevel {
   def make[F[_] : Ref.Make : Async : Console](
     clientBuilder: Resource[F, WSConnectionHighLevel[F]],
@@ -40,20 +41,6 @@ object ManagedWSConnectionHighLevel {
       ) extends ConnectionState
       case object Dropped extends ConnectionState
     }
-
-//    def receiveData(client: WSConnectionHighLevel[F], queue: Queue[F, String]): F[Unit] = {
-//      def loop: F[Unit] =
-//        client.receive.flatMap {
-//          case Some(WSFrame.Text(message, _)) =>
-//            queue.offer(message) *> loop
-//          case Some(unexpectedFrame) =>
-//            new IllegalStateException(s"Unexpected WebSocket frame: $unexpectedFrame").raiseError[F, Unit]
-//          case _ =>
-//            Applicative[F].unit
-//        }
-//
-//      loop *> Console[F].println("Received CLOSED")
-//    }
 
     def receiveData(client: WSConnectionHighLevel[F], queue: Queue[F, String]) =
       client
@@ -78,12 +65,22 @@ object ManagedWSConnectionHighLevel {
         .onFinalizeCase(ResourceDebug.onFinalize[F]("ReceivingProcess")(_))
         .use { client =>
           managedConnectionState.flatModify {
-            // TODO Все кейсы раскрыть
             case st @ ConnectionState.Dropped =>
-              st -> clientDef.complete(Left(new CancellationException)).as(false)
+              val completeFiberWithError =
+                clientDef.complete(Left(new CancellationException)).as(false)
+              st -> completeFiberWithError
             case ConnectionState.Connecting(_, fiberDeferred, fiberErrorDeferred) =>
-              ConnectionState.Connected(client, fiberDeferred, fiberErrorDeferred) -> (clientDef.complete(Right(client)) *> Console[F].println("Deferred completed")).as(true)
-          }.flatMap { clientCreated =>
+              val completeFiberWithClient =
+                clientDef.complete(Right(client)).as(true)
+              ConnectionState.Connected(client, fiberDeferred, fiberErrorDeferred) -> completeFiberWithClient
+            case st =>
+              val completeFiberWithError =
+                clientDef
+                  .complete(Left(new IllegalStateException(s"Unexpected WebSocket connection state: $st")))
+                  .as(false)
+              st -> completeFiberWithError
+          }
+          .flatMap { clientCreated =>
             if (clientCreated)
               receiveData(client, queue) *>
                 managedConnectionState.update {
@@ -94,19 +91,20 @@ object ManagedWSConnectionHighLevel {
               Applicative[F].unit
           }
         }
-        // Acquisition failed
-        // or receiveData failed. In case it was failed it's ok – fiber is shutting itself down
+        // Acquisition failed (client has been created at all, receiveData hasn't been started)
+        // or receiveData failed. The latter case is ok – fiber is shutting itself down
         .guarantee(managedConnectionState.update {
           case st @ ConnectionState.Dropped => st
           case _ => ConnectionState.Disconnected
         })
         .onCancel {
           clientDef.complete(Left(new CancellationException)).void
-        }.onError { e =>
+        }
+        .onError { e =>
           clientDef.complete(Left(e)).void
         }
         .handleErrorWith {
-          // Server disconnected (Incoming CLOSE because of timeout)
+          // Server disconnected (e.g. incoming CLOSE because of inactivity timeout)
           case ex: IllegalArgumentException if ex.getMessage == "statusCode" =>
             Console[F].println("Server disconnected (timeout)") *> Applicative[F].unit
           case ex =>
@@ -120,8 +118,10 @@ object ManagedWSConnectionHighLevel {
         fiberDef.get.flatMap { fiber =>
           exitCase match {
             case ExitCase.Succeeded =>
+              // Timeout is a protection measure (not expected). Graceful connection shutdown is expected (.join.void),
+              // because server proactively closes connection right after the last data frame (game finished).
               fiber.join.void
-                .timeout(5.seconds) // Should not happen normally. Server proactively closes connection right after the last data frame (game finished)
+                .timeout(5.seconds)
                 .handleErrorWith { _ => fiber.cancel }
             case _ => fiber.cancel
           }
@@ -133,7 +133,7 @@ object ManagedWSConnectionHighLevel {
         case ConnectionState.Connected(_, fiberDef, _) =>
           ConnectionState.Dropped -> cancelJoinFiber(fiberDef)
         case _ =>
-          ConnectionState.Dropped -> ().pure[F]
+          ConnectionState.Dropped -> Applicative[F].unit
       }
     }.map { stateRef =>
       new ManagedWSConnectionHighLevel[F] {
@@ -170,7 +170,8 @@ object ManagedWSConnectionHighLevel {
                           .pure[F]
                           .map((_, Applicative[F].unit))
                       st -> raiseCancellation
-                  }.flatMap { case (eitherWs, errorF) => eitherWs.liftTo[F].map(ws => (ws, errorF)) }
+                  }
+                  .flatMap { case (eitherWs, errorF) => eitherWs.liftTo[F].map(ws => (ws, errorF)) }
                 }
               }
             }

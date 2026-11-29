@@ -17,7 +17,7 @@ object Guess {
   def parse(s: String, numberGameSettings: NumberGameSettings): Either[String, Guess] =
     for {
       number <- Validations.int(s)
-      guess <- make(numberGameSettings, number)
+      guess  <- make(numberGameSettings, number)
     } yield guess
 
   def unsafeOf(i: Int): Guess = Guess(i)

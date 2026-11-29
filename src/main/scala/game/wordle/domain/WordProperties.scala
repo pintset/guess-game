@@ -1,7 +1,7 @@
 package game.wordle.domain
 
-import io.circe.{Codec, Decoder, Encoder}
-import io.circe.generic.semiauto.{deriveCodec, deriveDecoder, deriveEncoder}
+import io.circe.Codec
+import io.circe.generic.semiauto.deriveCodec
 
 case class WordProperties(
   wordLength: Int,

@@ -10,6 +10,6 @@ object NumberGameGuessParser {
   def make[F[_]: MonadThrow](numberGameSettings: NumberGameSettings): GuessParser[F, Guess] = s =>
     Guess
       .parse(s.trim, numberGameSettings)
-      .leftMap(ValidationFailure)
+      .leftMap(ValidationFailure(_))
       .liftTo[F]
 }

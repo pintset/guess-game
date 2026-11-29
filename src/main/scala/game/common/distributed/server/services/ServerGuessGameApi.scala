@@ -14,10 +14,9 @@ import scala.util.control.NoStackTrace
 
 object ServerGuessGameApi {
   sealed trait Error extends NoStackTrace
-
   object Error {
-    case class GameNotFound(gameId: GameId) extends Error
-    case object ServerIsFull extends Error
+    case class  GameNotFound(gameId: GameId) extends Error
+    case object ServerIsFull                 extends Error
   }
 
   def make[F[_]: Async, S, G, R: GameStatus](
@@ -27,20 +26,20 @@ object ServerGuessGameApi {
       new GuessGameApi[F, S, G, R] {
         def startGame(settings: S): F[GameId] =
           for {
-            gameId <- UUIDGen[F].randomUUID.map(GameId)
-            game <- gameService.createGame(settings)
+            gameId    <- UUIDGen[F].randomUUID.map(GameId)
+            game      <- gameService.createGame(settings)
             addResult <- gamePlayStore.add(gameId, game)
-            _ <- Error.ServerIsFull.raiseError[F, GameId].whenA(addResult == AddResult.NoCapacity)
+            _         <- Error.ServerIsFull.raiseError[F, GameId].whenA(addResult == AddResult.NoCapacity)
           } yield gameId
 
         def guess(gameId: GameId, guess: G): F[R] =
           for {
-            gameOpt <- gamePlayStore.findAndTouch(gameId)
-            game <- gameOpt.liftTo[F](Error.GameNotFound(gameId))
+            gameOpt     <- gamePlayStore.findAndTouch(gameId)
+            game        <- gameOpt.liftTo[F](Error.GameNotFound(gameId))
 
             guessResult <- game.makeGuess(guess)
 
-            _ <- gamePlayStore.remove(gameId).whenA(guessResult.gameIsFinished)
+            _           <- gamePlayStore.remove(gameId).whenA(guessResult.gameIsFinished)
           } yield guessResult
       }
     }

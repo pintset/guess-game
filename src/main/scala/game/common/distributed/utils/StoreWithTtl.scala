@@ -17,9 +17,9 @@ final case class Timed[V](
 
 sealed trait AddResult
 object AddResult {
-  case object Added extends AddResult
+  case object Added       extends AddResult
   case object DuplicateId extends AddResult
-  case object NoCapacity extends AddResult
+  case object NoCapacity  extends AddResult
 }
 
 final class StoreWithTtl[F[_]: Sync, K, V] private (

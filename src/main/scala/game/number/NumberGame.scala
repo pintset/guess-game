@@ -44,7 +44,6 @@ object Type {
   type RemoteApp[F[_]] = Common.Domain[GameType.RemoteGuessGame, F]
 }
 
-// Rename: NumberGame => GuessNumber
 object NumberGame {
   object Console {
     def settings[F[_]: Sync : Terminal]: GameSettings[F, NumberGameSettings] =
@@ -68,7 +67,7 @@ object NumberGame {
               readNumber
                 .flatTap {
                   case Left(err) => Terminal[F].printLine(err)
-                  case _ => Applicative[F].unit
+                  case _         => Applicative[F].unit
                 }
                 .iterateUntil(_.isRight)
                 .map(_.toOption.get)
@@ -115,9 +114,11 @@ object NumberGame {
         Server.make(uri, service)
       }
 
-    // TODO uri as settings?
     // TODO Remove Console
-    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Terminal](
+      uri: Uri,
+      clientApp: Uri => Resource[F, Type.RemoteApp[F]]
+    ): Resource[F, Unit] =
       serverApp[F](uri).flatMap { _ =>
         clientApp(uri).runWithRecovery
       }
@@ -136,7 +137,6 @@ object NumberGame {
       }
     }
 
-    // TODO uri as settings?
     def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =
       Remote.distributedApp(uri, clientApp[F])
   }

@@ -16,8 +16,6 @@ import org.http4s.dsl.Http4sDsl
 import org.http4s.server.websocket.WebSocketBuilder2
 
 object GuessGameRoutes {
-  // TODO
-  // Сделать какой-то обработчик на самом верхнем уровне — fatal error (на уровне приложения, если вообще ничего не отловили). Но у меня нет логов
   def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](
     gameService: GameService[F, S, G, R]
   ): Resource[F, WebSocketBuilder2[F] => HttpRoutes[F]] =

@@ -40,8 +40,6 @@ object WordleGuessAnalyzer {
       }.reverse
   }
 
-  // TODO Анализ происходит прежде чем меняется стейт. Поэтому приходится руками добавлять guess
-  // Не очень это эффективно, т.к. происходит два раза. view обновляется тоже, но чуть позже
   def default(guess: Guess, secret: Guess, view: GamePlayState[Guess]): List[String] =
     (guess :: view.guesses).map { guess => colorizeGuess(buildMask(guess.value, secret.value)) }.reverse
 }

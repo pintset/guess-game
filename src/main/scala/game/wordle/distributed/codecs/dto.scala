@@ -7,7 +7,7 @@ import cats.implicits.toFunctorOps
 import game.common.distributed.codecs.{UnsafeEncoder, ValidatedEncoder}
 import game.wordle.common.Validations
 import game.wordle.distributed.dto.WordleSettingsDto
-import game.wordle.domain.{Guess, WordProperties, WordleSettings}
+import game.wordle.domain.{Guess, WordleSettings}
 import game.wordle.services.{SupportedLanguages, WordPropertiesService}
 
 object unsafeEncoders {
@@ -17,15 +17,12 @@ object unsafeEncoders {
       domain.maxNumberOfAttempts
     )
 
-  // TODO Сделать Guess[A]?
-  // TODO (Do I need validation ad codec level?) Considering that server cannot send back anything wrong back
   implicit val guessToDtoEncoder: UnsafeEncoder[Guess, String] =
     domain => domain.value
 
   implicit val guessToDomainEncoder: UnsafeEncoder[String, Guess] =
     dto => Guess.unsafeOf(dto)
 
-  // TODO Unify
   implicit val feedbackEncoder: UnsafeEncoder[List[String], List[String]] =
     identity
 }
@@ -40,10 +37,7 @@ object safeEncoders {
         new ValidatedEncoder[F, Any, WordleSettingsDto, WordleSettings] {
           def encode(params: Any, settingsDto: WordleSettingsDto): F[Either[String, WordleSettings]] =
             supportedLanguagesF.map { supportedLanguages =>
-              Validations.isSupportedLanguage(supportedLanguages, settingsDto.language).map { language =>
-                WordleSettings(language, settingsDto.maxNumberOfAttempts)
-              }
-            }
+              WordleSettings.make(supportedLanguages, settingsDto.language, settingsDto.maxNumberOfAttempts) }
         }
       }
 

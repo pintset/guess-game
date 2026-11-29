@@ -1,7 +1,7 @@
 package game.common.distributed.client.ws
 
 import cats.effect._
-import cats.implicits.{catsSyntaxApplicativeError, toFunctorOps}
+import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplyOps}
 import cats.syntax.either._
 import cats.syntax.flatMap._
 import cats.MonadThrow
@@ -24,26 +24,26 @@ object WsClient {
   def make[F[_]: Async](client: TextWsClient[F]): WsClient[F] =
     new WsClient[F] {
       def expect[M: Encoder, R: Decoder](message: M): F[R] =
-        (for {
-          _ <- client.send(message.asJson.toString)
-
-          // Возможно нужно будет делать resend на стороне WSClient
-          response <- client.receive.flatMap { input =>
-            decode[R](input).left.map { decodeErr =>
-              decode[ErrorResponseWithStatus](input)
-                .fold(_ => RemoteClient.Error.UnsupportedServerResponse(Option(decodeErr.getMessage).getOrElse("")), errorResp =>
-                  errorResp.statusCode match {
-                    case Status.NotFound => RemoteClient.Error.ResourceNotFound
-                    case _ => RemoteClient.Error.RequestServingFailed(s"${errorResp.statusCode}: ${errorResp.error}")
-                  }
+        client.send(message.asJson.toString) *> client.receive.flatMap { responseMessage =>
+          val decodedResponse: Either[RemoteClient.Error, R] =
+            decode[R](responseMessage).left.map { decodeErr =>
+              decode[ErrorResponseWithStatus](responseMessage)
+                .fold(
+                  _ => RemoteClient.Error.UnsupportedServerResponse(Option(decodeErr.getMessage).getOrElse("")),
+                  errorResp =>
+                    errorResp.statusCode match {
+                      case Status.NotFound => RemoteClient.Error.ResourceNotFound
+                      case _ => RemoteClient.Error.RequestServingFailed(s"${errorResp.statusCode}: ${errorResp.error}")
+                    }
                 )
-            }.liftTo[F]
-          }
-        } yield response)
-          .adaptErr {
-            case ex: ConnectException =>
-              RemoteClient.Error.ServerUnavailable(Option(ex.getMessage).getOrElse(""))
-          }
+            }
+
+          decodedResponse.liftTo[F]
+        }
+        .adaptErr {
+          case ex: ConnectException =>
+            RemoteClient.Error.ServerUnavailable(Option(ex.getMessage).getOrElse(""))
+        }
     }
 
   implicit class WsClientOps[F[_]](private val wsClient: WsClient[F]) extends AnyVal {

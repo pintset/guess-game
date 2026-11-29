@@ -34,7 +34,8 @@ object Server {
     gameService: GameService[F, S, G, R],
     optionalRoutes: HttpRoutes[F]
   ): Resource[F, Server] =
-    GuessGameRoutes.make(gameService).flatMap { gameRoutes => mkEmber(uri, builder => gameRoutes(builder) <+> optionalRoutes) }
+    GuessGameRoutes.make(gameService)
+      .flatMap { gameRoutes => mkEmber(uri, builder => gameRoutes(builder) <+> optionalRoutes) }
 
   def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](
     uri: Uri,
