@@ -162,6 +162,7 @@ Here are paths for the Wordle game apps to run:
 4. `game/common/distributed/wordle` contains Wordle game implementation.
 	1. It supports multilang word banks
 	2. Introduce specific game-related routes in addition to generic routes, required to support specific validation and settings: `WordleRoutes.scala`
+5. `server.http` can be used to study HTTP server responses (normal and error responses). WebSockets server responses are mostly the same. To connect to WebSockets by default the following url can be used: `ws://localhost:9001/ws`. WebSockets support game creation and guess messages with the same JSON schema as HTTP. No changes are required. Other requests/messages are supported via HTTP only.
 
 ## Things to Add
 

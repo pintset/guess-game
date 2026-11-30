@@ -15,7 +15,6 @@ trait TextWsClient[F[_]] {
   def receive: F[String]
 }
 
-// TODO Remove Debug
 object TextWsClient {
   def make[F[_]: Async](uri: Uri): Resource[F, TextWsClient[F]] = {
     val clientBuilderF: Resource[F, Resource[F, WSConnectionHighLevel[F]]] =

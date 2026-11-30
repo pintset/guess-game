@@ -155,7 +155,9 @@ object Wordle {
       import game.wordle.distributed.codecs.circe._
 
       val serviceDtoResource: Resource[F, Type.Service.Dto[F]] =
-        WsClientGameService.make(uri.copy(scheme = Some(Uri.Scheme.unsafeFromString("ws"))))
+        WsClientGameService.make(
+          uri.copy(scheme = Some(Uri.Scheme.unsafeFromString("ws"))).withPath(uri.path.addSegment("ws"))
+        )
 
       HttpClient.mkEmberClient(uri).flatMap { httpClient =>
         serviceDtoResource.map { serviceDto =>

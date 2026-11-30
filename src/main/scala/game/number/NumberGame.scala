@@ -114,7 +114,6 @@ object NumberGame {
         Server.make(uri, service)
       }
 
-    // TODO Remove Console
     def distributedApp[F[_]: Async: Terminal](
       uri: Uri,
       clientApp: Uri => Resource[F, Type.RemoteApp[F]]
@@ -147,7 +146,9 @@ object NumberGame {
       import game.number.distributed.codecs.circe._
 
       val serviceDto: Resource[F, Type.Service.Dto[F]] =
-        WsClientGameService.make(uri.copy(scheme = Some(Uri.Scheme.unsafeFromString("ws"))))
+        WsClientGameService.make(
+          uri.copy(scheme = Some(Uri.Scheme.unsafeFromString("ws"))).withPath(uri.path.addSegment("ws"))
+        )
 
       serviceDto.map(Remote.clientApp[F])
     }

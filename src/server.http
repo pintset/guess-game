@@ -2,6 +2,7 @@
 
 ### wrk -t2 -c10 -d30s -R100 -s post_guess.lua http://127.0.0.1:9001/guess
 
+### Create Game
 # @name gameIdResponse1
 POST {{host}}/start
 content-type: application/json
@@ -12,7 +13,7 @@ content-type: application/json
     "maxNumberOfAttempts": 5
 }
 
-###
+### Make Guess
 
 // @gameId1 = {{gameIdResponse1.response.body.$}}
 @gameId1 = {{gameIdResponse1.response.body.gameId}}
@@ -25,12 +26,24 @@ content-type: application/json
     "guess": 50
 }
 
-### WORDLE
+### Wordle
 
-###
+### Supported Languages
+
 GET {{host}}/languages
 
-###
+
+### Validation Params
+
+POST {{host}}/guess/params
+content-type: application/json
+
+{
+    "language": "ru"
+}
+
+
+### Create Game
 # @name gameIdResponse2
 POST {{host}}/start
 content-type: application/json
@@ -40,7 +53,7 @@ content-type: application/json
     "maxNumberOfAttempts": 5
 }
 
-###
+### Make Guess
 
 @gameId2 = {{gameIdResponse2.response.body.gameId}}
 
@@ -50,39 +63,4 @@ content-type: application/json
 {
     "gameId": "{{gameId2}}",
     "guess": "комар"
-}
-
-###
-
-POST {{host}}/guess/params
-content-type: application/json
-
-{
-    "gameId": { "gameId": "{{gameId2}}" },
-    "language": "ru"
-}
-
-
-### Old Guess Number Game
-
-# @name gameIdResponse3
-POST {{host}}/start
-content-type: application/json
-
-{
-    "min": 10,
-    "max": 100,
-    "attemptCount": 5
-}
-
-###
-
-@gameId3 = {{gameIdResponse3.response.body.$}}
-
-POST {{host}}/guess
-content-type: application/json
-
-{
-    "gameId": "{{gameId3}}",
-    "guessA": 50
 }

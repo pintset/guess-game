@@ -28,7 +28,7 @@ object WsGuessGameApiRoutes {
     import dsl._
 
     HttpRoutes.of[F] {
-      case GET -> Root =>
+      case GET -> Root / "ws" =>
         val handlerPipe: Pipe[F, WebSocketFrame, WebSocketFrame] =
           _.handleErrorWith {
               case _: TimeoutException => fs2.Stream.empty
