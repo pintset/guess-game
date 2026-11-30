@@ -62,7 +62,7 @@ object Wordle {
               if (supportedLanguages.size == 1) supportedLanguages.head.pure[F]
               else {
                 val prompt = s"Please choose the word language (${supportedLanguages.mkString(", ")}): "
-                (Terminal[F].print(prompt) >> Terminal[F].readLine)
+                (Terminal[F].print(prompt) *> Terminal[F].readLine)
                   .map(_.trim.toLowerCase)
                   .iterateUntil(lang => supportedLanguages.contains(lang))
               }
