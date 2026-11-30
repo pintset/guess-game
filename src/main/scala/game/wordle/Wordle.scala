@@ -2,7 +2,7 @@ package game.wordle
 
 import cats.ApplicativeThrow
 import cats.effect.{Async, Resource, Sync}
-import cats.effect.std.{Console, Random}
+import cats.effect.std.Random
 import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxFlatMapOps, toFunctorOps}
 import engine.core.services
 import engine.core.domain.GameConfig
@@ -122,7 +122,7 @@ object Wordle {
       }
     }
 
-    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
       serverApp[F](uri).flatMap { _ =>
         clientApp(uri).runWithRecovery
       }
@@ -145,12 +145,12 @@ object Wordle {
       }
     }
 
-    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
       Remote.distributedApp(uri, clientApp[F])
   }
 
   object Ws {
-    def clientApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
+    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
       import game.common.distributed.codecs.circe._
       import game.wordle.distributed.codecs.circe._
 
@@ -168,7 +168,7 @@ object Wordle {
       }
     }
 
-    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
       Remote.distributedApp(uri, clientApp[F])
   }
 

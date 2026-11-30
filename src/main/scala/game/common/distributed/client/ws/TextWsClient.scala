@@ -2,11 +2,10 @@ package game.common.distributed.client.ws
 
 import cats.effect.implicits.genSpawnOps_
 import cats.effect.kernel.Resource
-import cats.effect.std.{Console, Queue}
+import cats.effect.std.Queue
 import cats.effect._
 import cats.implicits.toFunctorOps
 import cats.syntax.flatMap._
-import game.common.ResourceDebug
 import org.http4s.client.websocket.{WSConnectionHighLevel, WSFrame, WSRequest}
 import org.http4s.jdkhttpclient.JdkWSClient
 import org.http4s.Uri
@@ -18,15 +17,11 @@ trait TextWsClient[F[_]] {
 
 // TODO Remove Debug
 object TextWsClient {
-  def make[F[_]: Async: Console](uri: Uri): Resource[F, TextWsClient[F]] = {
+  def make[F[_]: Async](uri: Uri): Resource[F, TextWsClient[F]] = {
     val clientBuilderF: Resource[F, Resource[F, WSConnectionHighLevel[F]]] =
       Resource
         .fromAutoCloseable(Sync[F].delay(java.net.http.HttpClient.newHttpClient()))
-        .onFinalizeCase(ResourceDebug.onFinalize[F]("HttpClient"))
-        .map { httpClient =>
-          JdkWSClient[F](httpClient).connectHighLevel(WSRequest(uri))
-            .onFinalizeCase(ResourceDebug.onFinalize[F]("JdkWSClient"))
-        }
+        .map(JdkWSClient[F](_).connectHighLevel(WSRequest(uri)))
 
     clientBuilderF.flatMap { clientBuilder =>
       Resource.eval(Queue.unbounded[F, String]).flatMap { queue =>
@@ -48,7 +43,7 @@ object TextWsClient {
               }
           }
         }
-      }.onFinalizeCase(ResourceDebug.onFinalize[F]("WSClient"))
+      }
     }
   }
 }

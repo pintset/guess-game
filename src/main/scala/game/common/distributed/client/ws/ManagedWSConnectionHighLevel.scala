@@ -3,13 +3,12 @@ package game.common.distributed.client.ws
 import cats.effect.implicits.{genSpawnOps, genTemporalOps, monadCancelOps_}
 import cats.effect.kernel.Resource.ExitCase
 import cats.effect.kernel.{Ref, Resource}
-import cats.effect.std.{Console, Queue}
+import cats.effect.std.Queue
 import cats.effect._
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeErrorId, catsSyntaxApplicativeId, catsSyntaxApplyOps, toFunctorOps}
 import cats.syntax.either._
 import cats.syntax.flatMap._
 import cats.Applicative
-import game.common.ResourceDebug
 import org.http4s.client.websocket.{WSConnectionHighLevel, WSFrame}
 
 import scala.concurrent.CancellationException
@@ -19,9 +18,8 @@ trait ManagedWSConnectionHighLevel[F[_]] {
   def get: F[(WSConnectionHighLevel[F], F[Unit])]
 }
 
-// TODO Remove Debug
 object ManagedWSConnectionHighLevel {
-  def make[F[_] : Ref.Make : Async : Console](
+  def make[F[_]: Ref.Make: Async](
     clientBuilder: Resource[F, WSConnectionHighLevel[F]],
     queue: Queue[F, String]
   ): Resource[F, ManagedWSConnectionHighLevel[F]] = {
@@ -52,7 +50,7 @@ object ManagedWSConnectionHighLevel {
             new IllegalStateException(s"Unexpected WebSocket frame: $unexpectedFrame").raiseError[F, Unit]
         }
         .compile
-        .drain *> Console[F].println("Received CLOSED")
+        .drain
 
     // In order to release resource, we need for this to finish
     def connection(
@@ -62,7 +60,6 @@ object ManagedWSConnectionHighLevel {
       queue: Queue[F, String]
     ): F[Unit] =
       clientBuilder
-        .onFinalizeCase(ResourceDebug.onFinalize[F]("ReceivingProcess")(_))
         .use { client =>
           managedConnectionState.flatModify {
             case st @ ConnectionState.Dropped =>
@@ -85,8 +82,8 @@ object ManagedWSConnectionHighLevel {
               receiveData(client, queue) *>
                 managedConnectionState.update {
                   case ConnectionState.Dropped => ConnectionState.Dropped
-                  case _ => ConnectionState.Disconnected } *>
-                Console[F].println("Receiving STOPPED")
+                  case _                       => ConnectionState.Disconnected
+                }
             else
               Applicative[F].unit
           }
@@ -106,7 +103,7 @@ object ManagedWSConnectionHighLevel {
         .handleErrorWith {
           // Server disconnected (e.g. incoming CLOSE because of inactivity timeout)
           case ex: IllegalArgumentException if ex.getMessage == "statusCode" =>
-            Console[F].println("Server disconnected (timeout)") *> Applicative[F].unit
+            Applicative[F].unit
           case ex =>
             fiberErrorDef.complete(ex).void
         }
@@ -177,6 +174,6 @@ object ManagedWSConnectionHighLevel {
             }
           }
       }
-    }.onFinalizeCase(ResourceDebug.onFinalize[F]("AllocatedClient"))
+    }
   }
 }

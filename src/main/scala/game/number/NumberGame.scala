@@ -1,7 +1,7 @@
 package game.number
 
 import cats.Applicative
-import cats.effect.std.{Console, Random}
+import cats.effect.std.Random
 import cats.effect.{Async, Resource, Sync}
 import cats.implicits.{catsSyntaxApplicativeId, catsSyntaxFlatMapOps, catsSyntaxMonad, toFlatMapOps, toFunctorOps}
 import engine.core.services
@@ -137,12 +137,12 @@ object NumberGame {
       }
     }
 
-    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
       Remote.distributedApp(uri, clientApp[F])
   }
 
   object Ws {
-    def clientApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
+    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
       import game.common.distributed.codecs.circe._
       import game.number.distributed.codecs.circe._
 
@@ -152,7 +152,7 @@ object NumberGame {
       serviceDto.map(Remote.clientApp[F])
     }
 
-    def distributedApp[F[_]: Async: Console: Terminal](uri: Uri): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
       Remote.distributedApp(uri, clientApp[F])
   }
 
