@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Guess Game is a project for my own education, during which I set myself different tasks and implemented them. Scala 2.13 and Typelevel stack were used for implementation. The games themselves (domain) are simple, which allows to study different engineering approaches and resolve different technical challenges without wasting the time on domain.
+Guess Game is a project for my own education, during which I set myself different tasks and implemented them. Scala 2.13 and Typelevel stack were used for implementation. Tested and works with **Java 25**, but I suppose should work with 21 as well. The games themselves (domain) are simple, which allows to study different engineering approaches and resolve different technical challenges without wasting the time on domain.
 
 ## Game Idea
 
