@@ -167,6 +167,7 @@ Here are paths for the Wordle game apps to run:
 
 1. HttpClient and WebSocket client has the same error handling. When you add a new error, you need to change both clients correctly. Create `RemoteClient` which can be built from HTTP or WS client, with error handling. Or imlement error handling on `GuessGameApi` and make it available for both clients. Or find another more efficient way to keep error handling logic in a single place.
 2. Make client support partial validation and accept full valiation from the server (DTO to domain conversion). For example, Wordle returns the list of available words, which is used for validation of entered words on client side. The problem is the list can be retrived from the server using 3rd party client, which allows player to use the list to find the guessed word from the list. So, basic validation can happen on the client side, but it would be nice if a full validation (word validation in this case – does such word exists/supported by the server?) happens on the server side only.
+3. Add logging and debug logs
 
 ## Licenses
 
