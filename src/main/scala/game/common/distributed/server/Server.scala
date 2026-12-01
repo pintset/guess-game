@@ -7,6 +7,7 @@ import org.http4s.implicits.http4sKleisliResponseSyntaxOptionT
 import cats.implicits._
 import engine.core.domain.GameStatus
 import engine.core.services.GameService
+import fs2.io.net.Network
 import game.common.distributed.server.routes.GuessGameRoutes
 import io.circe.{Decoder, Encoder}
 import org.http4s.{HttpRoutes, Uri}
@@ -16,7 +17,7 @@ import org.http4s.server.websocket.WebSocketBuilder2
 import scala.concurrent.duration.DurationInt
 
 object Server {
-  def mkEmber[F[_]: Async](
+  def mkEmber[F[_]: Async: Network](
     uri: Uri,
     httpRoutes: WebSocketBuilder2[F] => HttpRoutes[F]
   ): Resource[F, Server] =
@@ -29,7 +30,7 @@ object Server {
       .withShutdownTimeout(5.seconds)
       .build
 
-  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](
+  def make[F[_]: Async: Network, S: Decoder, G: Decoder, R: Encoder: GameStatus](
     uri: Uri,
     gameService: GameService[F, S, G, R],
     optionalRoutes: HttpRoutes[F]
@@ -37,7 +38,7 @@ object Server {
     GuessGameRoutes.make(gameService)
       .flatMap { gameRoutes => mkEmber(uri, builder => gameRoutes(builder) <+> optionalRoutes) }
 
-  def make[F[_]: Async, S: Decoder, G: Decoder, R: Encoder: GameStatus](
+  def make[F[_]: Async: Network, S: Decoder, G: Decoder, R: Encoder: GameStatus](
     uri: Uri,
     gameService: GameService[F, S, G, R]
   ): Resource[F, Server] =

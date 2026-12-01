@@ -30,6 +30,7 @@ import game.wordle.distributed.server.WordleRoutes
 
 import scala.util.control.NoStackTrace
 import Wordle.Console.WordleAppOps
+import fs2.io.net.Network
 import game.common.distributed.client.ws.services.WsClientGameService
 
 object Type {
@@ -83,7 +84,7 @@ object Wordle {
         )
     }
 
-    def app[F[_]: Async: Terminal]: F[Type.App[F]] = {
+    def app[F[_]: Async: Files: Terminal]: F[Type.App[F]] = {
       val supportedLanguages = SupportedLanguages.make[F]
       val wordProperties = WordPropertiesService.make[F]
 
@@ -107,7 +108,7 @@ object Wordle {
       service.toGuessGameApp(languages, wordProperties).asInstanceOf[Type.RemoteApp[F]]
     }
 
-    def serverApp[F[_]: Async](uri: Uri): Resource[F, Server] = {
+    def serverApp[F[_]: Async: Network: Files](uri: Uri): Resource[F, Server] = {
       val languages = SupportedLanguages.make
       val wordPropertiesService = WordPropertiesService.make
 
@@ -122,14 +123,14 @@ object Wordle {
       }
     }
 
-    def distributedApp[F[_]: Async: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Network: Files: Terminal](uri: Uri, clientApp: Uri => Resource[F, Type.RemoteApp[F]]): Resource[F, Unit] =
       serverApp[F](uri).flatMap { _ =>
         clientApp(uri).runWithRecovery
       }
   }
 
   object Http {
-    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
+    def clientApp[F[_]: Async: Network: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
       import game.common.distributed.codecs.circe._
       import game.wordle.distributed.codecs.circe._
 
@@ -145,12 +146,12 @@ object Wordle {
       }
     }
 
-    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Network: Files: Terminal](uri: Uri): Resource[F, Unit] =
       Remote.distributedApp(uri, clientApp[F])
   }
 
   object Ws {
-    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
+    def clientApp[F[_]: Async: Network: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
       import game.common.distributed.codecs.circe._
       import game.wordle.distributed.codecs.circe._
 
@@ -170,7 +171,7 @@ object Wordle {
       }
     }
 
-    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Network: Files: Terminal](uri: Uri): Resource[F, Unit] =
       Remote.distributedApp(uri, clientApp[F])
   }
 
@@ -185,7 +186,7 @@ object Wordle {
     }
   }
 
-  def dtoService[F[_]: Async](languages: SupportedLanguages[F], wordPropertiesService: WordPropertiesService[F]): F[Type.Service.Dto[F]] = {
+  def dtoService[F[_]: Async: Files](languages: SupportedLanguages[F], wordPropertiesService: WordPropertiesService[F]): F[Type.Service.Dto[F]] = {
     import game.wordle.distributed.codecs.safeEncoders
 
     safeEncoders.settingsToDomainEncoder[F](languages).flatMap { implicit settingsEncoder =>

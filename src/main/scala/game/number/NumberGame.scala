@@ -27,6 +27,7 @@ import game.number.services.{NumberGameGuessAnalyzer, NumberGameGuessParser, Num
 import org.http4s.Uri
 import org.http4s.server.Server
 import NumberGame.Console.NumberGameAppOps
+import fs2.io.net.Network
 import game.number.Type.RemoteApp
 
 object Type {
@@ -107,14 +108,14 @@ object NumberGame {
       service.toGuessGameApp.asInstanceOf[Type.RemoteApp[F]]
     }
 
-    def serverApp[F[_]: Async](uri: Uri): Resource[F, Server] =
+    def serverApp[F[_]: Async: Network](uri: Uri): Resource[F, Server] =
       Resource.eval(dtoService[F]) >>= { service =>
         import game.number.distributed.codecs.circe._
 
         Server.make(uri, service)
       }
 
-    def distributedApp[F[_]: Async: Terminal](
+    def distributedApp[F[_]: Async: Network: Terminal](
       uri: Uri,
       clientApp: Uri => Resource[F, Type.RemoteApp[F]]
     ): Resource[F, Unit] =
@@ -124,7 +125,7 @@ object NumberGame {
   }
 
   object Http {
-    def clientApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
+    def clientApp[F[_]: Async: Network: Terminal](uri: Uri): Resource[F, Type.RemoteApp[F]] = {
       import game.common.distributed.codecs.circe._
       import game.number.distributed.codecs.circe._
 
@@ -136,7 +137,7 @@ object NumberGame {
       }
     }
 
-    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Network: Terminal](uri: Uri): Resource[F, Unit] =
       Remote.distributedApp(uri, clientApp[F])
   }
 
@@ -153,7 +154,7 @@ object NumberGame {
       serviceDto.map(Remote.clientApp[F])
     }
 
-    def distributedApp[F[_]: Async: Terminal](uri: Uri): Resource[F, Unit] =
+    def distributedApp[F[_]: Async: Network: Terminal](uri: Uri): Resource[F, Unit] =
       Remote.distributedApp(uri, clientApp[F])
   }
 

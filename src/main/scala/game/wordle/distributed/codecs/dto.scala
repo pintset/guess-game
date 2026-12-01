@@ -5,7 +5,6 @@ import cats.effect.Concurrent
 import cats.effect.implicits.genConcurrentOps_
 import cats.implicits.toFunctorOps
 import game.common.distributed.codecs.{UnsafeEncoder, ValidatedEncoder}
-import game.wordle.common.Validations
 import game.wordle.distributed.dto.WordleSettingsDto
 import game.wordle.domain.{Guess, WordleSettings}
 import game.wordle.services.{SupportedLanguages, WordPropertiesService}

@@ -1,6 +1,8 @@
 package game.common.distributed.server.services
 
-import cats.effect.std.UUIDGen
+import cats.Functor
+import cats.effect.kernel.Sync
+import cats.effect.std.{SecureRandom, UUIDGen}
 import cats.effect.{Async, Resource}
 import cats.implicits.{catsSyntaxApplicativeByName, catsSyntaxApplicativeErrorId, catsSyntaxOption, toFlatMapOps, toFunctorOps}
 import engine.core.domain.GameStatus
@@ -26,7 +28,8 @@ object ServerGuessGameApi {
       new GuessGameApi[F, S, G, R] {
         def startGame(settings: S): F[GameId] =
           for {
-            gameId    <- UUIDGen[F].randomUUID.map(GameId)
+            uuidGen   <- SecureRandom.javaSecuritySecureRandom[F].map { implicit random => UUIDGen.fromSecureRandom[F] }
+            gameId    <- uuidGen.randomUUID.map(GameId)
             game      <- gameService.createGame(settings)
             addResult <- gamePlayStore.add(gameId, game)
             _         <- Error.ServerIsFull.raiseError[F, GameId].whenA(addResult == AddResult.NoCapacity)

@@ -2,7 +2,7 @@ package game.common.distributed.server.routes
 
 import cats.effect.Concurrent
 import cats.implicits.{catsSyntaxApplicativeError, catsSyntaxApplicativeId, toFunctorOps}
-import fs2.Pipe
+import fs2.{Pipe, Stream}
 import game.common.distributed.codecs.circe._
 import game.common.distributed.dto.{ErrorResponseWithStatus, GameId, Message}
 import game.common.distributed.services.GuessGameApi
@@ -31,7 +31,7 @@ object WsGuessGameApiRoutes {
       case GET -> Root / "ws" =>
         val handlerPipe: Pipe[F, WebSocketFrame, WebSocketFrame] =
           _.handleErrorWith {
-              case _: TimeoutException => fs2.Stream.empty
+              case _: TimeoutException => Stream.empty
             }
             .evalMap {
               case WebSocketFrame.Text(message, _) =>

@@ -4,6 +4,7 @@ import cats.MonadThrow
 import cats.effect.kernel.Resource
 import cats.effect.{Async, Temporal}
 import cats.implicits.{catsSyntaxApplicativeErrorId, catsSyntaxMonadError, toFlatMapOps}
+import fs2.io.net.Network
 import game.common.distributed.client.common.RemoteClient
 import game.common.distributed.codecs.circe.errorResponseCodec
 import game.common.distributed.dto.ErrorResponse
@@ -62,7 +63,7 @@ object HttpClient {
       }
   }
 
-  def mkEmberClient[F[_]: Async](uri: Uri): Resource[F, HttpClient[F]] =
+  def mkEmberClient[F[_]: Async: Network](uri: Uri): Resource[F, HttpClient[F]] =
     EmberClientBuilder.default[F].build
       .map { client => HttpClient.make(client, uri).withRetries }
 }
